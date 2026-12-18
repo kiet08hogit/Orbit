@@ -23,9 +23,9 @@ export const palette = {
 
   border: '#262626',
   input: '#262626',
-  ring: '#f54e00',
+  ring: '#f7f7f4',
 
-  primary: '#f54e00',
+  primary: '#f7f7f4',
   primaryForeground: '#ffffff',
 
   destructive: '#cf2d56',
@@ -36,10 +36,10 @@ export const palette = {
   ink: '#26251e',
   body: '#a09c92',
   bodyMuted: '#807d72',
-  accent: '#f54e00',
-  accentPressed: '#d04200',
-  accentSoft: '#3a1a0a',
-  onAccent: '#ffffff',
+  accent: '#f7f7f4',
+  accentPressed: '#e6e5e0',
+  accentSoft: '#1a1a1a',
+  onAccent: '#14120b',
 
   hairline: '#262626',
   hairlineStrong: '#3a3833',
@@ -67,7 +67,7 @@ export const palette = {
   /** Home hero banner surface in light context */
   heroBannerLight: '#e6e5e0',
 
-  link: '#0066cc',
+  link: '#f7f7f4',
 } as const;
 
 /** Editorial cream band — web landing `dark:` variant (DESIGN-cursor.md :root) */

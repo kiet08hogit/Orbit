@@ -116,7 +116,7 @@ export default function HomeTab() {
               title={
                 <View style={styles.titleRow}>
                   <Text style={styles.sectionTitle}>Hot @ UIC </Text>
-                  <Flame size={22} color="#f97316" fill="#f97316" strokeWidth={0} />
+                  <Flame size={22} color={palette.foreground} strokeWidth={1.75} />
                 </View>
               }
               listings={sections?.hot ?? []}

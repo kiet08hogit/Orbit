@@ -284,7 +284,7 @@ export default function AddProductPage() {
               <label className="text-[13px] font-semibold text-foreground">
                 Upload Image
               </label>
-              <div className="relative w-full border-2 border-dashed border-zinc-300 rounded-[14px] p-8 flex flex-col items-center justify-center hover:bg-secondary hover:border-[#0066cc] transition-colors group cursor-pointer">
+              <div className="relative w-full border-2 border-dashed border-zinc-300 rounded-[14px] p-8 flex flex-col items-center justify-center hover:bg-secondary hover:border-[var(--foreground)] transition-colors group cursor-pointer">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -293,7 +293,7 @@ export default function AddProductPage() {
                   onChange={handleImageAdd}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
                 />
-                <UploadCloud className="h-8 w-8 text-muted-foreground group-hover:text-[#0066cc] transition-colors mb-3" />
+                <UploadCloud className="h-8 w-8 text-muted-foreground group-hover:text-[var(--foreground)] transition-colors mb-3" />
                 <p className="text-[14px] text-muted-foreground mb-1 text-center">
                   Drag and drop your image here, or click to select a file
                 </p>
@@ -341,7 +341,7 @@ export default function AddProductPage() {
                 <Button 
                   type="button" 
                   variant="outline" 
-                  className="w-full border-dashed border-[#0066cc] text-[#0066cc] hover:bg-[#0066cc]/10 bg-blue-50/50"
+                  className="w-full border-dashed border-foreground text-foreground hover:bg-secondary bg-secondary"
                   onClick={handleAutoFill}
                   disabled={isAiLoading}
                 >
@@ -371,7 +371,7 @@ export default function AddProductPage() {
                     setFormData({ ...formData, category: val || "SCHOOL" })
                   }
                 >
-                  <SelectTrigger className="w-full h-12 rounded-[14px] bg-secondary border-border text-[14px] focus:ring-[#0066cc] focus:ring-1">
+                  <SelectTrigger className="w-full h-12 rounded-[14px] bg-secondary border-border text-[14px] focus:ring-[var(--foreground)] focus:ring-1">
                     <SelectValue placeholder="Select a category" />
                   </SelectTrigger>
                   <SelectContent className="rounded-[14px]">
@@ -392,7 +392,7 @@ export default function AddProductPage() {
                   value={formData.location}
                   onChange={handleChange}
                   placeholder="e.g. East Campus, Student Center..."
-                  className="w-full h-12 rounded-[14px] px-4 text-[14px] bg-secondary border-border focus-visible:ring-[#0066cc] focus-visible:ring-1"
+                  className="w-full h-12 rounded-[14px] px-4 text-[14px] bg-secondary border-border focus-visible:ring-[var(--foreground)] focus-visible:ring-1"
                 />
               </div>
             </div>
@@ -408,7 +408,7 @@ export default function AddProductPage() {
                   value={formData.brand}
                   onChange={handleChange}
                   placeholder="e.g. Nike, Apple, Sony..."
-                  className="w-full h-12 rounded-[14px] px-4 text-[14px] bg-secondary border-border focus-visible:ring-[#0066cc] focus-visible:ring-1"
+                  className="w-full h-12 rounded-[14px] px-4 text-[14px] bg-secondary border-border focus-visible:ring-[var(--foreground)] focus-visible:ring-1"
                 />
               </div>
               <div className="space-y-2">
@@ -420,7 +420,7 @@ export default function AddProductPage() {
                   value={formData.material}
                   onChange={handleChange}
                   placeholder="e.g. Cotton, Leather, Aluminum..."
-                  className="w-full h-12 rounded-[14px] px-4 text-[14px] bg-secondary border-border focus-visible:ring-[#0066cc] focus-visible:ring-1"
+                  className="w-full h-12 rounded-[14px] px-4 text-[14px] bg-secondary border-border focus-visible:ring-[var(--foreground)] focus-visible:ring-1"
                 />
               </div>
             </div>
@@ -437,7 +437,7 @@ export default function AddProductPage() {
                     setFormData({ ...formData, colors: val || "" })
                   }
                 >
-                  <SelectTrigger className="w-full h-12 rounded-[14px] bg-secondary border-border text-[14px] focus:ring-[#0066cc] focus:ring-1">
+                  <SelectTrigger className="w-full h-12 rounded-[14px] bg-secondary border-border text-[14px] focus:ring-[var(--foreground)] focus:ring-1">
                     <SelectValue placeholder="Select colors" />
                   </SelectTrigger>
                   <SelectContent className="rounded-[14px]">
@@ -463,7 +463,7 @@ export default function AddProductPage() {
                     setFormData({ ...formData, size: val || "" })
                   }
                 >
-                  <SelectTrigger className="w-full h-12 rounded-[14px] bg-secondary border-border text-[14px] focus:ring-[#0066cc] focus:ring-1">
+                  <SelectTrigger className="w-full h-12 rounded-[14px] bg-secondary border-border text-[14px] focus:ring-[var(--foreground)] focus:ring-1">
                     <SelectValue placeholder="Select size" />
                   </SelectTrigger>
                   <SelectContent className="rounded-[14px]">
@@ -492,7 +492,7 @@ export default function AddProductPage() {
                 value={formData.title}
                 onChange={handleChange}
                 placeholder="e.g. TI-84 Plus CE Calculator"
-                className="w-full h-12 rounded-[14px] px-4 text-[14px] bg-secondary border-border focus-visible:ring-[#0066cc] focus-visible:ring-1"
+                className="w-full h-12 rounded-[14px] px-4 text-[14px] bg-secondary border-border focus-visible:ring-[var(--foreground)] focus-visible:ring-1"
               />
             </div>
 
@@ -514,7 +514,7 @@ export default function AddProductPage() {
                   value={formData.price}
                   onChange={handleChange}
                   placeholder="0.00"
-                  className="w-full h-12 rounded-[14px] pl-8 pr-4 text-[14px] bg-secondary border-border focus-visible:ring-[#0066cc] focus-visible:ring-1"
+                  className="w-full h-12 rounded-[14px] pl-8 pr-4 text-[14px] bg-secondary border-border focus-visible:ring-[var(--foreground)] focus-visible:ring-1"
                 />
               </div>
             </div>
@@ -531,7 +531,7 @@ export default function AddProductPage() {
                 onChange={handleChange}
                 rows={4}
                 placeholder="Provide any additional details about the item..."
-                className="w-full min-h-[120px] rounded-[14px] p-4 text-[14px] bg-secondary border-border focus-visible:ring-[#0066cc] focus-visible:ring-1 resize-none"
+                className="w-full min-h-[120px] rounded-[14px] p-4 text-[14px] bg-secondary border-border focus-visible:ring-[var(--foreground)] focus-visible:ring-1 resize-none"
               />
             </div>
 
@@ -543,7 +543,7 @@ export default function AddProductPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* Direct Payment */}
                 <div
-                  className={`border-[1.5px] rounded-[14px] p-4 cursor-pointer transition-all ${formData.acceptsDirectPayment ? "border-[#0066cc] bg-[#0066cc]/5" : "border-border bg-card hover:border-zinc-300"}`}
+                  className={`border-[1.5px] rounded-[14px] p-4 cursor-pointer transition-all ${formData.acceptsDirectPayment ? "border-foreground bg-secondary" : "border-border bg-card hover:border-zinc-300"}`}
                   onClick={() =>
                     setFormData((prev) => ({
                       ...prev,
@@ -556,7 +556,7 @@ export default function AddProductPage() {
                       Direct Payment
                     </span>
                     <div
-                      className={`h-[18px] w-[18px] rounded-full border-2 flex items-center justify-center transition-colors ${formData.acceptsDirectPayment ? "border-[#0066cc] bg-[#0066cc]" : "border-zinc-300"}`}
+                      className={`h-[18px] w-[18px] rounded-full border-2 flex items-center justify-center transition-colors ${formData.acceptsDirectPayment ? "border-[var(--foreground)] bg-[var(--foreground)]" : "border-zinc-300"}`}
                     >
                       {formData.acceptsDirectPayment && (
                         <div className="h-2 w-2 bg-card rounded-full" />
@@ -607,7 +607,7 @@ export default function AddProductPage() {
                   </p>
                   {!isStripeLinked && !isLoadingStripeStatus && (
                     <div
-                      className="mt-2 text-[11px] font-semibold text-[#0066cc] hover:underline"
+                      className="mt-2 text-[11px] font-semibold text-[var(--foreground)] hover:underline"
                       onClick={(e) => {
                         e.stopPropagation();
                         router.push(`/profile/${userId}`);

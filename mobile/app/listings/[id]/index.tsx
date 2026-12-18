@@ -393,7 +393,7 @@ export default function ListingDetail() {
                 label="Reserve Your Order" 
                 onPress={buy} 
                 disabled={data.status !== 'ACTIVE'} 
-                style={{ backgroundColor: '#f97316' }} // orange-500
+                style={{ backgroundColor: palette.primary }}
               />
 
               {existingOffer ? (
