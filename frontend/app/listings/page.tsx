@@ -60,9 +60,9 @@ type CampusFilter = "all" | "campus";
 
 function matchesPrice(price: number, filter: PriceFilter) {
   if (filter === "0-50") return price <= 50;
-  if (filter === "50-100") return price > 50 && price <= 100;
-  if (filter === "100-300") return price > 100 && price <= 300;
-  if (filter === "300+") return price > 300;
+  if (filter === "50-100") return price >= 50 && price <= 100;
+  if (filter === "100-300") return price >= 100 && price <= 300;
+  if (filter === "300+") return price >= 300;
   return true;
 }
 
