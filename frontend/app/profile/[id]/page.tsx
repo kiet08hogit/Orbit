@@ -581,7 +581,7 @@ export default function ProfilePage() {
                       <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
                         .edu Email Verification
                         {userProfile?.isEduVerified && (
-                          <BadgeCheck className="h-5 w-5 text-blue-500" />
+                          <BadgeCheck className="h-5 w-5 text-foreground" />
                         )}
                       </h3>
                       {userProfile?.isEduVerified ? (
@@ -638,14 +638,14 @@ export default function ProfilePage() {
                         <h1 className="text-3xl font-black text-foreground flex items-center gap-2">
                           {userProfile?.name || "Orbit User"}
                           {userProfile?.isEduVerified && (
-                            <BadgeCheck className="h-6 w-6 text-blue-500 shrink-0" />
+                            <BadgeCheck className="h-6 w-6 text-foreground shrink-0" />
                           )}
                         </h1>
                         <p className="text-lg text-muted-foreground font-medium">
                           @{userProfile?.username || "username"}
                         </p>
                         {reviewsData && reviewsData.totalCount > 0 && (
-                          <div className="flex items-center gap-1 mt-1 text-sm font-medium text-amber-500">
+                          <div className="flex items-center gap-1 mt-1 text-sm font-medium text-foreground">
                             <Star className="h-4 w-4 fill-current" />
                             <span>{reviewsData.averageRating.toFixed(1)}</span>
                             <span className="text-muted-foreground ml-1">({reviewsData.totalCount} reviews)</span>
@@ -728,7 +728,7 @@ export default function ProfilePage() {
                             {hasChatted && (
                               <Button
                                 variant="outline"
-                                className="rounded-full h-8 font-bold text-[13px] text-amber-500 hover:text-amber-600 hover:bg-amber-50 border-amber-200 transition-all flex gap-1.5"
+                                className="rounded-full h-8 font-bold text-[13px] text-foreground hover:text-amber-600 hover:bg-amber-50 border-amber-200 transition-all flex gap-1.5"
                                 onClick={() => setShowReviewModal(true)}
                               >
                                 <Star className="h-3.5 w-3.5" />
@@ -1030,7 +1030,7 @@ export default function ProfilePage() {
                       )}
                       <div>
                         <h4 className="text-sm font-bold text-foreground">{review.reviewer.name || review.reviewer.username}</h4>
-                        <div className="flex items-center gap-1 text-amber-500">
+                        <div className="flex items-center gap-1 text-foreground">
                           {Array.from({ length: 5 }).map((_, i) => (
                             <Star key={i} className={`h-3 w-3 ${i < review.rating ? "fill-current" : "text-muted-foreground/30"}`} />
                           ))}
@@ -1084,7 +1084,7 @@ export default function ProfilePage() {
                       <div>
                         <div className="flex items-center gap-1">
                           <span className="text-sm font-bold text-foreground">{user.name || user.username}</span>
-                          {user.isEduVerified && <BadgeCheck className="h-3.5 w-3.5 text-blue-500" />}
+                          {user.isEduVerified && <BadgeCheck className="h-3.5 w-3.5 text-foreground" />}
                         </div>
                         <span className="text-xs text-muted-foreground">@{user.username}</span>
                       </div>
@@ -1136,7 +1136,7 @@ export default function ProfilePage() {
                       <div>
                         <div className="flex items-center gap-1">
                           <span className="text-sm font-bold text-foreground">{user.name || user.username}</span>
-                          {user.isEduVerified && <BadgeCheck className="h-3.5 w-3.5 text-blue-500" />}
+                          {user.isEduVerified && <BadgeCheck className="h-3.5 w-3.5 text-foreground" />}
                         </div>
                         <span className="text-xs text-muted-foreground">@{user.username}</span>
                       </div>

@@ -715,7 +715,7 @@ export default function ListingDetailPage() {
                       setShowPaymentModal(true);
                     }}
                     disabled={isReserving}
-                    className="w-full bg-orange-500 hover:bg-orange-600 text-primary-foreground font-bold h-11 rounded-lg shadow-sm text-sm"
+                    className="w-full bg-primary hover:opacity-90 text-primary-foreground font-semibold h-11 rounded-lg text-sm"
                   >
                     {isReserving ? (
                       <Loader2 className="h-4 w-4 animate-spin mr-2" />

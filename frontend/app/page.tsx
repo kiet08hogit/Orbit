@@ -1,541 +1,551 @@
-import { SignUpButton, Show } from "@clerk/nextjs";
 import Link from "next/link";
 import Image from "next/image";
-import { Bangers } from "next/font/google";
 import {
-  MousePointer2,
-  Users,
-  ShoppingBag,
-  Banknote,
-  BookOpen,
-  Headphones,
-  Laptop,
-  TabletSmartphone,
-  Smartphone,
-  Book,
-  Shirt,
-  Glasses,
-  Sparkles,
+  ArrowRight,
+  BadgeCheck,
+  Heart,
+  Layers,
+  MapPin,
   MessageCircle,
-  ShieldCheck,
+  Plus,
+  Search,
+  Tag,
+  Users,
 } from "lucide-react";
-import OrbitingCircles from "@/components/magicui/orbiting-circles";
-import { Meteors } from "@/components/ui/meteors";
-import { TextAnimate } from "@/components/ui/text-animate";
-import { Globe } from "@/components/ui/globe";
+import { AsciiMeetup } from "@/components/AsciiMeetup";
+import OrbitIntro from "@/components/OrbitIntro";
 
-const bangers = Bangers({ weight: "400", subsets: ["latin"] });
+const FILTERS = [
+  { id: "DORM", label: "Dorm" },
+  { id: "SUBLEASE", label: "Sublease" },
+  { id: "CLOTHES", label: "Clothes" },
+  { id: "SCHOOL", label: "School" },
+  { id: "LEISURE", label: "Leisure" },
+  { id: "ACCESSORIES", label: "Accessories" },
+  { id: "SERVICES", label: "Services" },
+];
+
+const OFFERINGS = [
+  {
+    href: "/listings",
+    image: "/Goods.jpg",
+    title: "Goods",
+    body: "Dorm gear, clothes, school supplies, and more.",
+  },
+  {
+    href: "/listings?category=SERVICES",
+    image: "/services-swag.jpg",
+    title: "Services",
+    body: "Tutoring, CS interview prep, and resume help from other students.",
+  },
+  {
+    href: "/listings?category=SUBLEASE",
+    image: "/dorm.avif",
+    title: "Subleases",
+    body: "Need a room or a sublet near campus? Someone has a spot.",
+  },
+];
+
+const CARDS = [
+  {
+    href: "/listings?category=DORM",
+    image: "/dorm.jpg",
+    title: "Dorm",
+    body: "Fridges, lamps, and move-out furniture.",
+  },
+  {
+    href: "/listings?category=SCHOOL",
+    image: "/school%20supplies.jpg",
+    title: "School",
+    body: "Textbooks and supplies from last term.",
+  },
+  {
+    href: "/listings?category=SUBLEASE",
+    image: "/sublease.jpg",
+    title: "Sublease",
+    body: "Rooms near campus, student to student.",
+  },
+  {
+    href: "/listings?category=CLOTHES",
+    image: "/clothing.jpg",
+    title: "Clothes",
+    body: "Jackets and everyday wear.",
+  },
+  {
+    href: "/listings?category=OTHER",
+    image: "/electronics.jpg",
+    title: "Electronics",
+    body: "Headphones, chargers, and small gear.",
+  },
+  {
+    href: "/listings?category=ACCESSORIES",
+    image: "/accessories.jpg",
+    title: "Accessories",
+    body: "Bags and the rest of the closet.",
+  },
+];
+
+const STEPS = [
+  {
+    title: "Sign in with your .edu email",
+    body: "Only verified students can list, message, or buy.",
+  },
+  {
+    title: "Pay and pick a spot on campus",
+    body: "Stripe holds the payment while you set the meetup in chat.",
+  },
+  {
+    title: "Trade the code in person",
+    body: "The buyer gets six digits in the app. The seller enters them at the meetup, and the funds release.",
+  },
+];
+
+const FEATURES = [
+  {
+    icon: MessageCircle,
+    title: "Real-time chat",
+    body: "Message the seller about the item without trading numbers.",
+  },
+  {
+    icon: Tag,
+    title: "Offers",
+    body: "Name your price. The seller accepts or declines.",
+  },
+  {
+    icon: Layers,
+    title: "Swipe discovery",
+    body: "Go through new listings one at a time.",
+  },
+  {
+    icon: Heart,
+    title: "Wishlist",
+    body: "Save listings and come back to them later.",
+  },
+  {
+    icon: MapPin,
+    title: "Campus map",
+    body: "Pick the meetup spot on a map of campus.",
+  },
+  {
+    icon: Users,
+    title: "Community feed",
+    body: "Post and talk with other students on your campus.",
+  },
+];
+
+const FAQS = [
+  {
+    question: "Who can join Orbit?",
+    answer:
+      "Any student with a .edu email. You verify it when you sign up, and only verified students can list, message, or buy.",
+  },
+  {
+    question: "When does the seller get paid?",
+    answer:
+      "When you pay, Stripe holds the payment instead of charging it straight through. The seller is paid only after entering your six-digit code at the meetup.",
+  },
+  {
+    question: "What if the meetup falls through?",
+    answer:
+      "Either of you can cancel the meetup, and the other person is notified. The payment is only captured when the seller enters the code, so a missed meetup does not pay out. You can set a new time in chat.",
+  },
+  {
+    question: "How long does a meetup code last?",
+    answer:
+      "24 hours. If it expires, the seller can request a new code from the chat.",
+  },
+];
+
+const GRAPH_SOLVED = 904;
+const GRAPH_START = Date.UTC(2025, 11, 19);
+const GRAPH_END = Date.UTC(2026, 11, 18);
+const DAY_MS = 86_400_000;
+const GRAPH_GREENS = ["#363636", "#0e4429", "#006d32", "#26a641", "#7ee08a"];
+// Share of active days per month, Dec through Dec: quiet winter, steady from spring on.
+const GRAPH_DENSITY = [0.06, 0.08, 0.1, 0.12, 0.45, 0.55, 0.5, 0.55, 0.45, 0.5, 0.65, 0.55, 0.6];
+
+const noise = (n: number) => {
+  const x = Math.sin(n * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+const GRAPH_LEVELS = Array.from({ length: (GRAPH_END - GRAPH_START) / DAY_MS + 1 }, (_, i) => {
+  const date = new Date(GRAPH_START + i * DAY_MS);
+  const month = (date.getUTCFullYear() - 2025) * 12 + date.getUTCMonth() - 11;
+  if (noise(i) >= GRAPH_DENSITY[month]) return 0;
+  if (noise(i + 900) > 0.94) return 4;
+  return 1 + Math.floor(noise(i + 500) * 2.4);
+});
+
+const GRAPH_ACTIVE_DAYS = GRAPH_LEVELS.filter(Boolean).length;
+const GRAPH_MAX_STREAK = GRAPH_LEVELS.reduce(
+  (acc, level) => {
+    const run = level ? acc.run + 1 : 0;
+    return { run, max: Math.max(acc.max, run) };
+  },
+  { run: 0, max: 0 },
+).max;
+
+// One block per month, like LeetCode: week columns, weekday rows, a gap between months.
+const GRAPH_MONTHS = Array.from({ length: 13 }, (_, k) => {
+  const first = Date.UTC(2025, 11 + k, 1);
+  const from = Math.max(first, GRAPH_START);
+  const to = Math.min(Date.UTC(2025, 12 + k, 0), GRAPH_END);
+  const lead = new Date(first).getUTCDay();
+  const days = Array.from({ length: (to - from) / DAY_MS + 1 }, (_, j) => {
+    const t = from + j * DAY_MS;
+    const date = new Date(t);
+    return {
+      level: GRAPH_LEVELS[(t - GRAPH_START) / DAY_MS],
+      row: date.getUTCDay(),
+      col: Math.floor((date.getUTCDate() - 1 + lead) / 7),
+    };
+  });
+  const minCol = days[0].col;
+  return {
+    label: new Date(first).toLocaleString("en-US", { month: "short", timeZone: "UTC" }),
+    cols: days[days.length - 1].col - minCol + 1,
+    days: days.map((day) => ({ ...day, col: day.col - minCol })),
+  };
+});
+
+const GRAPH_BASES = GRAPH_MONTHS.map((_, k) =>
+  GRAPH_MONTHS.slice(0, k).reduce((sum, { cols }) => sum + cols + 1, 1),
+);
+
+const GRAPH_COLUMNS = GRAPH_MONTHS.map(({ cols }) => `repeat(${cols}, minmax(0, 1fr))`).join(" 3px ");
+
+function ContributionGraph() {
+  return (
+    <div className="flex flex-col gap-4 px-3 py-5 sm:px-4">
+      <div>
+        <p className="text-[12px] text-muted-foreground">
+          <span className="text-[17px] font-medium tabular-nums text-foreground">{GRAPH_SOLVED}</span>{" "}
+          problems solved in the past year
+        </p>
+        <p className="mt-1.5 flex gap-4 text-[11px] text-muted-foreground">
+          <span>
+            Total active days: <span className="font-medium text-foreground">{GRAPH_ACTIVE_DAYS}</span>
+          </span>
+          <span>
+            Max streak: <span className="font-medium text-foreground">{GRAPH_MAX_STREAK}</span>
+          </span>
+        </p>
+      </div>
+
+      <div
+        className="grid gap-px text-[9px] leading-none text-muted-foreground sm:text-[10px]"
+        style={{ gridTemplateColumns: GRAPH_COLUMNS }}
+      >
+        {GRAPH_MONTHS.map(({ label, cols, days }, k) => {
+          const base = GRAPH_BASES[k];
+          return [
+            ...days.map(({ level, row, col }) => (
+              <span
+                key={`${k}-${row}-${col}`}
+                className="aspect-square rounded-[1.5px]"
+                style={{
+                  gridRow: row + 1,
+                  gridColumn: base + col,
+                  backgroundColor: GRAPH_GREENS[level],
+                }}
+              />
+            )),
+            <span
+              key={`label-${k}`}
+              className="whitespace-nowrap pt-1.5 text-center"
+              style={{ gridRow: 8, gridColumn: `${base} / span ${cols}` }}
+            >
+              {cols > 2 ? label : ""}
+            </span>,
+          ];
+        })}
+      </div>
+    </div>
+  );
+}
+
+function ProductPreview() {
+  return (
+    <div
+      className="relative mx-auto w-full max-w-[30rem] lg:mx-0"
+      role="img"
+      aria-label="Sample Orbit listing for a LeetCode mock interview, with a chat where the buyer later lands a software engineering offer"
+    >
+      <div className="ml-auto w-full overflow-hidden rounded-xl border border-border bg-card shadow-[0_24px_60px_-20px_rgba(0,0,0,0.9)]">
+        <div className="bg-[#1a1a1a]">
+          <ContributionGraph />
+        </div>
+        <div className="flex items-start justify-between gap-4 px-4 pb-14 pt-4">
+          <div className="min-w-0">
+            <p className="truncate text-[15px] font-medium">LeetCode mock interview</p>
+            <p className="mt-1 inline-flex items-center gap-1.5 text-[12px] text-muted-foreground">
+              <BadgeCheck className="h-3.5 w-3.5" />
+              Verified .edu seller
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="font-mono text-[15px] font-medium tabular-nums">$25</p>
+            <p className="mt-1 text-[12px] text-muted-foreground">Sample</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="relative z-10 -mt-12 w-[72%] rounded-xl border border-[#3a3a3a] bg-[#161616] p-3 shadow-[0_24px_60px_-16px_rgba(0,0,0,0.95)]">
+        <div className="flex items-center justify-between px-1 pb-3">
+          <span className="text-[12px] text-muted-foreground">Chat</span>
+          <span className="h-1.5 w-10 rounded-full bg-muted" />
+        </div>
+        <div className="flex flex-col gap-2">
+          <p className="ml-auto w-fit max-w-[85%] rounded-lg bg-primary px-3 py-2 text-[13px] leading-snug text-primary-foreground">
+            yo i got an interview tmr, i need a lc mock or sth
+          </p>
+          <p className="w-fit max-w-[85%] rounded-lg bg-secondary px-3 py-2 text-[13px] leading-snug">
+            i gotchu
+          </p>
+          <p className="py-1 text-center text-[11px] text-muted-foreground">5 days later</p>
+          <p className="ml-auto w-fit max-w-[85%] rounded-lg bg-primary px-3 py-2 text-[13px] leading-snug text-primary-foreground">
+            yo i got a swe offer, orbit is goatedd
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function Home() {
   return (
-    <div className="min-h-screen flex flex-col bg-background dark:bg-card relative overflow-x-hidden">
-      {/* Hero Section */}
-      <div className="relative w-full h-[85vh] md:h-[90vh] bg-background overflow-hidden flex flex-col items-center justify-start pt-16 md:pt-20">
-        <div className="flex flex-col items-center justify-start w-full z-10 relative">
-          {/* Main Title - Cursor Hero Display */}
-          <h1 className="text-[40px] md:text-[56px] font-semibold tracking-tighter text-center max-w-4xl px-4 text-foreground mb-4 leading-tight">
-            Find What You Need On Campus with Orbit
-          </h1>
+    <div className="dark min-h-screen bg-background text-foreground selection:bg-foreground selection:text-background">
+      <OrbitIntro />
+      <main className="mx-auto w-full max-w-7xl px-4 pb-24 pt-14 sm:px-6 md:pt-20 lg:px-8">
+        <div className="grid items-center gap-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:gap-16">
+        <div className="min-w-0">
+        <h1 className="max-w-3xl text-balance text-[36px] font-semibold leading-[1.08] tracking-[-0.03em] md:text-[52px]">
+          Buy, sell, and swap with verified students on your campus.
+        </h1>
+        <p className="mt-5 max-w-xl text-[17px] leading-relaxed text-muted-foreground">
+          Every account is a .edu email. Payment stays held until you meet and
+          trade a six-digit code.
+        </p>
 
-          {/* Subtitle */}
-          <p className="text-[21px] md:text-[28px] text-center text-foreground max-w-3xl px-4 mb-10 leading-[1.14] font-medium tracking-tight">
-            Buy. Sell. <br />
-            Swap in your uni community.
-          </p>
+        <form
+          action="/listings"
+          className="mt-10 flex max-w-2xl flex-col gap-2 sm:flex-row"
+        >
+          <label className="relative min-w-0 flex-1">
+            <span className="sr-only">Search campus listings</span>
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="search"
+              name="q"
+              placeholder="Search campus listings"
+              className="h-11 w-full rounded-lg border border-border bg-card pl-10 pr-4 text-[15px] text-foreground caret-foreground outline-none transition-colors placeholder:text-muted-foreground hover:border-[#3a3a3a] focus-visible:border-foreground"
+            />
+          </label>
+          <button
+            type="submit"
+            className="h-11 shrink-0 rounded-lg bg-primary px-5 text-[15px] font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+          >
+            Search
+          </button>
+        </form>
 
-          {/* Action Buttons */}
-          <div className="flex flex-row justify-center items-center gap-4 px-4 relative z-20">
-            <Show when="signed-out">
-              <SignUpButton mode="modal">
-                <button className="inline-flex items-center justify-center bg-primary text-primary-foreground px-[22px] py-[11px] rounded-md text-[16px] font-medium hover:opacity-90 active:scale-95 transition-all cursor-pointer">
-                  Join The Community
-                </button>
-              </SignUpButton>
-            </Show>
-            <Show when="signed-in">
-              <Link href="/add-product">
-                <button className="inline-flex items-center justify-center bg-primary text-primary-foreground px-[22px] py-[11px] rounded-md text-[16px] font-medium hover:opacity-90 active:scale-95 transition-all cursor-pointer">
-                  Sell an Item
-                </button>
-              </Link>
-            </Show>
-            <Link href="/faqs">
-              <button className="inline-flex items-center justify-center bg-transparent text-foreground hover:opacity-80 border-none px-[22px] py-[11px] rounded-md text-[16px] font-medium active:scale-95 transition-all cursor-pointer">
-                FAQs &gt;
-              </button>
+        <div className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0">
+          {FILTERS.map((filter) => (
+            <Link
+              key={filter.id}
+              href={`/listings?category=${filter.id}`}
+              className="inline-flex h-9 shrink-0 items-center rounded-full border border-border px-3.5 text-[14px] text-muted-foreground transition-colors hover:border-[#3a3a3a] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+            >
+              {filter.label}
             </Link>
-          </div>
-
-          {/* Interactive 3D Globe centerpiece */}
-          <div className="relative flex h-[600px] md:h-[800px] w-full max-w-[800px] items-center justify-center bg-transparent -mt-12 md:-mt-32 pointer-events-none z-0">
-            <Globe className="opacity-90" />
-          </div>
+          ))}
         </div>
-      </div>
+        </div>
 
-      {/* "What is Orbit?" Section */}
-      <div className="relative flex flex-col w-full items-center bg-[#0a0a0a] text-white dark:bg-[#f7f7f4] dark:text-[#26251e] z-10 border-t border-[#333] dark:border-[#e6e5e0] pt-24 pb-16">
-        <div className="flex flex-col lg:flex-row w-full px-8 lg:px-24 items-center justify-between mb-16">
-          {/* Left Side: Text */}
-          <div className="flex-1 flex flex-col items-start justify-center text-left z-20 space-y-6 lg:pr-12">
-            <h2 className="text-[40px] md:text-[56px] font-semibold tracking-tighter leading-[1.07]">
-              What is Orbit?
+        <ProductPreview />
+        </div>
+
+        <section className="mt-16 md:mt-24">
+          <div className="flex items-baseline justify-between gap-4 border-b border-border pb-4">
+            <h2 className="text-[20px] font-semibold tracking-[-0.02em]">
+              Browse by category
             </h2>
-            <p className="text-[19px] md:text-[22px] font-medium leading-relaxed tracking-tight max-w-xl text-gray-400 dark:text-[#5a5852]">
-              Orbit is the student exclusive marketplace to buy, sell, and swap
-              anything. Stop making big companies richer, make your friends rich
-              instead, all you need to do is to Orbit it.
-            </p>
-
-            {/* Features (Aligned Vertically) */}
-            <div className="w-full flex flex-col gap-6 mt-8 pt-8 border-t border-[#333] dark:border-[#e6e5e0]">
-              <div className="flex flex-row items-center text-left gap-4">
-                <div className="bg-[#1a1a1a] dark:bg-[#ffffff] p-2 rounded-full shadow-sm border border-[#333] dark:border-[#e6e5e0]">
-                  <Users className="h-4 w-4 text-[#f54e00]" />
-                </div>
-                <div>
-                  <h3 className="text-[14px] font-bold mb-0.5">
-                    Verified Students
-                  </h3>
-                  <p className="text-gray-400 dark:text-[#807d72] text-[13px] leading-snug m-0">
-                    Trade safely with peers using a verified .edu email.
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-row items-center text-left gap-4">
-                <div className="bg-[#1a1a1a] dark:bg-[#ffffff] p-2 rounded-full shadow-sm border border-[#333] dark:border-[#e6e5e0]">
-                  <Banknote className="h-4 w-4 text-[#f54e00]" />
-                </div>
-                <div>
-                  <h3 className="text-[14px] font-bold mb-0.5">Meetup Codes</h3>
-                  <p className="text-gray-400 dark:text-[#807d72] text-[13px] leading-snug m-0">
-                    Funds are held securely until you exchange the code in
-                    person.
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-row items-center text-left gap-4">
-                <div className="bg-[#1a1a1a] dark:bg-[#ffffff] p-2 rounded-full shadow-sm border border-[#333] dark:border-[#e6e5e0]">
-                  <ShoppingBag className="h-4 w-4 text-[#f54e00]" />
-                </div>
-                <div>
-                  <h3 className="text-[14px] font-bold mb-0.5">Campus Local</h3>
-                  <p className="text-gray-400 dark:text-[#807d72] text-[13px] leading-snug m-0">
-                    No shipping fees. Pick up your items the same day on campus.
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-row items-center text-left gap-4">
-                <div className="bg-[#1a1a1a] dark:bg-[#ffffff] p-2 rounded-full shadow-sm border border-[#333] dark:border-[#e6e5e0]">
-                  <Sparkles className="h-4 w-4 text-[#f54e00]" />
-                </div>
-                <div>
-                  <h3 className="text-[14px] font-bold mb-0.5">
-                    Swipe to Match
-                  </h3>
-                  <p className="text-gray-400 dark:text-[#807d72] text-[13px] leading-snug m-0">
-                    Tinder-style swiping makes discovering new listings fun.
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-row items-center text-left gap-4">
-                <div className="bg-[#1a1a1a] dark:bg-[#ffffff] p-2 rounded-full shadow-sm border border-[#333] dark:border-[#e6e5e0]">
-                  <ShieldCheck className="h-4 w-4 text-[#f54e00]" />
-                </div>
-                <div>
-                  <h3 className="text-[14px] font-bold mb-0.5">
-                    Secure Payment
-                  </h3>
-                  <p className="text-gray-400 dark:text-[#807d72] text-[13px] leading-snug m-0">
-                    Orbit Escrow ensures safe transactions & protects your
-                    money.
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-row items-center text-left gap-4">
-                <div className="bg-[#1a1a1a] dark:bg-[#ffffff] p-2 rounded-full shadow-sm border border-[#333] dark:border-[#e6e5e0]">
-                  <MessageCircle className="h-4 w-4 text-[#f54e00]" />
-                </div>
-                <div>
-                  <h3 className="text-[14px] font-bold mb-0.5">
-                    Real-Time Chat
-                  </h3>
-                  <p className="text-gray-400 dark:text-[#807d72] text-[13px] leading-snug m-0">
-                    No sketchy DMs. Keep communication safely inside the app.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Right Side: Display */}
-          <div className="flex-1 relative flex h-[450px] md:h-[450px] w-full items-center justify-center mt-16 lg:mt-0">
-            <div className="absolute -top-8 md:-top-12 text-center z-10 w-full">
-              <div className="text-[34px] font-semibold tracking-tighter">
-                Find your items
-              </div>
-              <div className="text-[17px] text-gray-400 dark:text-[#807d72] mt-1">
-                Buying and selling in your community has never been this easy
-              </div>
-            </div>
-
-            {/* Orbiting Circles */}
-            <OrbitingCircles
-              className="size-[50px] border-none bg-transparent"
-              duration={25}
-              delay={20}
-              radius={100}
-              pathClassName="stroke-white/20 dark:stroke-black/20"
-            >
-              <TabletSmartphone className="h-10 w-10" />
-            </OrbitingCircles>
-            <OrbitingCircles
-              className="size-[50px] border-none bg-transparent"
-              duration={25}
-              delay={10}
-              radius={100}
-              pathClassName="stroke-white/20 dark:stroke-black/20"
-            >
-              <Book className="h-9 w-9" />
-            </OrbitingCircles>
-            <OrbitingCircles
-              className="size-[60px] border-none bg-transparent"
-              radius={180}
-              duration={35}
-              reverse
-              pathClassName="stroke-white/20 dark:stroke-black/20"
-            >
-              <Shirt className="h-10 w-10" />
-            </OrbitingCircles>
-            <OrbitingCircles
-              className="size-[60px] border-none bg-transparent"
-              radius={180}
-              duration={35}
-              delay={17}
-              reverse
-              pathClassName="stroke-white/20 dark:stroke-black/20"
-            >
-              <Glasses className="h-10 w-10" />
-            </OrbitingCircles>
-          </div>
-        </div>
-      </div>
-
-      {/* Container for Themed Sections */}
-      <div className="w-full bg-[#0a0a0a] text-white dark:bg-[#f7f7f4] dark:text-[#26251e]">
-        {/* Community Offering Section */}
-        <div className="w-full max-w-7xl mx-auto py-24 px-6 lg:px-12">
-          <h2 className="text-3xl md:text-4xl font-bold text-center mb-12 tracking-tight">
-            See what&apos;s popping around your uni community
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             <Link
               href="/listings"
-              className="flex flex-col items-center text-center group cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-[14px] text-muted-foreground transition-colors hover:text-foreground"
             >
-              <div className="w-full aspect-[4/3] rounded-2xl overflow-hidden mb-4 shadow-sm border border-[#333] dark:border-[#e6e5e0] relative">
-                <Image
-                  src="/Goods.jpg"
-                  alt="Goods"
-                  fill
-                  sizes="(max-width: 768px) 100vw, 33vw"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-              </div>
-              <h3 className="text-xl font-bold mb-1">Goods</h3>
-              <p className="text-sm text-gray-400 dark:text-[#807d72]">
-                Dorm, Clothing, School, and more
-              </p>
-            </Link>
-            <Link
-              href="/listings?category=SERVICES"
-              className="flex flex-col items-center text-center group cursor-pointer"
-            >
-              <div className="w-full aspect-[4/3] rounded-2xl overflow-hidden mb-4 shadow-sm border border-[#333] dark:border-[#e6e5e0] relative">
-                <Image
-                  src="/Services.png"
-                  alt="Service"
-                  fill
-                  sizes="(max-width: 768px) 100vw, 33vw"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-              </div>
-              <h3 className="text-xl font-bold mb-1">Services</h3>
-              <p className="text-sm text-gray-400 dark:text-[#807d72]">
-                CS prep, all kinds of tutoring, resumes, and career larping,
-                we’ve got your back
-              </p>
-            </Link>
-            <Link
-              href="/listings?category=SUBLEASE"
-              className="flex flex-col items-center text-center group cursor-pointer"
-            >
-              <div className="w-full aspect-[4/3] rounded-2xl overflow-hidden mb-4 shadow-sm border border-[#333] dark:border-[#e6e5e0] relative">
-                <Image
-                  src="/sublease.jpg"
-                  alt="Sublease"
-                  fill
-                  sizes="(max-width: 768px) 100vw, 33vw"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-              </div>
-              <h3 className="text-xl font-bold mb-1">Subleases</h3>
-              <p className="text-sm text-gray-400 dark:text-[#807d72]">
-                Need a room or a sublet? Someone’s got a spot
-              </p>
+              All listings
+              <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
-        </div>
 
-        {/* Shop by Category Section */}
-        <div className="w-full max-w-7xl mx-auto py-16 px-6 lg:px-12">
-          <h2 className="text-3xl font-bold mb-8 tracking-tight">
-            Shop by Category
-          </h2>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-4 md:gap-6">
-            <Link href="/listings?category=DORM" className="group block">
-              <div className="aspect-[4/3] rounded-2xl overflow-hidden mb-3 bg-[#1a1a1a] border border-[#333] dark:bg-white dark:border-[#e6e5e0] relative">
-                <Image
-                  src="/dorm.jpg"
-                  alt="Dorm"
-                  fill
-                  sizes="(max-width: 768px) 50vw, 33vw"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-              </div>
-              <h3 className="text-center font-semibold text-sm">Dorms</h3>
-            </Link>
-
-            <Link href="/listings?category=SCHOOL" className="group block">
-              <div className="aspect-[4/3] rounded-2xl overflow-hidden mb-3 bg-[#1a1a1a] border border-[#333] dark:bg-white dark:border-[#e6e5e0] relative">
-                <Image
-                  src="/school%20supplies.jpg"
-                  alt="School Supplies"
-                  fill
-                  sizes="(max-width: 768px) 50vw, 33vw"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-              </div>
-              <h3 className="text-center font-semibold text-sm">
-                School Supplies
-              </h3>
-            </Link>
-
-            <Link href="/listings?category=OTHER" className="group block">
-              <div className="aspect-[4/3] rounded-2xl overflow-hidden mb-3 bg-[#1a1a1a] border border-[#333] dark:bg-white dark:border-[#e6e5e0] relative">
-                <Image
-                  src="/electronics.jpg"
-                  alt="Electronics"
-                  fill
-                  sizes="(max-width: 768px) 50vw, 33vw"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-              </div>
-              <h3 className="text-center font-semibold text-sm">Electronics</h3>
-            </Link>
-
-            <Link href="/listings?category=CLOTHES" className="group block">
-              <div className="aspect-[4/3] rounded-2xl overflow-hidden mb-3 bg-[#1a1a1a] border border-[#333] dark:bg-white dark:border-[#e6e5e0] relative">
-                <Image
-                  src="/clothing.jpg"
-                  alt="Clothing"
-                  fill
-                  sizes="(max-width: 768px) 50vw, 33vw"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-              </div>
-              <h3 className="text-center font-semibold text-sm">Clothing</h3>
-            </Link>
-
-            <Link href="/listings?category=LEISURE" className="group block">
-              <div className="aspect-[4/3] rounded-2xl overflow-hidden mb-3 bg-[#1a1a1a] border border-[#333] dark:bg-white dark:border-[#e6e5e0] relative">
-                <Image
-                  src="/rave.JPG"
-                  alt="Event Tickets"
-                  fill
-                  sizes="(max-width: 768px) 50vw, 33vw"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-              </div>
-              <h3 className="text-center font-semibold text-sm">
-                Event Tickets
-              </h3>
-            </Link>
-
-            <Link href="/listings?category=ACCESSORIES" className="group block">
-              <div className="aspect-[4/3] rounded-2xl overflow-hidden mb-3 bg-[#1a1a1a] border border-[#333] dark:bg-white dark:border-[#e6e5e0] relative">
-                <Image
-                  src="/accessories.jpg"
-                  alt="Accessories"
-                  fill
-                  sizes="(max-width: 768px) 50vw, 33vw"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-              </div>
-              <h3 className="text-center font-semibold text-sm">Accessories</h3>
-            </Link>
-          </div>
-        </div>
-
-        {/* Shop by Campus Section */}
-        <div className="w-full max-w-7xl mx-auto py-16 px-6 lg:px-12 mb-20">
-          <h2 className="text-3xl font-bold mb-8 tracking-tight">
-            We are launching at:
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
-            <div className="group cursor-pointer">
-              <div className="w-full h-48 md:h-56 rounded-2xl overflow-hidden mb-3 bg-[#1a1a1a] border border-[#333] dark:bg-white dark:border-[#e6e5e0] relative">
-                <Image
-                  src="/UIC.webp"
-                  alt="UIC"
-                  fill
-                  sizes="(max-width: 768px) 100vw, 50vw"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-              </div>
-              <h3 className="text-center font-semibold text-base">
-                University of Illinois Chicago
-              </h3>
-            </div>
-            <div className="group cursor-pointer opacity-80 hover:opacity-100 transition-opacity">
-              <div className="w-full h-48 md:h-56 rounded-2xl overflow-hidden mb-3 bg-[#1a1a1a] border border-[#333] dark:bg-white dark:border-[#e6e5e0] relative">
-                <div className="absolute inset-0 bg-black/40 flex items-center justify-center z-10">
-                  <span className="bg-white text-black dark:bg-[#26251e] dark:text-white text-sm font-bold px-4 py-2 rounded-full">
-                    Coming Soon
+          <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-4 xl:grid-cols-6">
+            {CARDS.map((card) => (
+              <Link
+                key={card.title}
+                href={card.href}
+                className="group flex flex-col gap-3 rounded-xl border border-border bg-card p-3 transition-colors hover:border-[#3a3a3a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+              >
+                <div className="relative aspect-square overflow-hidden rounded-lg bg-secondary">
+                  <Image
+                    src={card.image}
+                    alt=""
+                    fill
+                    sizes="(max-width: 768px) 50vw, (max-width: 1280px) 33vw, 16vw"
+                    className="object-cover transition-transform duration-500 ease-out motion-safe:group-hover:scale-[1.03]"
+                  />
+                </div>
+                <div className="flex flex-1 flex-col gap-1 px-1">
+                  <h3 className="text-[15px] font-medium">{card.title}</h3>
+                  <p className="text-[13px] leading-snug text-muted-foreground">
+                    {card.body}
+                  </p>
+                  <span className="mt-auto inline-flex items-center gap-1.5 pt-3 text-[12px] text-muted-foreground">
+                    <BadgeCheck className="h-3.5 w-3.5" />
+                    Verified .edu sellers
                   </span>
                 </div>
-                <Image
-                  src="/UIUC.jpg"
-                  alt="UIUC"
-                  fill
-                  sizes="(max-width: 768px) 100vw, 50vw"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-              </div>
-              <h3 className="text-center font-semibold text-base">
-                University of Illinois Urbana-Champaign
-              </h3>
-            </div>
+              </Link>
+            ))}
           </div>
-        </div>
-      </div>
+        </section>
 
-      {/* Footer Section */}
-      <footer className="w-full bg-secondary text-secondary-foreground pt-20 pb-12 px-6 lg:px-12 relative z-10 border-t border-border overflow-hidden">
-        <div className="w-full max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-12 md:gap-8">
-          {/* Logo / Brand */}
-          <div className="flex flex-col gap-6 md:col-span-1">
-            <Link href="/" className="flex items-center -space-x-1 ">
-              <Image
-                src="/Orbit_logo_transparent.png"
-                alt="Orbit Logo"
-                width={80}
-                height={80}
-                className="object-contain dark:invert-0 invert"
-              />
-              <span className=" text-xl sm:text-2xl font-black tracking-tighter text-foreground">
-                Orbit
-              </span>
-            </Link>
-          </div>
-
-          {/* Product Links */}
-          <div className="flex flex-col gap-4">
-            <h4 className="text-[14px] font-semibold text-foreground mb-2 uppercase tracking-wide">
-              Engineers
-            </h4>
-            <Link
-              href="https://www.linkedin.com/in/ntkiet-ho/"
-              className="text-muted-foreground hover:text-foreground transition-colors text-[14px] font-normal inline-flex items-center gap-1"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+        <section className="mt-20 md:mt-24">
+          <h2 className="max-w-xl text-balance text-[30px] font-semibold leading-[1.15] tracking-[-0.03em] md:text-[36px]">
+            Goods, services, and a place to live.
+          </h2>
+          <div className="mt-8 grid gap-4 md:grid-cols-3">
+            {OFFERINGS.map((offering) => (
+              <Link
+                key={offering.title}
+                href={offering.href}
+                className="group flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-[#3a3a3a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
               >
-                <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z" />
-                <rect width="4" height="12" x="2" y="9" />
-                <circle cx="4" cy="4" r="2" />
-              </svg>
-              Nguyen Tuan Kiet Ho
-            </Link>
-            <Link
-              href="https://www.linkedin.com/in/cmkhoa/"
-              className="text-muted-foreground hover:text-foreground transition-colors text-[14px] font-normal inline-flex items-center gap-1"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+                <div className="relative aspect-[4/3] overflow-hidden bg-secondary">
+                  <Image
+                    src={offering.image}
+                    alt=""
+                    fill
+                    sizes="(max-width: 768px) 100vw, 33vw"
+                    className="object-cover transition-transform duration-500 ease-out motion-safe:group-hover:scale-[1.03]"
+                  />
+                </div>
+                <div className="flex items-end justify-between gap-4 p-5">
+                  <div>
+                    <h3 className="text-[18px] font-semibold tracking-[-0.02em]">
+                      {offering.title}
+                    </h3>
+                    <p className="mt-1 text-[14px] leading-relaxed text-muted-foreground">
+                      {offering.body}
+                    </p>
+                  </div>
+                  <ArrowRight className="mb-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-out group-hover:translate-x-0.5 group-hover:text-foreground" />
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        <section className="mt-20 md:mt-28">
+          <h2 className="max-w-xl text-balance text-[30px] font-semibold leading-[1.15] tracking-[-0.03em] md:text-[36px]">
+            Everything happens inside Orbit.
+          </h2>
+          <ul className="mt-8 grid border-t border-border sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURES.map(({ icon: Icon, title, body }) => (
+              <li
+                key={title}
+                className="flex gap-4 border-b border-border py-6 sm:pr-8"
               >
-                <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z" />
-                <rect width="4" height="12" x="2" y="9" />
-                <circle cx="4" cy="4" r="2" />
-              </svg>
-              Minh Khoa Cao
-            </Link>
+                <Icon className="mt-0.5 h-[18px] w-[18px] shrink-0 text-foreground" strokeWidth={1.75} />
+                <div>
+                  <p className="text-[15px] font-medium">{title}</p>
+                  <p className="mt-1 text-[14px] leading-relaxed text-muted-foreground">
+                    {body}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="mt-20 grid gap-10 md:mt-28 md:gap-12 border-t border-border pt-14 lg:grid-cols-[1fr_minmax(0,28rem)] lg:gap-20">
+          <div>
+            <h2 className="max-w-md text-balance text-[30px] font-semibold leading-[1.15] tracking-[-0.03em] md:text-[36px]">
+              Paid when the item changes hands.
+            </h2>
+            <ol className="mt-10 max-w-xl divide-y divide-border border-y border-border">
+              {STEPS.map((step) => (
+                <li key={step.title} className="py-5">
+                  <p className="text-[15px] font-medium">{step.title}</p>
+                  <p className="mt-1 text-[14px] leading-relaxed text-muted-foreground">
+                    {step.body}
+                  </p>
+                </li>
+              ))}
+            </ol>
           </div>
 
-          {/* Company Links */}
-          <div className="flex flex-col gap-4">
-            <h4 className="text-[14px] font-semibold text-foreground mb-2 uppercase tracking-wide">
-              Company
-            </h4>
+          <AsciiMeetup />
+        </section>
+
+        <section className="mt-20 grid gap-10 md:mt-28 lg:grid-cols-[minmax(0,20rem)_1fr] lg:gap-20">
+          <div>
+            <h2 className="text-balance text-[30px] font-semibold leading-[1.15] tracking-[-0.03em] md:text-[36px]">
+              Questions
+            </h2>
             <Link
-              href="/about"
-              className="text-muted-foreground hover:text-foreground transition-colors text-[14px] font-normal"
+              href="/faqs"
+              className="mt-4 inline-flex items-center gap-1.5 text-[14px] text-muted-foreground transition-colors hover:text-foreground"
             >
-              About Us
-            </Link>
-            <Link
-              href="#"
-              className="text-muted-foreground hover:text-foreground transition-colors text-[14px] font-normal"
-            >
-              Policy & Terms
+              All FAQs
+              <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
+          <div className="divide-y divide-border border-y border-border">
+            {FAQS.map((faq) => (
+              <details key={faq.question} className="group">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-5 text-[16px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground [&::-webkit-details-marker]:hidden">
+                  {faq.question}
+                  <Plus className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-out group-open:rotate-45" />
+                </summary>
+                <p className="max-w-2xl pb-6 pr-10 text-[15px] leading-relaxed text-muted-foreground">
+                  {faq.answer}
+                </p>
+              </details>
+            ))}
+          </div>
+        </section>
 
-          {/* Social Links */}
-          <div className="flex flex-col gap-4">
-            <h4 className="text-[14px] font-semibold text-foreground mb-2 uppercase tracking-wide">
-              Socials
-            </h4>
-            <Link
-              href="#"
-              className="text-muted-foreground hover:text-foreground transition-colors text-[14px] font-normal"
-            >
-              Instagram
+        <section className="mt-20 flex flex-col md:mt-28 items-start justify-between gap-6 rounded-xl border border-border bg-card px-6 py-10 sm:flex-row sm:items-center sm:px-10">
+          <h2 className="max-w-lg text-balance text-[24px] font-semibold leading-tight tracking-[-0.02em] md:text-[28px]">
+            See what students on your campus are selling.
+          </h2>
+          <Link
+            href="/listings"
+            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-lg bg-primary px-5 text-[15px] font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+          >
+            Open the marketplace
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        </section>
+      </main>
+
+      <footer className="border-t border-border px-4 py-10 sm:px-6 lg:px-8">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+          <span className="text-[16px] font-semibold tracking-tight">Orbit</span>
+          <div className="flex gap-5 text-[14px]">
+            <Link href="/about" className="text-muted-foreground hover:text-foreground">
+              About
             </Link>
-            <Link
-              href="#"
-              className="text-muted-foreground hover:text-foreground transition-colors text-[14px] font-normal"
-            >
-              LinkedIn
+            <Link href="/listings" className="text-muted-foreground hover:text-foreground">
+              Marketplace
             </Link>
-            <Link
-              href="#"
-              className="text-muted-foreground hover:text-foreground transition-colors text-[14px] font-normal"
-            >
-              Email
+            <Link href="/faqs" className="text-muted-foreground hover:text-foreground">
+              FAQs
             </Link>
           </div>
-        </div>
-
-        {/* Copyright */}
-        <div className="w-full max-w-7xl mx-auto mt-20 pt-8 border-t border-border text-center md:text-left text-muted-foreground font-normal text-[14px] flex flex-col md:flex-row justify-between items-center gap-4">
-          <p>© {new Date().getFullYear()} Orbit. All rights reserved.</p>
+          <p className="text-[14px] text-muted-foreground">© {new Date().getFullYear()} Orbit</p>
         </div>
       </footer>
     </div>

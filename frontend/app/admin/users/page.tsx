@@ -117,7 +117,7 @@ export default function AdminUsers() {
                       </button>
                       <button
                         onClick={() => openWarningModal(user.id)}
-                        className="text-sm border border-orange-500 text-orange-500 px-3 py-1 rounded hover:bg-orange-50"
+                        className="text-sm border border-foreground text-foreground px-3 py-1 rounded hover:bg-secondary"
                       >
                         Warn
                       </button>

@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@clerk/nextjs";
 import { motion } from "framer-motion";
-import { Loader2, Tag, Flame, Eye, ChevronRight, Heart, BadgeCheck, Star } from "lucide-react";
+import { Loader2, Tag, ChevronRight, Heart, BadgeCheck } from "lucide-react";
 import axios from "axios";
 import Link from "next/link";
 
@@ -133,32 +133,19 @@ export default function Home() {
         ) : (
           <div className="space-y-16">
             <ProductSection
-              title={
-                <span className="flex items-center gap-2">
-                  For you <span className="text-red-600 font-black">!</span>
-                </span>
-              }
+              title="For you"
               listings={
                 recommendedListings.length > 0 ? recommendedListings : listings
               }
               viewMoreHref="/listings?sort=recommended"
             />
             <ProductSection
-              title={
-                <span className="flex items-center gap-2">
-                  Hot @ UIC{" "}
-                  <Flame className="h-6 w-6 text-orange-500 fill-orange-500" />{" "}
-                </span>
-              }
+              title="Hot at UIC"
               listings={hotListings}
               viewMoreHref="/listings?sort=hot"
             />
             <ProductSection
-              title={
-                <span className="flex items-center gap-2">
-                  You&apos;ve viewed <Eye className="h-6 w-6 text-blue-500" />
-                </span>
-              }
+              title="You've viewed"
               listings={viewedListings}
               viewMoreHref="/listings?sort=recent"
             />
@@ -201,21 +188,16 @@ function ProductSection({
         {viewMoreHref && (
           <Link
             href={viewMoreHref}
-            className="hidden sm:flex items-center text-[17px] font-normal text-[#0066cc] hover:underline transition-colors group"
+            className="hidden sm:flex items-center text-[15px] font-medium text-foreground hover:opacity-70 transition-opacity group"
           >
             View More
             <ChevronRight className="h-4 w-4 ml-0.5 group-hover:translate-x-1 transition-transform" />
           </Link>
         )}
       </div>
-      <div className="flex overflow-x-auto pb-6 -mx-4 px-4 md:mx-0 md:px-0 gap-4 md:gap-5 snap-x snap-mandatory hide-scrollbar">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 md:gap-4">
         {listings.map((listing) => (
-          <div
-            key={listing.id}
-            className="min-w-[140px] md:min-w-[180px] w-[140px] md:w-[180px] flex-none snap-start"
-          >
-            <ListingCard listing={listing} />
-          </div>
+          <ListingCard key={listing.id} listing={listing} />
         ))}
       </div>
       {viewMoreHref && (
@@ -238,7 +220,7 @@ function ListingCard({ listing }: { listing: Listing }) {
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="flex flex-col h-full bg-card rounded-[16px] border border-border shadow-sm overflow-hidden hover:-translate-y-1 transition-transform duration-300 relative"
+        className="flex flex-col h-full bg-card rounded-xl border border-border overflow-hidden hover:-translate-y-0.5 transition-transform duration-200 relative"
       >
         <div className="aspect-[4/3] relative flex items-center justify-center overflow-hidden bg-background">
           {listing.images && listing.images.length > 0 ? (
@@ -265,41 +247,20 @@ function ListingCard({ listing }: { listing: Listing }) {
         </div>
 
         <div className="p-3 flex flex-col gap-1 bg-card flex-1">
-          <div className="font-semibold text-foreground text-[15px] md:text-[16px] leading-tight">
-            ${listing.price.toFixed(2)}
-          </div>
-          <h3 className="text-muted-foreground text-[13px] md:text-[14px] font-normal leading-tight line-clamp-2 mb-1">
+          <h3 className="font-semibold text-foreground text-[15px] leading-tight line-clamp-2">
             {listing.title}
           </h3>
-
-          <div className="mt-auto pt-2 text-[10px] md:text-[11px] font-bold text-muted-foreground uppercase tracking-wider flex items-center justify-between border-t border-border/50">
-            {listing.seller?.university ? (
-              <span className="truncate flex items-center gap-1.5">
-                🎓 {listing.seller.university}
-              </span>
-            ) : (
-              <span />
-            )}
-            
-            <div className="flex items-center gap-2">
-              {listing.seller?.reviewsReceived && listing.seller.reviewsReceived.length > 0 && (
-                <div className="flex items-center gap-0.5 text-amber-500">
-                  <Star className="h-3 w-3 fill-current" />
-                  <span>
-                    {(
-                      listing.seller.reviewsReceived.reduce((sum: number, r: any) => sum + r.rating, 0) /
-                      listing.seller.reviewsReceived.length
-                    ).toFixed(1)}
-                  </span>
-                </div>
-              )}
-              {listing.seller?.isEduVerified && (
-                <div title="Verified .edu Email">
-                  <BadgeCheck className="h-4 w-4 text-blue-500" />
-                </div>
-              )}
-            </div>
+          <div className="text-foreground text-[14px] leading-tight">
+            ${listing.price.toFixed(0)}
           </div>
+          <p className="text-[12px] text-muted-foreground">{listing.category}</p>
+
+          {listing.seller?.isEduVerified && (
+            <p className="mt-auto flex items-center gap-1 pt-2 text-[12px] text-foreground">
+              <BadgeCheck className="h-3.5 w-3.5" />
+              Verified .edu seller
+            </p>
+          )}
         </div>
       </motion.div>
     </Link>
