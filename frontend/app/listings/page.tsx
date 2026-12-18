@@ -74,6 +74,7 @@ const CATEGORIES = [
   { id: "SCHOOL", label: "SCHOOL" },
   { id: "LEISURE", label: "LEISURE" },
   { id: "ACCESSORIES", label: "ACCESSORIES" },
+  { id: "SERVICES", label: "SERVICES" },
   { id: "OTHER", label: "OTHER" },
 ];
 
@@ -101,6 +102,10 @@ const CATEGORY_COPY: Record<string, { title: string; description: string }> = {
   ACCESSORIES: {
     title: "Accessories",
     description: "Complete your look with the perfect accessories.",
+  },
+  SERVICES: {
+    title: "Services",
+    description: "Find tutoring, moving help, and more.",
   },
   OTHER: {
     title: "Other",
@@ -243,7 +248,7 @@ export default function ListingsGridPage() {
                 </h2>
                 <p className="mt-1 max-w-md text-sm text-muted-foreground">
                   {searchQuery
-                    ? `${filteredListings.length} listings matching “${searchQuery}”`
+                    ? `${filteredListings.length} ${filteredListings.length === 1 ? "listing" : "listings"} matching “${searchQuery}”`
                     : (CATEGORY_COPY[activeCategory] ?? CATEGORY_COPY.ALL).description}
                 </p>
                 {!searchQuery && (
