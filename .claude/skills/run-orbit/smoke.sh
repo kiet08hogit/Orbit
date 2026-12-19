@@ -55,7 +55,7 @@ if [ -x "$CHROME" ]; then
     --window-size=1280,800 --screenshot="$SHOT" \
     --virtual-time-budget=4000 http://localhost:3001/ >/dev/null 2>&1
   if [ -s "$SHOT" ]; then
-    ok "wrote $SHOT — open it and look: dev-mode React-warning overlay is expected (see SKILL.md gotchas)"
+    ok "wrote $SHOT — open it and look"
   else
     bad "screenshot file empty or missing"
   fi
