@@ -11,11 +11,10 @@ import {
 import {
   X,
   Heart,
-  Sparkles,
   AlertCircle,
   ShoppingBag,
-  MapPin,
   Loader2,
+  BadgeCheck,
 } from "lucide-react";
 import axios from "axios";
 import { useAuth } from "@clerk/nextjs";
@@ -23,7 +22,6 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { AuroraText } from "@/components/ui/aurora-text";
 import { Backlight } from "@/components/ui/backlight";
 
 interface Seller {
@@ -34,6 +32,7 @@ interface Seller {
   avatarUrl?: string;
   email?: string;
   university?: string;
+  isEduVerified?: boolean;
 }
 
 interface Listing {
@@ -70,7 +69,7 @@ export default function SwipePage() {
             headers: { Authorization: `Bearer ${token}` },
           });
           setUserProfile(userRes.data);
-        } catch (e) {}
+        } catch {}
 
         const res = await axios.get("http://127.0.0.1:3000/listings", {
           headers: { Authorization: `Bearer ${token}` },
@@ -130,10 +129,23 @@ export default function SwipePage() {
     }
   };
 
-  if (!isLoaded || isLoading) {
+  if (!isLoaded || (isSignedIn && isLoading)) {
     return (
       <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-card">
-        <Loader2 className="h-10 w-10 animate-spin text-[#3252DF]" />
+        <Loader2 className="h-10 w-10 animate-spin text-foreground" />
+      </div>
+    );
+  }
+
+  if (!isSignedIn) {
+    return (
+      <div className="min-h-[calc(100vh-4rem)] bg-background flex flex-col items-center justify-center gap-4 px-4">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          Sign in to swipe listings
+        </h1>
+        <p className="text-sm text-muted-foreground text-center max-w-sm">
+          Swipe discovery is available after you join with a .edu email.
+        </p>
       </div>
     );
   }
@@ -245,10 +257,8 @@ export default function SwipePage() {
         <div className="flex-1 flex flex-col items-center justify-center min-h-[700px] relative">
           {/* Title / Header */}
           <div className="absolute top-0 text-center z-20">
-            <h1 className="text-2xl font-black text-foreground tracking-tight flex items-center justify-center gap-2">
-              <AuroraText colors={["#3252DF", "#6366F1", "#A855F7", "#3b82f6"]}>
-                Match Your Needs
-              </AuroraText>
+            <h1 className="text-2xl font-black text-foreground tracking-tight">
+              Match Your Needs
             </h1>
             <p className="text-sm font-medium text-muted-foreground mt-1">
               Swipe right to save to your wishlist
@@ -284,7 +294,7 @@ export default function SwipePage() {
                           <h2 className="text-2xl font-black text-foreground truncate pr-2">
                             {nextListing.title}
                           </h2>
-                          <span className="text-2xl font-black text-[#3252DF]">
+                          <span className="text-2xl font-black text-foreground">
                             ${nextListing.price}
                           </span>
                         </div>
@@ -316,7 +326,7 @@ export default function SwipePage() {
                           style={{ opacity: likeOpacity }}
                           className="absolute top-12 left-8 z-30 pointer-events-none"
                         >
-                          <div className="border-4 border-emerald-500 text-emerald-500 font-black text-4xl py-1 px-4 rounded-2xl -rotate-12 uppercase tracking-widest bg-card/10 backdrop-blur-sm">
+                          <div className="border-4 border-foreground text-foreground font-black text-4xl py-1 px-4 rounded-2xl -rotate-12 uppercase tracking-widest bg-card/10 backdrop-blur-sm">
                             LIKE
                           </div>
                         </motion.div>
@@ -363,7 +373,7 @@ export default function SwipePage() {
                             <h2 className="text-2xl font-black text-foreground leading-tight">
                               {activeListing.title}
                             </h2>
-                            <span className="text-2xl font-black text-[#3252DF] shrink-0">
+                            <span className="text-2xl font-black text-foreground shrink-0">
                               ${activeListing.price}
                             </span>
                           </div>
@@ -385,9 +395,18 @@ export default function SwipePage() {
                                 {activeListing.seller?.name ||
                                   "Anonymous Seller"}
                               </span>
-                              <span className="text-[11px] font-bold text-emerald-600 flex items-center gap-1 uppercase tracking-wider">
-                                <MapPin className="h-3 w-3" /> UIC Verified
-                              </span>
+                              {(activeListing.seller?.university ||
+                                activeListing.seller?.isEduVerified) && (
+                                <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1">
+                                  {activeListing.seller?.university}
+                                  {activeListing.seller?.isEduVerified && (
+                                    <BadgeCheck
+                                      className="h-3 w-3 text-foreground"
+                                      aria-label="Verified .edu email"
+                                    />
+                                  )}
+                                </span>
+                              )}
                             </div>
                           </Link>
                         </div>
@@ -441,9 +460,9 @@ export default function SwipePage() {
                 size="icon"
                 onClick={() => handleSwipe("right")}
                 disabled={!activeListing}
-                className="h-16 w-16 rounded-full border-2 border-emerald-200 text-emerald-500 bg-card hover:bg-emerald-50 hover:text-emerald-600 shadow-xl shadow-emerald-500/10 transition-colors"
+                className="h-16 w-16 rounded-full border-2 border-border text-foreground bg-card hover:bg-secondary hover:text-foreground shadow-sm transition-colors"
               >
-                <Heart className="h-7 w-7 stroke-[3] fill-emerald-500/20" />
+                <Heart className="h-7 w-7 stroke-[3]" />
               </Button>
             </motion.div>
           </div>

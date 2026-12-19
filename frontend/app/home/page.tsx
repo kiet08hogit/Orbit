@@ -92,7 +92,20 @@ export default function Home() {
   if (!isLoaded) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-card">
-        <Loader2 className="h-10 w-10 animate-spin text-[#DC2626]" />
+        <Loader2 className="h-10 w-10 animate-spin text-foreground" />
+      </div>
+    );
+  }
+
+  if (!isSignedIn) {
+    return (
+      <div className="min-h-[calc(100vh-4rem)] bg-background flex flex-col items-center justify-center gap-4 px-4">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          Sign in to see your home feed
+        </h1>
+        <p className="text-sm text-muted-foreground text-center max-w-sm">
+          Home listings are available after you join with a .edu email.
+        </p>
       </div>
     );
   }
@@ -133,7 +146,7 @@ export default function Home() {
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 md:px-8 pb-12">
         {isLoading ? (
           <div className="flex items-center justify-center py-20">
-            <Loader2 className="h-8 w-8 animate-spin text-[#DC2626]" />
+            <Loader2 className="h-8 w-8 animate-spin text-foreground" />
           </div>
         ) : (
           <div className="space-y-16">
