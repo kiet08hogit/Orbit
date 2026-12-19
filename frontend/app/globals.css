@@ -132,20 +132,20 @@
   --card-foreground: #26251e;
   --popover: #ffffff;
   --popover-foreground: #26251e;
-  --primary: #f54e00;
+  --primary: #14120b;
   --primary-foreground: #ffffff;
   --secondary: #fafaf7;
   --secondary-foreground: #5a5852;
   --muted: #e6e5e0;
-  --muted-foreground: #807d72;
+  --muted-foreground: #5a5852;
   --accent: #fafaf7;
-  --accent-foreground: #26251e;
+  --accent-foreground: #14120b;
   --destructive: #cf2d56;
   --destructive-foreground: #ffffff;
   --border: #e6e5e0;
   --input: #e6e5e0;
-  --ring: #f54e00;
-  --chart-1: #f54e00;
+  --ring: #14120b;
+  --chart-1: #14120b;
   --chart-2: #dfa88f;
   --chart-3: #9fc9a2;
   --chart-4: #9fbbe0;
@@ -153,12 +153,12 @@
   --radius: 0.5rem;
   --sidebar: #f7f7f4;
   --sidebar-foreground: #26251e;
-  --sidebar-primary: #f54e00;
+  --sidebar-primary: #14120b;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #e6e5e0;
   --sidebar-accent-foreground: #26251e;
   --sidebar-border: #e6e5e0;
-  --sidebar-ring: #f54e00;
+  --sidebar-ring: #14120b;
 }
 
 .dark {
@@ -168,32 +168,32 @@
   --card-foreground: #ffffff;
   --popover: #111111;
   --popover-foreground: #ffffff;
-  --primary: #f54e00;
-  --primary-foreground: #ffffff;
+  --primary: #f7f7f4;
+  --primary-foreground: #14120b;
   --secondary: #1a1a1a;
-  --secondary-foreground: #a09c92;
+  --secondary-foreground: #c8c4ba;
   --muted: #262626;
-  --muted-foreground: #807d72;
+  --muted-foreground: #c8c4ba;
   --accent: #1a1a1a;
-  --accent-foreground: #ffffff;
+  --accent-foreground: #f7f7f4;
   --destructive: #cf2d56;
   --destructive-foreground: #ffffff;
   --border: #262626;
   --input: #262626;
-  --ring: #f54e00;
-  --chart-1: #f54e00;
+  --ring: #f7f7f4;
+  --chart-1: #f7f7f4;
   --chart-2: #dfa88f;
   --chart-3: #9fc9a2;
   --chart-4: #9fbbe0;
   --chart-5: #c0a8dd;
   --sidebar: #000000;
   --sidebar-foreground: #f7f7f4;
-  --sidebar-primary: #f54e00;
-  --sidebar-primary-foreground: #ffffff;
+  --sidebar-primary: #f7f7f4;
+  --sidebar-primary-foreground: #14120b;
   --sidebar-accent: #111111;
   --sidebar-accent-foreground: #ffffff;
   --sidebar-border: #262626;
-  --sidebar-ring: #f54e00;
+  --sidebar-ring: #f7f7f4;
 }
 
 @layer base {

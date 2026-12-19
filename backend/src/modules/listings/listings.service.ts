@@ -292,7 +292,7 @@ export class ListingsService {
                 where: { id: { in: ids } },
                 include: {
                     images: true,
-                    seller: { select: { id: true, name: true, username: true, email: true, clerkUserId: true, university: true } },
+                    seller: { select: { id: true, name: true, username: true, email: true, clerkUserId: true, university: true, isEduVerified: true } },
                 },
             });
 

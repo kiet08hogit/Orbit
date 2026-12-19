@@ -327,7 +327,7 @@ export function MiniChatWidget() {
                   const links = (m.content?.match(/(https?:\/\/[^\s]+)/g) || []);
                   return links.map((link: string) => ({ link, senderId: m.senderId }));
                 }).map((item, i) => (
-                  <a key={i} href={item.link} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-500 hover:underline bg-secondary/30 p-3 rounded-lg truncate block">
+                  <a key={i} href={item.link} target="_blank" rel="noopener noreferrer" className="text-sm text-foreground underline underline-offset-2 bg-secondary/40 p-3 rounded-lg truncate block">
                     {item.link}
                   </a>
                 ))}
@@ -342,16 +342,16 @@ export function MiniChatWidget() {
 
       {/* Chat Window */}
       {isOpen && (
-        <div className="bg-card border border-border shadow-2xl rounded-2xl w-[380px] h-[550px] mb-4 flex flex-col overflow-hidden animate-in slide-in-from-bottom-5">
+        <div className="bg-card border border-border rounded-2xl w-[380px] h-[550px] mb-4 flex flex-col overflow-hidden animate-in slide-in-from-bottom-5">
           {/* Header */}
-          <div className="bg-primary text-primary-foreground p-3 flex flex-col shadow-sm z-10 gap-2">
+          <div className="bg-card text-foreground border-b border-border px-3 py-2.5 flex flex-col z-10 gap-2">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 overflow-hidden">
                 {activeConversation ? (
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-7 w-7 shrink-0 text-primary-foreground hover:bg-primary-foreground/20"
+                    className="h-7 w-7 shrink-0 text-foreground hover:bg-muted"
                     onClick={() => {
                       setActiveConversation(null);
                       loadInbox();
@@ -365,14 +365,14 @@ export function MiniChatWidget() {
                 {activeConversation ? (
                   <div className="flex items-center gap-1.5 min-w-0">
                     <Link href={`/profile/${activeOtherMember?.id || activeOtherMember?.clerkUserId}`} onClick={() => setIsOpen(false)}>
-                      <Avatar className="h-6 w-6 border border-primary-foreground/20 shrink-0 hover:opacity-80 transition-opacity">
+                      <Avatar className="h-6 w-6 border border-border shrink-0 hover:opacity-80 transition-opacity">
                         <AvatarImage src={activeOtherMember?.avatarUrl} />
                         <AvatarFallback className="bg-secondary text-secondary-foreground text-[10px]">
                           {activeOtherMember?.name?.[0] || activeOtherMember?.username?.[0] || "U"}
                         </AvatarFallback>
                       </Avatar>
                     </Link>
-                    <div className="flex items-center gap-1.5 cursor-pointer hover:bg-primary-foreground/10 p-1 rounded-md transition-colors min-w-0" onClick={() => setShowSharedMedia(true)}>
+                    <div className="flex items-center gap-1.5 cursor-pointer hover:bg-muted p-1 rounded-md transition-colors min-w-0" onClick={() => setShowSharedMedia(true)}>
                       <h3 className="font-bold text-sm truncate">
                         {activeOtherMember?.name || activeOtherMember?.username || "Chat"}
                       </h3>
@@ -388,7 +388,7 @@ export function MiniChatWidget() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-7 w-7 text-primary-foreground hover:bg-primary-foreground/20"
+                    className="h-7 w-7 text-foreground hover:bg-muted"
                     onClick={() => window.location.href = `/chat?id=${activeConversation}`}
                     title="Open in full chat"
                   >
@@ -398,7 +398,7 @@ export function MiniChatWidget() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-7 w-7 text-primary-foreground hover:bg-primary-foreground/20"
+                  className="h-7 w-7 text-foreground hover:bg-muted"
                   onClick={() => setIsOpen(false)}
                 >
                   <X className="h-4 w-4" />
@@ -410,8 +410,9 @@ export function MiniChatWidget() {
               <div className="flex items-center gap-2 pl-9">
                 <Button
                   size="sm"
+                  variant="outline"
                   onClick={() => window.location.href = `/chat?id=${activeConversation}`}
-                  className="bg-white/20 hover:bg-white/30 h-6 text-[10px] px-2 rounded-full text-white border-none"
+                  className="h-7 text-xs px-3 rounded-full"
                 >
                   Verify Meetup
                 </Button>
@@ -476,22 +477,26 @@ export function MiniChatWidget() {
                           className={`flex flex-col gap-1 ${isMe ? "items-end" : "items-start"}`}
                         >
                           {msg.listing && (
-                            <div className="bg-muted p-2 rounded-lg flex items-center gap-2 max-w-[85%] border border-border cursor-pointer hover:bg-muted/80 transition-colors" onClick={() => window.location.href = `/listings/${msg.listing.id}`}>
-                              {msg.listing.images?.[0]?.url ? (
-                                <img src={msg.listing.images[0].url.startsWith('http') ? msg.listing.images[0].url : `http://127.0.0.1:3000${msg.listing.images[0].url}`} alt={msg.listing.title} className="w-10 h-10 object-cover rounded-md" />
-                              ) : (
-                                <div className="w-10 h-10 bg-secondary rounded-md" />
-                              )}
-                              <div className="min-w-0 flex-1">
-                                <p className="text-[12px] font-bold truncate">{msg.listing.title}</p>
-                                <p className="text-[11px] text-muted-foreground">${msg.listing.price}</p>
-                              </div>
-                            </div>
+                            <button
+                              type="button"
+                              className="bg-card p-2 rounded-xl flex items-center gap-2 max-w-[85%] border border-border text-left hover:bg-muted transition-colors"
+                              onClick={() => window.location.href = `/listings/${msg.listing.id}`}
+                            >
+                              <span className="size-10 shrink-0 overflow-hidden rounded-md bg-secondary">
+                                {msg.listing.images?.[0]?.url ? (
+                                  <img src={msg.listing.images[0].url.startsWith('http') ? msg.listing.images[0].url : `http://127.0.0.1:3000${msg.listing.images[0].url}`} alt="" className="size-full object-cover" />
+                                ) : null}
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-[13px] font-medium truncate text-foreground">{msg.listing.title}</span>
+                                <span className="block text-[12px] text-muted-foreground">${msg.listing.price}</span>
+                              </span>
+                            </button>
                           )}
                           <div className={`flex items-center gap-1 group ${isMe ? "flex-row-reverse" : "flex-row"}`}>
                             <div className="flex flex-col max-w-[85%]">
                               {msg.replyTo && (
-                                <div className={`flex flex-col text-[10px] bg-black/5 dark:bg-white/5 rounded-xl px-2 py-1 mb-1 border-l-2 ${isMe ? "border-primary" : "border-muted-foreground"} overflow-hidden opacity-80 cursor-pointer`}>
+                                <div className="flex flex-col text-[10px] bg-muted border border-border rounded-xl px-2 py-1 mb-1 overflow-hidden cursor-pointer">
                                   <span className="font-bold">{msg.replyTo.sender.name || msg.replyTo.sender.username}</span>
                                   <span className="line-clamp-1">{msg.replyTo.content || "Images"}</span>
                                 </div>
@@ -538,8 +543,8 @@ export function MiniChatWidget() {
                             </DropdownMenu>
                           </div>
                           {isMe && msg.isRead && (
-                            <span className="text-[10px] text-emerald-500 font-bold tracking-wide mr-1 mt-0.5">
-                              • Seen
+                            <span className="text-[10px] text-muted-foreground font-medium mr-1 mt-0.5">
+                              Seen
                             </span>
                           )}
                         </div>
@@ -552,7 +557,7 @@ export function MiniChatWidget() {
                   {/* Replying To Prefix */}
                   {replyingToMessage && (
                     <div className="px-3 py-1.5 bg-secondary border-b border-border flex items-center justify-between shadow-inner">
-                      <div className="flex flex-col flex-1 min-w-0 border-l-2 border-primary pl-2 py-0.5">
+                      <div className="flex flex-col flex-1 min-w-0 bg-muted rounded-md px-2 py-1">
                         <span className="text-[10px] font-bold text-foreground">
                           Replying to {replyingToMessage.sender?.name || replyingToMessage.sender?.username || 'User'}
                         </span>
@@ -572,8 +577,8 @@ export function MiniChatWidget() {
                       {selectedImages.map((img, idx) => (
                         <div key={idx} className="relative h-12 w-12 shrink-0 rounded-md overflow-hidden">
                           <img src={URL.createObjectURL(img)} className="h-full w-full object-cover" alt="Selected" />
-                          <button type="button" onClick={() => removeSelectedImage(idx)} className="absolute top-0.5 right-0.5 bg-black/50 text-white rounded-full h-3 w-3 flex items-center justify-center text-[8px]">
-                            ✕
+                          <button type="button" onClick={() => removeSelectedImage(idx)} className="absolute top-0.5 right-0.5 bg-foreground text-background rounded-full h-3.5 w-3.5 flex items-center justify-center" aria-label="Remove image">
+                            <X className="h-2.5 w-2.5" />
                           </button>
                         </div>
                       ))}
@@ -635,7 +640,7 @@ export function MiniChatWidget() {
           <div className="relative">
             <MessageSquare className="h-6 w-6" />
             {unreadCount > 0 && (
-              <span className="absolute -top-2 -right-3 h-5 w-5 rounded-full bg-red-500 text-[10px] font-bold text-white flex items-center justify-center border-2 border-primary">
+              <span className="absolute -top-2 -right-3 h-5 min-w-5 px-1 rounded-full bg-background text-[10px] font-semibold text-foreground flex items-center justify-center border-2 border-primary">
                 {unreadCount > 99 ? '99+' : unreadCount}
               </span>
             )}

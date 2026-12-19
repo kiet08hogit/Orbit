@@ -12,7 +12,7 @@ interface Props {
 }
 
 /**
- * shadcn Badge / ClientNav pill — selected nav pills use bg-primary (Cursor Orange).
+ * Selected nav pills use palette.primary. Web nav pills use bg-primary from globals.css.
  */
 export function Pill({ label, tone = 'neutral', color, selected, onPress, dot }: Props) {
   const isCategory = tone === 'category';

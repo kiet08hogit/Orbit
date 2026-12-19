@@ -107,7 +107,7 @@ export default function CampusMap({ onLocationSelect }: CampusMapProps) {
       popupNode.appendChild(cat);
 
       const btn = document.createElement("button");
-      btn.className = "bg-primary hover:opacity-90 text-white font-bold py-1.5 px-3 rounded-md w-full text-xs transition-colors shadow-sm active:scale-95";
+      btn.className = "bg-primary hover:opacity-90 text-primary-foreground font-bold py-1.5 px-3 rounded-md w-full text-xs transition-colors shadow-sm active:scale-95";
       btn.innerText = "Use this meetup location";
       btn.onclick = () => {
         setSelectedBuilding(building);
