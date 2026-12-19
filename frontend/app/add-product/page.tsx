@@ -570,7 +570,7 @@ export default function AddProductPage() {
 
                 {/* Protected Payment */}
                 <div
-                  className={`border-[1.5px] rounded-[14px] p-4 cursor-pointer transition-all relative overflow-hidden ${formData.acceptsProtectedPayment ? "border-emerald-500 bg-emerald-50" : "border-border bg-card hover:border-zinc-300"}`}
+                  className={`border-[1.5px] rounded-[14px] p-4 cursor-pointer transition-all relative overflow-hidden ${formData.acceptsProtectedPayment ? "border-foreground bg-secondary" : "border-border bg-card hover:border-zinc-300"}`}
                   onClick={() => {
                     if (!isStripeLinked) {
                       setError(
@@ -595,7 +595,7 @@ export default function AddProductPage() {
                       Protected Payment
                     </span>
                     <div
-                      className={`h-[18px] w-[18px] rounded-full border-2 flex items-center justify-center transition-colors ${formData.acceptsProtectedPayment ? "border-emerald-500 bg-emerald-500" : "border-zinc-300"}`}
+                      className={`h-[18px] w-[18px] rounded-full border-2 flex items-center justify-center transition-colors ${formData.acceptsProtectedPayment ? "border-[var(--foreground)] bg-[var(--foreground)]" : "border-zinc-300"}`}
                     >
                       {formData.acceptsProtectedPayment && (
                         <div className="h-2 w-2 bg-card rounded-full" />
