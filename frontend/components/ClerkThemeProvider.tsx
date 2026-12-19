@@ -16,6 +16,19 @@ export function ClerkThemeProvider({ children }: { children: React.ReactNode }) 
           logoImageUrl:
             'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="30"><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="26" font-weight="900" fill="white">Orbit</text></svg>',
         },
+        variables: landing
+          ? {
+              colorBackground: "#000000",
+              colorForeground: "#f7f7f4",
+              colorMutedForeground: "#c8c4ba",
+              colorInput: "#1a1a1a",
+              colorInputForeground: "#f7f7f4",
+              colorPrimary: "#f7f7f4",
+              colorPrimaryForeground: "#14120b",
+              colorNeutral: "#ffffff",
+              colorMuted: "#111111",
+            }
+          : undefined,
         elements: {
           rootBox: landing ? "dark" : undefined,
           cardBox: landing ? "dark" : undefined,
