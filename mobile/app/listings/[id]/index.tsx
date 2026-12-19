@@ -401,7 +401,7 @@ export default function ListingDetail() {
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.xs }}>
                     <Text style={[type.bodyStrong, { color: palette.foreground }]}>Your Offer: ${existingOffer.price}</Text>
                     <Text style={[type.captionUpper, { 
-                      color: existingOffer.status === 'PENDING' ? '#ca8a04' : existingOffer.status === 'ACCEPTED' ? '#16a34a' : '#dc2626'
+                      color: existingOffer.status === 'PENDING' ? palette.warning : existingOffer.status === 'ACCEPTED' ? palette.success : palette.error
                     }]}>
                       {existingOffer.status}
                     </Text>
@@ -433,14 +433,14 @@ export default function ListingDetail() {
                   variant="secondary" 
                   icon={
                     <Heart 
-                      color={saved ? '#ef4444' : palette.foreground} 
-                      fill={saved ? '#ef4444' : 'transparent'} 
+                      color={palette.foreground} 
+                      fill={saved ? palette.foreground : 'transparent'} 
                       size={16} 
                       strokeWidth={1.6} 
                     />
                   }
                   onPress={toggleSave} 
-                  style={{ flex: 1, ...(saved ? { backgroundColor: '#fef2f2', borderColor: '#fecaca' } : {}) }}
+                  style={{ flex: 1 }}
                 />
                 <Button 
                   label="Talk To Seller" 

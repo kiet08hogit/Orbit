@@ -102,7 +102,7 @@ export default function HomeTab() {
             <ProductSection
               title={
                 <Text style={styles.sectionTitle}>
-                  For you <Text style={{ color: '#dc2626' }}>!</Text>
+                  For you !
                 </Text>
               }
               listings={
