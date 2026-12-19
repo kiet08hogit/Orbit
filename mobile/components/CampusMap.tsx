@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { StyleSheet, View, Text } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { palette } from '@/theme';
 import { uicBuildings, defaultLocation } from '../data/uicBuildings';
 
 interface CampusMapProps {
@@ -53,7 +54,7 @@ export default function CampusMap({ locationName }: CampusMapProps) {
           .custom-marker.selected {
             width: 24px;
             height: 24px;
-            background: #10b981; /* emerald-500 */
+            background: ${palette.success};
             transform: scale(1.2);
             z-index: 20;
           }
