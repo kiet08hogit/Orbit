@@ -196,8 +196,9 @@ export default function Landing() {
       <ScrollView showsVerticalScrollIndicator={false}>
         <View style={styles.hero}>
           <Text style={styles.heroTitle}>
-            Buy, sell, and swap with verified students on your campus.
+            Sell second hand in your uni community
           </Text>
+          <Text style={styles.heroSecond}>Pass on what you pre love</Text>
           <Text style={styles.heroLede}>
             Every account is a .edu email. Payment stays held until you meet and
             trade a six-digit code.
@@ -213,11 +214,7 @@ export default function Landing() {
           </Pressable>
         </View>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterRow}
-        >
+        <View style={styles.filterRow}>
           {FILTERS.map((filter) => (
             <Pressable
               key={filter.id}
@@ -228,7 +225,7 @@ export default function Landing() {
               <Text style={styles.filterLabel}>{filter.label}</Text>
             </Pressable>
           ))}
-        </ScrollView>
+        </View>
 
         <View style={styles.previewWrap}>
           <ProductPreview />
@@ -257,7 +254,9 @@ export default function Landing() {
                 accessibilityLabel={`${card.title}. ${card.body}`}
                 style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
               >
-                <Image source={card.image} style={styles.cardImage} resizeMode="cover" />
+                <View style={styles.cardImageWrap}>
+                  <Image source={card.image} style={styles.cardImage} resizeMode="cover" />
+                </View>
                 <Text style={styles.cardTitle}>{card.title}</Text>
                 <Text style={styles.cardBody}>{card.body}</Text>
                 <View style={styles.cardMeta}>
@@ -280,7 +279,9 @@ export default function Landing() {
                 accessibilityLabel={`${o.title}. ${o.body}`}
                 style={({ pressed }) => [styles.offering, pressed && styles.cardPressed]}
               >
-                <Image source={o.image} style={styles.offeringImage} resizeMode="cover" />
+                <View style={styles.offeringImageWrap}>
+                  <Image source={o.image} style={styles.offeringImage} resizeMode="cover" />
+                </View>
                 <View style={styles.offeringText}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.offeringTitle}>{o.title}</Text>
@@ -418,6 +419,13 @@ const styles = StyleSheet.create({
     letterSpacing: -1,
     color: palette.foreground,
   },
+  heroSecond: {
+    fontFamily: fontFamily.body,
+    fontSize: 20,
+    lineHeight: 26,
+    color: palette.foreground,
+    marginTop: spacing.sm,
+  },
   heroLede: {
     fontFamily: fontFamily.body,
     fontSize: 16,
@@ -443,6 +451,8 @@ const styles = StyleSheet.create({
     color: palette.onAccent,
   },
   filterRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: spacing.xs,
     paddingHorizontal: spacing.base,
     marginTop: spacing.lg,
@@ -505,17 +515,23 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '48.5%',
+    maxWidth: '48.5%',
     padding: 10,
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: palette.border,
     backgroundColor: palette.card,
+    overflow: 'hidden',
   },
-  cardImage: {
+  cardImageWrap: {
     width: '100%',
     aspectRatio: 1,
     borderRadius: radius.md,
+    overflow: 'hidden',
     backgroundColor: palette.secondary,
+  },
+  cardImage: {
+    ...StyleSheet.absoluteFillObject,
   },
   cardTitle: {
     fontFamily: fontFamily.bodyMedium,
@@ -554,10 +570,14 @@ const styles = StyleSheet.create({
     backgroundColor: palette.card,
     overflow: 'hidden',
   },
-  offeringImage: {
+  offeringImageWrap: {
     width: '100%',
     aspectRatio: 4 / 3,
+    overflow: 'hidden',
     backgroundColor: palette.secondary,
+  },
+  offeringImage: {
+    ...StyleSheet.absoluteFillObject,
   },
   offeringText: {
     flexDirection: 'row',
