@@ -198,7 +198,7 @@ export default function Landing() {
           <Text style={styles.heroTitle}>
             Sell second hand in your uni community
           </Text>
-          <Text style={styles.heroSecond}>Pass on what you pre-loved</Text>
+          <Text style={styles.heroSecond}>Pass on what you pre love</Text>
           <Text style={styles.heroLede}>
             Every account is a .edu email. Payment stays held until you meet and
             trade a six-digit code.
