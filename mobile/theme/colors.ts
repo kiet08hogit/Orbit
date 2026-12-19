@@ -1,11 +1,13 @@
 /**
- * Semantic color tokens — mirrors frontend/app/globals.css `.dark` (mobile default)
- * and DESIGN-cursor.md light band tokens for marketing sections.
+ * Semantic color tokens for the mobile app.
+ * Dark canvas, card, and border track frontend/app/globals.css `.dark`.
+ * primary, ring, accent, and muted text do not follow the current web tokens.
+ * cream.* follows DESIGN-cursor.md light bands for marketing sections.
  *
  * Use `palette.*` in app screens; use `cream.*` on landing/marketing bands only.
  */
 
-/** Web `.dark` semantic map (shadcn / globals.css) */
+/** Mobile palette. Dark canvas tracks web `.dark`; primary and muted text do not. */
 export const palette = {
   background: '#000000',
   foreground: '#f7f7f4',

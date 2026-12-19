@@ -66,12 +66,12 @@ mobile/
 
 ## Design tokens
 
-Mirrors `frontend/DESIGN-cursor.md` and `frontend/app/globals.css`:
+Defined in `theme/colors.ts`. Dark surfaces follow `frontend/app/globals.css` `.dark`. Mobile primary stays `#f54e00`; web `--primary` is that stylesheet, not this orange.
 
-- **Background:** `#0a0a0a` (dark default — single theme, matches web `:root`)
+- **Background:** `#0a0a0a` (dark default — single theme)
 - **Foreground:** `#f7f7f4` (warm cream)
 - **Ink:** `#26251e` (warm near-black, used for second-tile contrast band)
-- **Accent:** `#f54e00` Cursor Orange — used scarcely, only on primary CTAs and active states
+- **Accent:** `#f54e00` Cursor Orange — mobile primary CTAs and active states
 - **Category tones:** peach / mint / blue / lavender / gold pastels (timeline palette reused as category tags)
 - **Type:** Inter at weight 400 for display with negative tracking (magazine voice, never bold);
   JetBrains Mono for prices, timestamps, and small caps labels
