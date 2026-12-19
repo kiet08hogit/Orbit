@@ -73,7 +73,7 @@ export default function SettingsPage() {
     );
   }
 
-  if (!isSignedIn || !settings) {
+  if (!isSignedIn) {
     return (
       <div className="min-h-[calc(100vh-4rem)] bg-background flex flex-col items-center justify-center gap-4 px-4">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">
@@ -81,6 +81,19 @@ export default function SettingsPage() {
         </h1>
         <p className="text-sm text-muted-foreground text-center max-w-sm">
           Account settings are available after you join with a .edu email.
+        </p>
+      </div>
+    );
+  }
+
+  if (!settings) {
+    return (
+      <div className="min-h-[calc(100vh-4rem)] bg-background flex flex-col items-center justify-center gap-4 px-4">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          Failed to load settings
+        </h1>
+        <p className="text-sm text-muted-foreground text-center max-w-sm">
+          Your preferences could not be loaded. Refresh the page to try again.
         </p>
       </div>
     );

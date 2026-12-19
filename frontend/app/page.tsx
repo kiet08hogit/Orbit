@@ -324,7 +324,7 @@ export default function Home() {
           Sell second hand in your uni community
         </h1>
         <p className="mt-4 max-w-xl text-[20px] leading-snug text-foreground md:text-[22px]">
-          Pass on what you pre love
+          Pass on what you pre-loved
         </p>
         <p className="mt-4 max-w-xl text-[17px] leading-relaxed text-muted-foreground">
           Every account is a .edu email. Payment stays held until you meet and
