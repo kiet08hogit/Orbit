@@ -11,7 +11,6 @@ import {
 import {
   X,
   Heart,
-  Sparkles,
   AlertCircle,
   ShoppingBag,
   Loader2,
@@ -70,7 +69,7 @@ export default function SwipePage() {
             headers: { Authorization: `Bearer ${token}` },
           });
           setUserProfile(userRes.data);
-        } catch (e) {}
+        } catch {}
 
         const res = await axios.get("http://127.0.0.1:3000/listings", {
           headers: { Authorization: `Bearer ${token}` },
