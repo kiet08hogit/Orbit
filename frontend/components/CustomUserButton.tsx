@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { LogOut, User, ListOrdered, Settings, Shield } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
 
@@ -19,6 +19,7 @@ export function CustomUserButton() {
   const { getToken } = useAuth();
   const { signOut } = useClerk();
   const router = useRouter();
+  const pathname = usePathname() || "";
   const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
@@ -57,7 +58,7 @@ export function CustomUserButton() {
           </AvatarFallback>
         </Avatar>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56 rounded-2xl shadow-sm border-border">
+      <DropdownMenuContent align="end" className={`w-56 rounded-2xl shadow-sm border-border${pathname === "/" ? " dark" : ""}`}>
         <div className="py-3 px-3">
           <div className="flex flex-col space-y-1">
             <p className="text-sm font-bold leading-none text-foreground">

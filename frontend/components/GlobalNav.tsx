@@ -58,7 +58,7 @@ export function GlobalNav({ navActions }: { navActions?: React.ReactNode }) {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
                   align="start"
-                  className="w-[140px] rounded-xl border-border bg-popover shadow-lg"
+                  className={`w-[140px] rounded-xl border-border bg-popover shadow-lg${pathname === "/" ? " dark" : ""}`}
                 >
                   <DropdownMenuItem className="cursor-pointer p-0">
                     <Link

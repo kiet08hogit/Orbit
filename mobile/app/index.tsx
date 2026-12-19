@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Image,
   ImageSourcePropType,
@@ -10,8 +10,19 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
-import { ArrowRight, BadgeCheck } from 'lucide-react-native';
+import {
+  ArrowRight,
+  BadgeCheck,
+  Heart,
+  Layers,
+  MapPin,
+  MessageCircle,
+  Plus,
+  Tag,
+  Users,
+} from 'lucide-react-native';
 import { fontFamily, palette, spacing, radius } from '@/theme';
+import { AsciiMeetup, ProductPreview } from '@/components/LandingScenes';
 
 /**
  * Marketing landing — mirrors frontend/app/page.tsx section-for-section,
@@ -83,7 +94,7 @@ const OFFERINGS: Array<{
     body: 'Dorm gear, clothes, school supplies, and more.',
   },
   {
-    image: require('@/assets/images/landing/book.jpg'),
+    image: require('@/assets/images/landing/services-swag.jpg'),
     title: 'Services',
     body: 'Tutoring, CS interview prep, and resume help from other students.',
     category: 'SERVICES',
@@ -111,13 +122,71 @@ const STEPS = [
   },
 ];
 
-const EXAMPLE_CODE = ['4', '8', '1', '0', '2', '7'];
+const FEATURES: Array<{
+  icon: typeof MessageCircle;
+  title: string;
+  body: string;
+}> = [
+  {
+    icon: MessageCircle,
+    title: 'Real-time chat',
+    body: 'Message the seller about the item without trading numbers.',
+  },
+  {
+    icon: Tag,
+    title: 'Offers',
+    body: 'Name your price. The seller accepts or declines.',
+  },
+  {
+    icon: Layers,
+    title: 'Swipe discovery',
+    body: 'Go through new listings one at a time.',
+  },
+  {
+    icon: Heart,
+    title: 'Wishlist',
+    body: 'Save listings and come back to them later.',
+  },
+  {
+    icon: MapPin,
+    title: 'Campus map',
+    body: 'Pick the meetup spot on a map of campus.',
+  },
+  {
+    icon: Users,
+    title: 'Community feed',
+    body: 'Post and talk with other students on your campus.',
+  },
+];
+
+const FAQS = [
+  {
+    question: 'Who can join Orbit?',
+    answer:
+      'Any student with a .edu email. You verify it when you sign up, and only verified students can list, message, or buy.',
+  },
+  {
+    question: 'When does the seller get paid?',
+    answer:
+      'When you pay, Stripe holds the payment instead of charging it straight through. The seller is paid only after entering your six-digit code at the meetup.',
+  },
+  {
+    question: 'What if the meetup falls through?',
+    answer:
+      'Either of you can cancel the meetup, and the other person is notified. The payment is only captured when the seller enters the code, so a missed meetup does not pay out. You can set a new time in chat.',
+  },
+  {
+    question: 'How long does a meetup code last?',
+    answer: '24 hours.',
+  },
+];
 
 const RAISED_BORDER = '#3a3a3a';
 
 export default function Landing() {
   const router = useRouter();
   const { isSignedIn } = useAuth();
+  const [openFaqs, setOpenFaqs] = useState<Record<string, boolean>>({});
 
   const browse = (category?: string) =>
     router.push(category ? `/listings?category=${category}` : '/listings');
@@ -160,6 +229,10 @@ export default function Landing() {
             </Pressable>
           ))}
         </ScrollView>
+
+        <View style={styles.previewWrap}>
+          <ProductPreview />
+        </View>
 
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
@@ -220,6 +293,21 @@ export default function Landing() {
           </View>
         </View>
 
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Everything happens inside Orbit.</Text>
+          <View style={styles.features}>
+            {FEATURES.map(({ icon: Icon, title, body }) => (
+              <View key={title} style={styles.feature}>
+                <Icon size={18} color={palette.foreground} strokeWidth={1.75} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.featureTitle}>{title}</Text>
+                  <Text style={styles.featureBody}>{body}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        </View>
+
         <View style={[styles.section, styles.meetup]}>
           <Text style={styles.sectionTitle}>Paid when the item changes hands.</Text>
           <View style={styles.steps}>
@@ -231,23 +319,45 @@ export default function Landing() {
             ))}
           </View>
 
-          <View style={styles.codePanel}>
-            <Text style={styles.codeCaption}>Meetup code, example</Text>
-            <View
-              style={styles.codeRow}
-              accessible
-              accessibilityLabel={`Example code ${EXAMPLE_CODE.join(' ')}`}
-            >
-              {EXAMPLE_CODE.map((digit, i) => (
-                <View key={i} style={styles.codeDigit}>
-                  <Text style={styles.codeDigitLabel}>{digit}</Text>
-                </View>
-              ))}
-            </View>
-            <View style={styles.codeFooter}>
-              <Text style={styles.codeFooterMuted}>Payment</Text>
-              <Text style={styles.codeFooterStrong}>Held until entered</Text>
-            </View>
+          <AsciiMeetup />
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Questions</Text>
+          <Pressable
+            onPress={() => router.push('/faqs')}
+            accessibilityRole="link"
+            hitSlop={8}
+            style={styles.faqAll}
+          >
+            <Text style={styles.inlineLinkLabel}>All FAQs</Text>
+            <ArrowRight size={14} color={palette.body} />
+          </Pressable>
+          <View style={styles.faqs}>
+            {FAQS.map((faq) => {
+              const open = !!openFaqs[faq.question];
+              return (
+                <Pressable
+                  key={faq.question}
+                  onPress={() =>
+                    setOpenFaqs((current) => ({ ...current, [faq.question]: !current[faq.question] }))
+                  }
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: open }}
+                  style={styles.faq}
+                >
+                  <View style={styles.faqQuestion}>
+                    <Text style={styles.faqQuestionLabel}>{faq.question}</Text>
+                    <Plus
+                      size={16}
+                      color={palette.body}
+                      style={{ transform: [{ rotate: open ? '45deg' : '0deg' }] }}
+                    />
+                  </View>
+                  {open ? <Text style={styles.faqAnswer}>{faq.answer}</Text> : null}
+                </Pressable>
+              );
+            })}
           </View>
         </View>
 
@@ -497,56 +607,67 @@ const styles = StyleSheet.create({
     color: palette.body,
     marginTop: 4,
   },
-  codePanel: {
-    marginTop: spacing.xl,
-    padding: spacing.lg,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: palette.card,
-  },
-  codeCaption: {
-    fontFamily: fontFamily.body,
-    fontSize: 13,
-    color: palette.body,
-  },
-  codeRow: {
-    flexDirection: 'row',
-    gap: spacing.xs,
-    marginTop: spacing.md,
-  },
-  codeDigit: {
-    flex: 1,
-    aspectRatio: 3 / 4,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: palette.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  codeDigitLabel: {
-    fontFamily: fontFamily.monoMedium,
-    fontSize: 24,
-    color: palette.foreground,
-  },
-  codeFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  previewWrap: { paddingHorizontal: spacing.base },
+  features: {
     marginTop: spacing.lg,
-    paddingTop: spacing.md,
     borderTopWidth: 1,
     borderTopColor: palette.border,
   },
-  codeFooterMuted: {
+  feature: {
+    flexDirection: 'row',
+    gap: spacing.base,
+    paddingVertical: spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: palette.border,
+  },
+  featureTitle: {
+    fontFamily: fontFamily.bodyMedium,
+    fontSize: 15,
+    color: palette.foreground,
+  },
+  featureBody: {
     fontFamily: fontFamily.body,
     fontSize: 14,
+    lineHeight: 21,
     color: palette.body,
+    marginTop: 4,
   },
-  codeFooterStrong: {
+  faqAll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: spacing.base,
+    alignSelf: 'flex-start',
+  },
+  faqs: {
+    marginTop: spacing.lg,
+    borderTopWidth: 1,
+    borderTopColor: palette.border,
+  },
+  faq: {
+    borderBottomWidth: 1,
+    borderBottomColor: palette.border,
+    paddingVertical: spacing.md,
+  },
+  faqQuestion: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.base,
+  },
+  faqQuestionLabel: {
+    flex: 1,
     fontFamily: fontFamily.bodyMedium,
-    fontSize: 14,
+    fontSize: 16,
     color: palette.foreground,
+  },
+  faqAnswer: {
+    fontFamily: fontFamily.body,
+    fontSize: 15,
+    lineHeight: 22,
+    color: palette.body,
+    marginTop: spacing.sm,
+    paddingRight: spacing.lg,
   },
 
   /* Closing */
