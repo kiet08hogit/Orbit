@@ -66,7 +66,7 @@ function CheckoutForm({
       <Button
         type="submit"
         disabled={!stripe || !elements || isLoading}
-        className="w-full h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm"
+        className="w-full h-12 rounded-2xl bg-primary hover:opacity-90 text-primary-foreground font-bold shadow-sm"
       >
         {isLoading ? (
           <Loader2 className="h-5 w-5 animate-spin" />
@@ -172,19 +172,19 @@ export default function CheckoutPage() {
             </p>
           </div>
           <div className="ml-auto text-right">
-            <span className="text-2xl font-black text-emerald-600">
+            <span className="text-2xl font-black text-foreground">
               ${listing.price.toFixed(2)}
             </span>
           </div>
         </div>
 
-        <div className="bg-emerald-50 border border-emerald-100 rounded-2xl p-5 mb-8 flex gap-4 items-start">
-          <ShieldCheck className="h-6 w-6 text-emerald-600 shrink-0 mt-0.5" />
+        <div className="bg-secondary border border-border rounded-2xl p-5 mb-8 flex gap-4 items-start">
+          <ShieldCheck className="h-6 w-6 text-foreground shrink-0 mt-0.5" />
           <div>
-            <h3 className="font-bold text-emerald-900 text-sm mb-1">
+            <h3 className="font-bold text-foreground text-sm mb-1">
               Protected by Orbit Escrow
             </h3>
-            <p className="text-xs text-emerald-800 leading-relaxed">
+            <p className="text-xs text-muted-foreground leading-relaxed">
               Your payment is held securely in escrow. We won&apos;t release the
               funds to the seller until you meet up and enter the 6-digit
               confirmation code.

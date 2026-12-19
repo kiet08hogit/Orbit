@@ -16,6 +16,7 @@ import {
   Shield,
   ChevronRight,
   DollarSign,
+  BadgeCheck,
 } from "lucide-react";
 import Link from "next/link";
 import CampusMap from "@/components/CampusMap";
@@ -45,6 +46,7 @@ interface Seller {
   avatarUrl?: string;
   clerkUserId?: string;
   university?: string;
+  isEduVerified?: boolean;
 }
 
 interface ListingImage {
@@ -491,7 +493,7 @@ export default function ListingDetailPage() {
                       }`}
                     >
                       <img
-                        src={`http://127.0.0.1:3000${img.url}`}
+                        src={getImageUrl(img.url)}
                         alt={`Thumb ${idx + 1}`}
                         className="w-full h-full object-cover"
                       />
@@ -652,10 +654,19 @@ export default function ListingDetailPage() {
                       {sellerName}
                     </span>
                   </p>
-                  <div className="flex items-center gap-1 text-emerald-600 text-[11px] font-bold mt-0.5">
-                    <CheckCircle2 className="h-3 w-3" />
-                    UIC Verified
-                  </div>
+                  {(listing.seller?.university || listing.seller?.isEduVerified) && (
+                    <div className="flex items-center gap-1 text-muted-foreground text-[11px] font-bold mt-0.5">
+                      {listing.seller?.university && (
+                        <span>{listing.seller.university}</span>
+                      )}
+                      {listing.seller?.isEduVerified && (
+                        <BadgeCheck
+                          className="h-3 w-3 shrink-0 text-foreground"
+                          aria-label="Verified .edu email"
+                        />
+                      )}
+                    </div>
+                  )}
                 </div>
               </Link>
             </motion.div>
@@ -689,7 +700,7 @@ export default function ListingDetailPage() {
                 </Link>
               ) : !isSignedIn ? (
                 <div className="bg-secondary p-5 rounded-xl border border-border mt-2 text-center shadow-sm">
-                  <Shield className="h-8 w-8 text-emerald-600 mx-auto mb-3" />
+                  <Shield className="h-8 w-8 text-foreground mx-auto mb-3" />
                   <h3 className="font-bold text-base text-foreground mb-1">
                     .edu Verification Required
                   </h3>
@@ -859,10 +870,10 @@ export default function ListingDetailPage() {
           </DialogHeader>
 
           {reportSubmitted ? (
-            <div className="py-8 flex flex-col items-center justify-center text-emerald-600">
+            <div className="py-8 flex flex-col items-center justify-center text-foreground">
               <CheckCircle2 className="h-12 w-12 mb-3" />
               <p className="font-bold">Report Submitted</p>
-              <p className="text-sm text-emerald-600/80 mt-1 text-center">
+              <p className="text-sm text-muted-foreground mt-1 text-center">
                 Thank you for keeping our community safe.
               </p>
             </div>
@@ -915,11 +926,11 @@ export default function ListingDetailPage() {
           <div className="flex flex-col gap-4 mt-4">
             {listing.acceptsProtectedPayment && (
               <div
-                className="border-2 border-emerald-500 bg-emerald-50 dark:bg-emerald-500/10 rounded-2xl p-4 cursor-pointer hover:bg-emerald-100 dark:hover:bg-emerald-500/20 transition-colors"
+                className="border-2 border-foreground bg-secondary rounded-2xl p-4 cursor-pointer hover:bg-foreground/5 transition-colors"
                 onClick={handleProtectedReservation}
               >
                 <div className="flex items-center gap-3 mb-1">
-                  <Shield className="h-5 w-5 text-emerald-600" />
+                  <Shield className="h-5 w-5 text-foreground" />
                   <span className="font-bold text-foreground">
                     Protected Payment
                   </span>

@@ -169,11 +169,11 @@ export default function CampusMap({ onLocationSelect }: CampusMapProps) {
 
   return (
     <div className="flex flex-col h-full w-full">
-      <div className="flex-1 w-full rounded-2xl overflow-hidden shadow-sm relative border border-zinc-200">
+      <div className="flex-1 w-full rounded-2xl overflow-hidden shadow-sm relative border border-border">
         <div ref={mapContainer} className="w-full h-full" />
 
         {!process.env.NEXT_PUBLIC_MAPBOX_TOKEN && (
-          <div className="absolute inset-0 bg-zinc-50 flex items-center justify-center text-muted-foreground font-medium z-10 p-4 text-center">
+          <div className="absolute inset-0 bg-secondary flex items-center justify-center text-muted-foreground font-medium z-10 p-4 text-center">
             Mapbox token missing. Please add NEXT_PUBLIC_MAPBOX_TOKEN to .env.local
           </div>
         )}
@@ -181,22 +181,22 @@ export default function CampusMap({ onLocationSelect }: CampusMapProps) {
 
       {/* Selected Location Display */}
       {selectedBuilding && (
-        <div className="mt-4 bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center justify-between shadow-sm animate-in fade-in slide-in-from-bottom-2">
+        <div className="mt-4 bg-secondary border border-border rounded-2xl p-4 flex items-center justify-between shadow-sm animate-in fade-in slide-in-from-bottom-2">
           <div className="flex flex-col">
-            <span className="text-xs font-bold text-emerald-600 uppercase tracking-widest mb-0.5">Selected meetup location</span>
-            <span className="font-black text-emerald-900 text-lg">{selectedBuilding.name}</span>
+            <span className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-0.5">Selected meetup location</span>
+            <span className="font-black text-foreground text-lg">{selectedBuilding.name}</span>
           </div>
           <div className="flex items-center gap-3">
             <button
               onClick={() => setSelectedBuilding(null)}
-              className="text-emerald-600 hover:text-emerald-800 text-sm font-bold underline"
+              className="text-muted-foreground hover:text-foreground text-sm font-bold underline"
             >
               Clear
             </button>
             {onLocationSelect && (
               <button 
                 onClick={() => onLocationSelect(selectedBuilding)}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold py-2 px-4 rounded-lg shadow-sm transition-colors"
+                className="bg-primary hover:opacity-90 text-primary-foreground text-sm font-bold py-2 px-4 rounded-lg shadow-sm transition-colors"
               >
                 Send Request
               </button>
