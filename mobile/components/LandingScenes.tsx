@@ -247,6 +247,7 @@ export function ProductPreview() {
 
 export function AsciiMeetup() {
   const wrapRef = useRef<View>(null);
+  const reducedRef = useRef(false);
   const [inView, setInView] = useState(false);
   const [runId, setRunId] = useState(0);
   const [elapsed, setElapsed] = useState(0);
@@ -275,30 +276,31 @@ export function AsciiMeetup() {
 
   useEffect(() => {
     if (!inView) return;
-    let reduced = false;
     let stopped = false;
-    const start = Date.now();
-    const timer = setInterval(() => {
-      if (reduced) return;
-      const t = Date.now() - start;
-      setElapsed(t);
-      if (t >= readyAt) {
-        setPhase((current) => (current === 'waiting' ? 'ready' : current));
-        clearInterval(timer);
-      }
-    }, 80);
+    let timer: ReturnType<typeof setInterval> | undefined;
 
     AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-      if (stopped || !enabled) return;
-      reduced = true;
-      clearInterval(timer);
-      setElapsed(Number.POSITIVE_INFINITY);
-      setPhase((current) => (current === 'waiting' ? 'ready' : current));
+      if (stopped) return;
+      reducedRef.current = enabled;
+      if (enabled) {
+        setElapsed(Number.POSITIVE_INFINITY);
+        setPhase((current) => (current === 'waiting' ? 'ready' : current));
+        return;
+      }
+      const start = Date.now();
+      timer = setInterval(() => {
+        const t = Date.now() - start;
+        setElapsed(t);
+        if (t >= readyAt) {
+          setPhase((current) => (current === 'waiting' ? 'ready' : current));
+          clearInterval(timer);
+        }
+      }, 80);
     });
 
     return () => {
       stopped = true;
-      clearInterval(timer);
+      if (timer) clearInterval(timer);
     };
   }, [runId, inView]);
 
@@ -321,6 +323,11 @@ export function AsciiMeetup() {
   const replay = () => {
     setValue('');
     setError(false);
+    if (reducedRef.current) {
+      setElapsed(Number.POSITIVE_INFINITY);
+      setPhase('ready');
+      return;
+    }
     setElapsed(0);
     setPhase('waiting');
     setRunId((n) => n + 1);
