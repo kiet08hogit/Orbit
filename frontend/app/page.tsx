@@ -321,9 +321,12 @@ export default function Home() {
         <div className="grid items-center gap-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:gap-16">
         <div className="min-w-0">
         <h1 className="max-w-3xl text-balance text-[36px] font-semibold leading-[1.08] tracking-[-0.03em] md:text-[52px]">
-          Buy, sell, and swap with verified students on your campus.
+          Sell second hand in your uni community
         </h1>
-        <p className="mt-5 max-w-xl text-[17px] leading-relaxed text-muted-foreground">
+        <p className="mt-4 max-w-xl text-[20px] leading-snug text-foreground md:text-[22px]">
+          Pass on what you pre love
+        </p>
+        <p className="mt-4 max-w-xl text-[17px] leading-relaxed text-muted-foreground">
           Every account is a .edu email. Payment stays held until you meet and
           trade a six-digit code.
         </p>
@@ -350,7 +353,7 @@ export default function Home() {
           </button>
         </form>
 
-        <div className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0">
+        <div className="mt-4 flex flex-wrap gap-2">
           {FILTERS.map((filter) => (
             <Link
               key={filter.id}
