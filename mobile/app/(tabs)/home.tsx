@@ -126,7 +126,7 @@ export default function HomeTab() {
               title={
                 <View style={styles.titleRow}>
                   <Text style={styles.sectionTitle}>You&apos;ve viewed </Text>
-                  <Eye size={22} color="#3b82f6" strokeWidth={1.8} />
+                  <Eye size={22} color={palette.foreground} strokeWidth={1.8} />
                 </View>
               }
               listings={sections?.viewed ?? []}

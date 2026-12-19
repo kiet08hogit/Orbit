@@ -158,7 +158,7 @@ export default function EditListingPage() {
   if (isLoading || !isLoaded) {
     return (
       <div className="min-h-[calc(100vh-4rem)] bg-secondary flex items-center justify-center">
-        <Loader2 className="h-10 w-10 animate-spin text-[#3252DF]" />
+        <Loader2 className="h-10 w-10 animate-spin text-foreground" />
       </div>
     );
   }
@@ -254,7 +254,7 @@ export default function EditListingPage() {
                 value={formData.title}
                 onChange={handleChange}
                 placeholder="e.g. TI-84 Plus CE Calculator"
-                className="w-full rounded-2xl py-5 text-sm font-medium bg-secondary border-border focus-visible:ring-[#3252DF]/50"
+                className="w-full rounded-2xl py-5 text-sm font-medium bg-secondary border-border focus-visible:ring-foreground/50"
               />
             </div>
 
@@ -271,7 +271,7 @@ export default function EditListingPage() {
                 onChange={handleChange}
                 rows={4}
                 placeholder="Describe the condition, location to meet up, etc."
-                className="w-full rounded-2xl p-4 text-sm font-medium bg-secondary border-border focus-visible:ring-[#3252DF]/50 resize-none"
+                className="w-full rounded-2xl p-4 text-sm font-medium bg-secondary border-border focus-visible:ring-foreground/50 resize-none"
               />
             </div>
 
@@ -295,7 +295,7 @@ export default function EditListingPage() {
                     value={formData.price}
                     onChange={handleChange}
                     placeholder="0.00"
-                    className="w-full rounded-2xl pl-8 py-5 text-sm font-medium bg-secondary border-border focus-visible:ring-[#3252DF]/50"
+                    className="w-full rounded-2xl pl-8 py-5 text-sm font-medium bg-secondary border-border focus-visible:ring-foreground/50"
                   />
                 </div>
               </div>
@@ -311,7 +311,7 @@ export default function EditListingPage() {
                     setFormData({ ...formData, category: val || "SCHOOL" })
                   }
                 >
-                  <SelectTrigger className="w-full rounded-2xl py-5 text-sm font-medium bg-secondary border-border focus:ring-[#3252DF]/50">
+                  <SelectTrigger className="w-full rounded-2xl py-5 text-sm font-medium bg-secondary border-border focus:ring-foreground/50">
                     <SelectValue placeholder="Select a category" />
                   </SelectTrigger>
                   <SelectContent>
@@ -337,7 +337,7 @@ export default function EditListingPage() {
                   setFormData({ ...formData, status: val || "ACTIVE" })
                 }
               >
-                <SelectTrigger className="w-full rounded-2xl py-5 text-sm font-medium bg-secondary border-border focus:ring-[#3252DF]/50">
+                <SelectTrigger className="w-full rounded-2xl py-5 text-sm font-medium bg-secondary border-border focus:ring-foreground/50">
                   <SelectValue placeholder="Select status" />
                 </SelectTrigger>
                 <SelectContent>

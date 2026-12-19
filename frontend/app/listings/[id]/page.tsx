@@ -354,7 +354,7 @@ export default function ListingDetailPage() {
   if (!isLoaded || isLoading) {
     return (
       <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center bg-card">
-        <Loader2 className="h-10 w-10 animate-spin text-[#3252DF]" />
+        <Loader2 className="h-10 w-10 animate-spin text-foreground" />
       </div>
     );
   }
@@ -370,7 +370,7 @@ export default function ListingDetailPage() {
             </p>
             <Link
               href="/listings"
-              className="inline-flex items-center gap-2 text-[#3252DF] font-bold hover:text-foreground transition-colors"
+              className="inline-flex items-center gap-2 text-foreground font-bold hover:opacity-70 transition-opacity"
             >
               <ArrowLeft className="h-4 w-4" />
               Back to Marketplace
@@ -438,7 +438,7 @@ export default function ListingDetailPage() {
                     onClick={() => setActiveImageIndex(idx)}
                     className={`w-[100px] h-[100px] rounded-md overflow-hidden border-2 transition-all duration-200 bg-secondary ${
                       activeImageIndex === idx
-                        ? "border-[#6C5CE7] ring-2 ring-[#6C5CE7]/30 opacity-100"
+                        ? "border-foreground ring-2 ring-foreground/30 opacity-100"
                         : "border-border opacity-70 hover:opacity-100 hover:border-zinc-500"
                     }`}
                   >
@@ -486,7 +486,7 @@ export default function ListingDetailPage() {
                       onClick={() => setActiveImageIndex(idx)}
                       className={`shrink-0 w-16 h-16 rounded-md overflow-hidden border-2 transition-all bg-secondary ${
                         activeImageIndex === idx
-                          ? "border-[#6C5CE7] opacity-100"
+                          ? "border-foreground opacity-100"
                           : "border-border opacity-70"
                       }`}
                     >
@@ -809,7 +809,7 @@ export default function ListingDetailPage() {
             className="lg:col-span-5 flex flex-col"
           >
             <div className="flex items-center gap-2 mb-2">
-              <MapPin className="h-5 w-5 text-[#3252DF]" />
+              <MapPin className="h-5 w-5 text-foreground" />
               <h3 className="text-base font-black text-foreground">
                 Campus Meetup Location
               </h3>
@@ -933,7 +933,7 @@ export default function ListingDetailPage() {
 
             {listing.acceptsDirectPayment && (
               <div
-                className="border-2 border-border hover:border-[#3252DF] hover:bg-[#3252DF]/5 rounded-2xl p-4 cursor-pointer transition-colors"
+                className="border-2 border-border hover:border-foreground hover:bg-foreground/5 rounded-2xl p-4 cursor-pointer transition-colors"
                 onClick={handleDirectReservation}
               >
                 <div className="flex items-center gap-3 mb-1">

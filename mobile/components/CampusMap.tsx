@@ -43,7 +43,7 @@ export default function CampusMap({ locationName }: CampusMapProps) {
           .custom-marker {
             width: 16px;
             height: 16px;
-            background: #2563eb;
+            background: #14120b;
             border-radius: 50%;
             box-shadow: 0 0 10px rgba(0,0,0,0.3);
             border: 2px solid white;
