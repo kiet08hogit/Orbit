@@ -79,6 +79,19 @@ describe('UpdateUserDto', () => {
     expect(await validate(dto, { whitelist: true, forbidNonWhitelisted: true })).toHaveLength(0);
   });
 
+  it('accepts profile strings longer than the dropped length caps', async () => {
+    const dto = plainToInstance(UpdateUserDto, {
+      name: 'A'.repeat(81),
+      username: 'u'.repeat(41),
+      bio: 'B'.repeat(501),
+      major: 'M'.repeat(81),
+      classYear: 'C'.repeat(41),
+      university: 'U'.repeat(121),
+    });
+
+    expect(await validate(dto, { whitelist: true, forbidNonWhitelisted: true })).toHaveLength(0);
+  });
+
   it('rejects privileged account fields', async () => {
     const dto = plainToInstance(UpdateUserDto, {
       name: 'Alex',

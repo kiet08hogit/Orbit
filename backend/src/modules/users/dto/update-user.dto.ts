@@ -1,19 +1,16 @@
-import { IsBoolean, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString } from 'class-validator';
 
 export class UpdateUserDto {
     @IsOptional()
     @IsString()
-    @MaxLength(80)
     name?: string;
 
     @IsOptional()
     @IsString()
-    @MaxLength(40)
     username?: string;
 
     @IsOptional()
     @IsString()
-    @MaxLength(500)
     bio?: string;
 
     @IsOptional()
@@ -22,17 +19,14 @@ export class UpdateUserDto {
 
     @IsOptional()
     @IsString()
-    @MaxLength(80)
     major?: string;
 
     @IsOptional()
     @IsString()
-    @MaxLength(40)
     classYear?: string;
 
     @IsOptional()
     @IsString()
-    @MaxLength(120)
     university?: string;
 
     @IsOptional()
