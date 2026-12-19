@@ -1,13 +1,13 @@
 /**
  * Semantic color tokens for the mobile app.
- * Dark canvas, card, and border track frontend/app/globals.css `.dark`.
- * primary, ring, accent, and muted text do not follow the current web tokens.
- * cream.* follows DESIGN-cursor.md light bands for marketing sections.
+ * Dark canvas, card, border, primary, ring, and accent track frontend/app/globals.css `.dark`.
+ * muted text does not follow the current web tokens.
+ * cream.* follows DESIGN-cursor.md light bands.
  *
- * Use `palette.*` in app screens; use `cream.*` on landing/marketing bands only.
+ * Use `palette.*` in app screens. The landing is solid black and uses `palette.*`.
  */
 
-/** Mobile palette. Dark canvas tracks web `.dark`; primary and muted text do not. */
+/** Mobile palette. Dark canvas, primary, ring, and accent track web `.dark`; muted text does not. */
 export const palette = {
   background: '#000000',
   foreground: '#f7f7f4',
@@ -70,7 +70,7 @@ export const palette = {
   link: '#f7f7f4',
 } as const;
 
-/** Editorial cream band — web landing `dark:` variant (DESIGN-cursor.md :root) */
+/** Editorial cream band tokens (DESIGN-cursor.md :root). The landing uses palette on solid black. */
 export const cream = {
   canvas: '#f7f7f4',
   canvasSoft: '#fafaf7',

@@ -59,7 +59,7 @@ until grep -q "Ready in" /tmp/orbit-frontend.log; do sleep 1; done
 cd .. && .claude/skills/run-orbit/smoke.sh
 ```
 
-`smoke.sh` exits 0 when all checks pass and writes a home-page screenshot to `/tmp/orbit-smoke/home.png` (override with `ORBIT_SMOKE_OUT=...`). Look at the screenshot — it should show the landing page (a React dev-warning overlay is expected; see Gotchas).
+`smoke.sh` exits 0 when all checks pass and writes a home-page screenshot to `/tmp/orbit-smoke/home.png` (override with `ORBIT_SMOKE_OUT=...`). Look at the screenshot — it should show the landing page.
 
 To stop:
 
@@ -87,7 +87,6 @@ Frontend's `next dev` will auto-pick another port if 3001 is taken — pin it wi
 - **`npm install` in `backend/` fails without `--legacy-peer-deps`.** `nestjs-throttler-storage-redis@0.5.1` declares a peer of `@nestjs/common@^7-10`, but the project is on `@nestjs/common@11`. ERESOLVE. The project has no `.npmrc`, so the flag has to be passed on the command line. Frontend installs cleanly.
 - **`npx prisma generate` fails the first time with `Cannot find module 'dotenv/config'`** if you ran it before `npm install` (it falls back to `npx prisma@7.8.0` which doesn't have the project's deps). Always install first, then `npx prisma generate` — it'll pick up the local Prisma and load `prisma.config.ts`.
 - **Frontend default port (3000) collides with the backend.** Always start the frontend with `PORT=3001`. Without it, Next.js silently picks 3002+ and `smoke.sh` misses it.
-- **Headless screenshot captures a Next.js dev-error overlay** showing `React does not recognize the 'asChild' prop` at `frontend/app/page.tsx:36`. This is a real React warning in dev mode — the page underneath does load (curl returns 200) but the overlay is what renders in the screenshot. The smoke script does not consider this a failure. Either fix the prop spelling or build in production mode (`next build && next start`) to verify the actual landing UI.
 - **`.env` contains real RDS + Clerk + Stripe + AWS credentials.** All `.env` files are gitignored (backend's `.gitignore:.env*`, frontend's `.gitignore:.env*`), but be careful not to `cat` them in shared sessions — the RDS password is in plaintext in `DATABASE_URL`.
 - **Do not run `prisma db push` or any migration command.** `DATABASE_URL` points at a shared Amazon RDS cluster used by the team. The README mentions `db push`; ignore that — `prisma generate` is all that's needed locally.
 

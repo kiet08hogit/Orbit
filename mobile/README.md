@@ -1,7 +1,7 @@
 # Orbit Mobile
 
 The React Native companion to the Orbit campus marketplace web app (`/frontend`).
-Same design language (warm-cream-on-dark, single Cursor-Orange accent, JetBrains Mono for data),
+Same design language (solid black, black-and-white primary, JetBrains Mono for data),
 same backend (NestJS at `:3000`), same Clerk auth, same Socket.IO chat.
 
 ## Stack
@@ -9,7 +9,7 @@ same backend (NestJS at `:3000`), same Clerk auth, same Socket.IO chat.
 - **Expo SDK 51** + **Expo Router** (file-based routing)
 - **TypeScript** strict
 - **Clerk Expo** for auth, **Stripe React Native** for protected payments
-- **Reanimated** for the orbital hero + swipe gestures
+- **Reanimated** for swipe gestures and remaining motion components
 - **Inter** (open-source CursorGothic substitute) + **JetBrains Mono** via `@expo-google-fonts`
 - **Lucide React Native** for icons (no emoji as icons)
 - **Axios** + **Socket.IO** sharing the same backend as the web client
@@ -35,7 +35,7 @@ This is intentional — you can preview the UI without provisioning Clerk first.
 mobile/
 ├─ app/                 # expo-router file-based routes
 │  ├─ _layout.tsx       # root: fonts, Clerk, status bar, socket bridge
-│  ├─ index.tsx         # landing — orbital hero, how-it-works, CTA, footer
+│  ├─ index.tsx         # landing — dark catalog, preview, meetup, FAQ
 │  ├─ sign-in.tsx       # Clerk sign-in (or demo continue)
 │  ├─ (tabs)/           # bottom tab nav (browse · discover · chat · saved · you)
 │  │  ├─ listings.tsx   # marketplace grid + category rail + search
@@ -54,7 +54,8 @@ mobile/
 │  ├─ ui/               # Button, Input, Card, Pill, Avatar, Divider, Screen, AppHeader, EmptyState
 │  ├─ ListingCard.tsx
 │  ├─ CategoryRail.tsx
-│  ├─ OrbitHero.tsx     # signature: 3 concentric orbital rings, category icons
+│  ├─ LandingScenes.tsx # landing product preview and ASCII meetup
+│  ├─ OrbitHero.tsx     # 3 concentric orbital rings, used on About
 │  ├─ Meteors.tsx       # ambient background motion
 │  └─ ShinyText.tsx     # subtle headline shimmer
 ├─ theme/               # colors, typography, spacing — single source of truth
@@ -66,16 +67,16 @@ mobile/
 
 ## Design tokens
 
-Defined in `theme/colors.ts`. Dark surfaces follow `frontend/app/globals.css` `.dark`. Mobile primary stays `#f54e00`; web `--primary` is that stylesheet, not this orange.
+Defined in `theme/colors.ts`. Dark surfaces, primary, ring, and accent follow `frontend/app/globals.css` `.dark`.
 
-- **Background:** `#0a0a0a` (dark default — single theme)
+- **Background:** `#000000` (dark default — single theme)
 - **Foreground:** `#f7f7f4` (warm cream)
 - **Ink:** `#26251e` (warm near-black, used for second-tile contrast band)
-- **Accent:** `#f54e00` Cursor Orange — mobile primary CTAs and active states
+- **Primary / accent:** `#f7f7f4` with `#14120b` labels — primary CTAs and active states
 - **Category tones:** peach / mint / blue / lavender / gold pastels (timeline palette reused as category tags)
 - **Type:** Inter at weight 400 for display with negative tracking (magazine voice, never bold);
   JetBrains Mono for prices, timestamps, and small caps labels
-- **Depth:** hairline-only — no drop shadows, surfaces separated by `#26251e` / `#3a3833` 1px borders
+- **Depth:** hairline-only — no drop shadows, surfaces separated by `#262626` / `#3a3833` 1px borders
 - **Radii:** 8 (buttons / inputs), 12 (cards), pill (chips & accent-y CTAs)
 
 ## Backend integration
