@@ -69,6 +69,7 @@ export function AsciiMeetup() {
     reduced: false,
     mouse: null as { x: number; y: number } | null,
     sparks: [] as Spark[],
+    readyFired: false,
   });
   const [phase, setPhase] = useState<Phase>("waiting");
   const [value, setValue] = useState("");
@@ -100,7 +101,7 @@ export function AsciiMeetup() {
     const sizer = new ResizeObserver(resize);
     sizer.observe(wrap);
 
-    let readyFired = s.reduced;
+    s.readyFired = s.reduced;
     if (s.reduced) setPhase((p) => (p === "waiting" ? "ready" : p));
 
     let raf = 0;
@@ -157,8 +158,8 @@ export function AsciiMeetup() {
         const shown = [...CODE.slice(0, Math.min(CODE.length, codeChars))].join(" ");
         put(BUYER_STOP + 6, PERSON_TOP - 4, bubble(verified ? "ty!" : shown), 5, true);
         put(BUYER_STOP + 5, PERSON_TOP - 1, ["/"], 5);
-        if (!readyFired && codeChars >= CODE.length) {
-          readyFired = true;
+        if (!s.readyFired && codeChars >= CODE.length) {
+          s.readyFired = true;
           setPhase((p) => (p === "waiting" ? "ready" : p));
         }
       }
@@ -283,6 +284,7 @@ export function AsciiMeetup() {
     s.typed = "";
     s.wrong = false;
     s.sparks = [];
+    s.readyFired = s.reduced;
     if (!s.reduced) s.start = performance.now();
     setValue("");
     setError(false);

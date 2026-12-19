@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
+  Dimensions,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -245,6 +246,8 @@ export function ProductPreview() {
 }
 
 export function AsciiMeetup() {
+  const wrapRef = useRef<View>(null);
+  const [inView, setInView] = useState(false);
   const [runId, setRunId] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const [phase, setPhase] = useState<'waiting' | 'ready' | 'verified'>('waiting');
@@ -252,6 +255,26 @@ export function AsciiMeetup() {
   const [error, setError] = useState(false);
 
   useEffect(() => {
+    if (inView) return;
+    let cancelled = false;
+    const check = () => {
+      wrapRef.current?.measureInWindow((_x, y, _width, height) => {
+        if (cancelled || height <= 0) return;
+        const windowHeight = Dimensions.get('window').height;
+        const visible = Math.min(y + height, windowHeight) - Math.max(y, 0);
+        if (visible / height >= 0.4) setInView(true);
+      });
+    };
+    check();
+    const poll = setInterval(check, 160);
+    return () => {
+      cancelled = true;
+      clearInterval(poll);
+    };
+  }, [inView]);
+
+  useEffect(() => {
+    if (!inView) return;
     let reduced = false;
     let stopped = false;
     const start = Date.now();
@@ -277,7 +300,7 @@ export function AsciiMeetup() {
       stopped = true;
       clearInterval(timer);
     };
-  }, [runId]);
+  }, [runId, inView]);
 
   const verified = phase === 'verified';
   const lines = meetupLines(elapsed, value, error, verified);
@@ -311,7 +334,7 @@ export function AsciiMeetup() {
         : "You're the seller. Type the buyer's code.";
 
   return (
-    <View style={styles.meetup}>
+    <View ref={wrapRef} collapsable={false} style={styles.meetup}>
       <View style={styles.meetupHead}>
         <Text style={styles.meetupCaption}>Meetup, example</Text>
         {verified ? (
