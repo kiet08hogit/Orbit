@@ -35,7 +35,7 @@ This is intentional — you can preview the UI without provisioning Clerk first.
 mobile/
 ├─ app/                 # expo-router file-based routes
 │  ├─ _layout.tsx       # root: fonts, Clerk, status bar, socket bridge
-│  ├─ index.tsx         # landing — dark campus marketplace, catalog, meetup, FAQ
+│  ├─ index.tsx         # landing — dark catalog, preview, meetup, FAQ
 │  ├─ sign-in.tsx       # Clerk sign-in (or demo continue)
 │  ├─ (tabs)/           # bottom tab nav (browse · discover · chat · saved · you)
 │  │  ├─ listings.tsx   # marketplace grid + category rail + search
@@ -55,7 +55,7 @@ mobile/
 │  ├─ ListingCard.tsx
 │  ├─ CategoryRail.tsx
 │  ├─ LandingScenes.tsx # landing product preview and ASCII meetup
-│  ├─ OrbitHero.tsx     # about-page orbital rings
+│  ├─ OrbitHero.tsx     # 3 concentric orbital rings, used on About
 │  ├─ Meteors.tsx       # ambient background motion
 │  └─ ShinyText.tsx     # subtle headline shimmer
 ├─ theme/               # colors, typography, spacing — single source of truth
@@ -72,7 +72,7 @@ Defined in `theme/colors.ts`. Dark surfaces, primary, and ring follow `frontend/
 - **Background:** `#000000` (dark default — single theme)
 - **Foreground:** `#f7f7f4` (warm cream)
 - **Ink:** `#26251e` (warm near-black, used for second-tile contrast band)
-- **Primary / accent:** `#f7f7f4` with `#14120b` labels — mobile primary CTAs and active states
+- **Primary / accent:** `#f7f7f4` with `#14120b` labels — primary CTAs and active states
 - **Category tones:** peach / mint / blue / lavender / gold pastels (timeline palette reused as category tags)
 - **Type:** Inter at weight 400 for display with negative tracking (magazine voice, never bold);
   JetBrains Mono for prices, timestamps, and small caps labels

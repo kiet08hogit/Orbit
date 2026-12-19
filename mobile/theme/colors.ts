@@ -4,7 +4,7 @@
  * accent and muted text do not follow the current web tokens.
  * cream.* follows DESIGN-cursor.md light bands and is unused by current screens.
  *
- * Use `palette.*` in app screens.
+ * Use `palette.*` in app screens. The landing is solid black and uses `palette.*`.
  */
 
 /** Mobile palette. Dark canvas, primary, and ring track web `.dark`; muted text does not. */

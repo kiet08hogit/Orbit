@@ -55,7 +55,7 @@ if [ -x "$CHROME" ]; then
     --window-size=1280,800 --screenshot="$SHOT" \
     --virtual-time-budget=4000 http://localhost:3001/ >/dev/null 2>&1
   if [ -s "$SHOT" ]; then
-    ok "wrote $SHOT — open it and look"
+    ok "wrote $SHOT — open it and look at the landing page"
   else
     bad "screenshot file empty or missing"
   fi
