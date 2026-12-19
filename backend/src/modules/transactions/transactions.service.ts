@@ -219,8 +219,9 @@ export class TransactionsService {
             throw new BadRequestException('Too many failed attempts. Please request a new code.');
         }
 
-        // Expiry check removed due to Prisma local timezone parsing bugs on Windows.
-        // It's safe to remove for the prototype since codes are 6-digits.
+        if (transaction.meetupCodeExpiresAt && transaction.meetupCodeExpiresAt.getTime() < Date.now()) {
+            throw new BadRequestException('Code has expired. Please request a new code.');
+        }
 
         if (!transaction.meetupCode || transaction.meetupCode !== code) {
             await this.prisma.transaction.update({

@@ -4,6 +4,7 @@ import { UsersService } from './users.service';
 import { ClerkAuthGuard } from '../../common/guards/clerk-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthUser } from '../../common/types/auth-user.type';
+import { UpdateUserDto } from './dto/update-user.dto';
 
 @Controller('users')
 export class UsersController {
@@ -21,7 +22,7 @@ export class UsersController {
 
     @Patch('me')
     @UseGuards(ClerkAuthGuard)
-    async updateProfile(@CurrentUser() clerkUser: AuthUser, @Body() updateData: any) {
+    async updateProfile(@CurrentUser() clerkUser: AuthUser, @Body() updateData: UpdateUserDto) {
         try {
             return await this.usersService.updateUser(clerkUser.clerkUserId, updateData);
         } catch (error: any) {

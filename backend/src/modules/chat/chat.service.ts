@@ -1,4 +1,4 @@
-import { Injectable,NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
@@ -10,6 +10,24 @@ export class ChatService {
         private prisma: PrismaService,
         @InjectQueue('upload-queue') private uploadQueue: Queue
     ) { }
+
+    private async requireConversationMember(clerkUserId: string, conversationId: string) {
+        const user = await this.prisma.user.findUnique({
+            where: { clerkUserId },
+        });
+        if (!user) throw new NotFoundException('User not found');
+
+        const conversation = await this.prisma.conversation.findUnique({
+            where: { id: conversationId },
+            include: { members: { include: { user: true } } },
+        });
+        if (!conversation) throw new NotFoundException('Conversation not found');
+
+        const isMember = conversation.members.some((member) => member.userId === user.id);
+        if (!isMember) throw new ForbiddenException('You are not in this conversation.');
+
+        return { user, conversation };
+    }
 
     async getOrCreateConversation(currentclerkUserId: string, otherClerkId: string) {
             const currentUser = await this.prisma.user.findUnique({
@@ -95,7 +113,8 @@ export class ChatService {
         });
     }
 
-    async getSpecificConversation(conversationId: string) {
+    async getSpecificConversation(clerkUserId: string, conversationId: string) {
+        await this.requireConversationMember(clerkUserId, conversationId);
         return this.prisma.message.findMany({
             where: { conversationId },
             orderBy: { createdAt: 'asc' }, // Older messages at the top, newest at bottom
@@ -131,10 +150,7 @@ export class ChatService {
     }
 
     async createMessage(clerkUserId: string, conversationId: string, content: string, listingId?: string, replyToId?: string) {
-        const dbUser = await this.prisma.user.findUnique({
-            where: { clerkUserId },
-        });
-        if (!dbUser) throw new NotFoundException('User not found');
+        const { user: dbUser } = await this.requireConversationMember(clerkUserId, conversationId);
 
         const savedMessage = await this.prisma.message.create({
             data: {
@@ -182,22 +198,7 @@ export class ChatService {
         content: string = '',
         replyToId?: string
     ) {
-        const sender = await this.prisma.user.findUnique({
-            where: { clerkUserId },
-        });
-
-        if (!sender) {
-            throw new NotFoundException('User not found');
-        }
-
-        const conversation = await this.prisma.conversation.findUnique({
-            where: { id: conversationId },
-            include: { members: { include: { user: true } } },
-        });
-
-        if (!conversation) {
-            throw new NotFoundException('Conversation not found');
-        }
+        const { user: sender, conversation } = await this.requireConversationMember(clerkUserId, conversationId);
 
         // Create the pending message
         const savedMessage = await this.prisma.message.create({
@@ -232,10 +233,7 @@ export class ChatService {
     }
 
     async markConversationAsRead(clerkUserId: string, conversationId: string) {
-        const dbUser = await this.prisma.user.findUnique({
-            where: { clerkUserId },
-        });
-        if (!dbUser) throw new NotFoundException('User not found');
+        const { user: dbUser } = await this.requireConversationMember(clerkUserId, conversationId);
 
         await this.prisma.message.updateMany({
             where: {

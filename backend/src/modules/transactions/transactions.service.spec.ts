@@ -371,6 +371,21 @@ describe('TransactionsService', () => {
       expect(chatGateway.sendMeetupConfirmed).not.toHaveBeenCalled();
     });
 
+    it('rejects an expired meetup code and does not capture payment', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(mockSeller);
+      prisma.transaction.findUnique.mockResolvedValueOnce({
+        ...baseTx,
+        paymentMethod: 'STRIPE',
+        meetupCodeExpiresAt: new Date(Date.now() - 1000),
+      });
+
+      await expect(service.verifyMeetupCode(sellerClerkUserId, transactionId, baseTx.meetupCode))
+        .rejects.toThrow('Code has expired. Please request a new code.');
+      expect(paymentsService.capturePaymentAndPayout).not.toHaveBeenCalled();
+      expect(prisma.transaction.update).not.toHaveBeenCalled();
+      expect(chatGateway.sendMeetupConfirmed).not.toHaveBeenCalled();
+    });
+
     it('confirms DIRECT transactions without touching Stripe', async () => {
       prisma.user.findUnique.mockResolvedValueOnce(mockSeller);
       prisma.transaction.findUnique.mockResolvedValueOnce(baseTx);

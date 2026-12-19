@@ -37,8 +37,8 @@ export class ChatController {
     // Get messages of a conversation
     @Get('inbox/:id')
     @UseGuards(ClerkAuthGuard)
-    async getConversation(@Param('id') id: string) {
-        return this.chatService.getSpecificConversation(id);
+    async getConversation(@CurrentUser() currentUser: AuthUser, @Param('id') id: string) {
+        return this.chatService.getSpecificConversation(currentUser.clerkUserId, id);
     }
 
 

@@ -522,7 +522,7 @@ sequenceDiagram
     end
 
     S->>GW: emit "mark_read"
-    GW->>DB: Flag messages as read
+    GW->>DB: Verify membership, flag messages as read
     GW-->>B: emit "messages_read"
 ```
 
@@ -554,7 +554,9 @@ sequenceDiagram
         API-->>GW: sendMeetupConfirmed
         GW-->>B: emit "meetup_confirmed"
         GW-->>S: emit "meetup_confirmed"
-    else Wrong or expired
+    else Expired
+        API-->>S: Rejected, held Stripe funds are not captured
+    else Wrong code
         API-->>S: Rejected, attempt counter incremented
     end
 ```
@@ -665,7 +667,7 @@ All routes are served from the backend root (`http://localhost:3000` in developm
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/users/me` 🔒 | Fetch or create the caller's profile |
-| `PATCH` | `/users/me` 🔒 | Update profile, rejects duplicate usernames |
+| `PATCH` | `/users/me` 🔒 | Update profile and preference fields; rejects unknown or privileged fields and duplicate usernames |
 | `GET` | `/users/search?q=` 🔒 | Search students |
 | `GET` | `/users/:id` 🔒 | Public profile |
 | `GET` | `/users/:id/followers` · `/following` 🔒 | Follow graph |
@@ -696,9 +698,9 @@ All routes are served from the backend root (`http://localhost:3000` in developm
 | Method | Endpoint | Description |
 |---|---|---|
 | `POST` | `/chat/conversation/:otherUserId` 🔒 | Open or reuse a conversation |
-| `GET` | `/chat/inbox` · `/chat/inbox/:id` 🔒 | Conversation list and history |
+| `GET` | `/chat/inbox` · `/chat/inbox/:id` 🔒 | Conversation list; history requires membership |
 | `GET` | `/chat/unread-count` 🔒 | Unread badge |
-| `POST` | `/chat/message/:conversationId/images` 🔒 | Send up to 5 images |
+| `POST` | `/chat/message/:conversationId/images` 🔒 | Send up to 5 images; requires membership |
 | `GET` · `POST` | `/posts` 🔒 | Community feed and posting |
 | `POST` | `/posts/:id/like` · `/:id/comment` 🔒 | Engage with a post |
 | `GET` | `/notifications` · `/unread-count` 🔒 | Notification feed |
@@ -715,7 +717,7 @@ All routes are served from the backend root (`http://localhost:3000` in developm
 | `PATCH` | `/offers/:id/accept` · `/:id/reject` 🔒 | Respond to an offer |
 | `POST` | `/transactions/direct-reservation` 🔒 | Reserve for cash handoff |
 | `POST` | `/transactions/start-meetup` 🔒 | Issue a meetup code |
-| `POST` | `/transactions/verify-meetup-code` 🔒 | Confirm the handoff |
+| `POST` | `/transactions/verify-meetup-code` 🔒 | Confirm the handoff; rejects expired codes |
 | `POST` | `/transactions/:id/meetup/propose` · `/accept` · `/cancel` 🔒 | Schedule a meetup |
 | `GET` | `/transactions/active/seller` · `/active/buyer` · `/history` 🔒 | Order views |
 | `POST` | `/payments/connect` · `GET /payments/connect/status` 🔒 | Stripe Connect onboarding |
