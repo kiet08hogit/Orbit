@@ -36,7 +36,7 @@ export function ClientNav() {
   }
 
   return (
-    <div className="flex w-full items-center justify-center border-b border-border bg-background z-40 relative px-4 py-2 transition-colors duration-300">
+    <div className={`flex w-full items-center justify-center border-b border-border bg-background z-40 relative px-4 py-2 transition-colors duration-300 ${pathname === "/" ? "dark" : ""}`}>
       <nav className="flex items-center gap-1 overflow-x-auto scrollbar-hide">
         {CATEGORIES.map((cat) => {
           const isActive = currentCategory === cat.id;
