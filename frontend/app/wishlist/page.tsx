@@ -36,10 +36,23 @@ export default function WishlistPage() {
     fetchWishlist();
   }, [isLoaded, isSignedIn, getToken]);
 
-  if (!isLoaded || isLoading) {
+  if (!isLoaded || (isSignedIn && isLoading)) {
     return (
       <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center bg-background dark:bg-card">
-        <Loader2 className="h-10 w-10 animate-spin text-[#007AFF]" />
+        <Loader2 className="h-10 w-10 animate-spin text-foreground" />
+      </div>
+    );
+  }
+
+  if (!isSignedIn) {
+    return (
+      <div className="min-h-[calc(100vh-4rem)] bg-background flex flex-col items-center justify-center gap-4 px-4">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          Sign in to view your wishlist
+        </h1>
+        <p className="text-sm text-muted-foreground text-center max-w-sm">
+          Saved items are available after you join with a .edu email.
+        </p>
       </div>
     );
   }
