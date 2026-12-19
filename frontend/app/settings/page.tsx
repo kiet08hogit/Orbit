@@ -13,20 +13,20 @@ import { useState, useEffect } from "react";
 import { useAuth } from "@clerk/nextjs";
 import axios from "axios";
 import { toast } from "sonner";
-import { Loader2, BadgeCheck } from "lucide-react";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { Loader2 } from "lucide-react";
 
 export default function SettingsPage() {
-  const { getToken, userId } = useAuth();
+  const { getToken, userId, isLoaded, isSignedIn } = useAuth();
   const [settings, setSettings] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
-
-
   useEffect(() => {
     const fetchSettings = async () => {
-      if (!userId) return;
+      if (!isLoaded) return;
+      if (!userId) {
+        setLoading(false);
+        return;
+      }
       try {
         const token = await getToken();
         const res = await axios.get(`http://127.0.0.1:3000/users/me`, {
@@ -41,7 +41,7 @@ export default function SettingsPage() {
       }
     };
     fetchSettings();
-  }, [getToken, userId]);
+  }, [getToken, userId, isLoaded]);
 
   const updateSetting = async (key: string, value: any) => {
     if (!settings) return;
@@ -61,31 +61,53 @@ export default function SettingsPage() {
     } catch (err) {
       console.error(err);
       toast.error("Failed to save settings");
-      setSettings(oldSettings); // revert on failure
+      setSettings(oldSettings);
     }
   };
 
   if (loading) {
     return (
-      <div className="min-h-[calc(100vh-4rem)] flex justify-center items-center">
+      <div className="min-h-[calc(100vh-4rem)] flex justify-center items-center bg-background">
         <Loader2 className="w-10 h-10 animate-spin text-muted-foreground" />
       </div>
     );
   }
 
-  if (!settings) {
-    return null;
+  if (!isSignedIn || !settings) {
+    return (
+      <div className="min-h-[calc(100vh-4rem)] bg-background flex flex-col items-center justify-center gap-4 px-4">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          Sign in to manage preferences
+        </h1>
+        <p className="text-sm text-muted-foreground text-center max-w-sm">
+          Account settings are available after you join with a .edu email.
+        </p>
+      </div>
+    );
   }
 
+  const alertRows = [
+    {
+      key: "notifyMessages",
+      label: "Direct Messages from Buyers/Sellers",
+    },
+    { key: "notifyComments", label: "Questions on your items" },
+    { key: "notifyWishlists", label: "When someone wishlists your items" },
+    { key: "notifyMeetups", label: "Meetup & Reservation Updates" },
+    {
+      key: "notifyReminders",
+      label: "Reminders to verify meetups & leave ratings",
+    },
+  ] as const;
+
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#F8F7F4] dark:bg-background pt-10 px-4 pb-20">
-      <div className="max-w-[800px] mx-auto">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-black tracking-tight text-foreground mb-2">
+    <div className="min-h-[calc(100vh-4rem)] bg-background pt-10 px-4 pb-20 md:px-8">
+      <div className="max-w-3xl mx-auto">
+        <div className="mb-8">
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground">
             Account Preferences
           </h1>
-          <p className="text-muted-foreground font-medium">
+          <p className="mt-1 text-sm text-muted-foreground">
             Manage your Orbit notifications, safety tools, and campus settings.
           </p>
         </div>
@@ -93,25 +115,23 @@ export default function SettingsPage() {
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="space-y-6"
+          className="space-y-10"
         >
-          {/* Notification Preferences Card */}
-          <div className="bg-card rounded-[16px] border border-border p-6 shadow-sm">
-            <div className="mb-6">
-              <h2 className="text-lg font-bold text-foreground mb-1">
+          <section className="grid gap-6 border-t border-border pt-8 md:grid-cols-[200px_1fr]">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">
                 Campus Alerts & Notifications
               </h2>
-              <p className="text-sm text-muted-foreground">
+              <p className="mt-1 text-sm text-muted-foreground">
                 Control how you stay updated on your marketplace activity and
                 campus meetups.
               </p>
             </div>
 
-            <div className="space-y-8">
-              {/* Global Email Toggle */}
-              <div className="flex items-center justify-between">
+            <div className="space-y-6">
+              <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h3 className="text-sm font-semibold text-foreground">
+                  <h3 className="text-sm font-medium text-foreground">
                     Orbit Digest & Updates
                   </h3>
                   <p className="text-sm text-muted-foreground">
@@ -123,12 +143,11 @@ export default function SettingsPage() {
                   onCheckedChange={(checked) =>
                     updateSetting("emailNotifications", checked)
                   }
-                  className="h-5 w-5 rounded-[4px]"
+                  className="mt-0.5 h-5 w-5 rounded-[4px]"
                 />
               </div>
 
-              {/* Frequency Selectors */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <h3 className="text-sm font-medium text-foreground mb-2">
                     Email frequency
@@ -139,7 +158,7 @@ export default function SettingsPage() {
                       updateSetting("emailFrequency", val)
                     }
                   >
-                    <SelectTrigger className="w-full bg-secondary/50 border-border">
+                    <SelectTrigger className="w-full bg-card border-border">
                       <SelectValue placeholder="Select frequency" />
                     </SelectTrigger>
                     <SelectContent>
@@ -157,7 +176,7 @@ export default function SettingsPage() {
                     value={settings.digestTime}
                     onValueChange={(val) => updateSetting("digestTime", val)}
                   >
-                    <SelectTrigger className="w-full bg-secondary/50 border-border">
+                    <SelectTrigger className="w-full bg-card border-border">
                       <SelectValue placeholder="Select time" />
                     </SelectTrigger>
                     <SelectContent>
@@ -170,92 +189,45 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              {/* Specific Alerts */}
               <div>
-                <h3 className="text-sm font-semibold text-foreground mb-4">
+                <h3 className="text-sm font-medium text-foreground mb-3">
                   Email me about
                 </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="flex items-center justify-between p-3 rounded-lg border border-border/50 hover:bg-secondary/20 transition-colors">
-                    <span className="text-sm font-medium">
-                      Direct Messages from Buyers/Sellers
-                    </span>
-                    <Checkbox
-                      checked={settings.notifyMessages}
-                      onCheckedChange={(checked) =>
-                        updateSetting("notifyMessages", checked)
-                      }
-                      className="h-5 w-5 rounded-[4px]"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between p-3 rounded-lg border border-border/50 hover:bg-secondary/20 transition-colors">
-                    <span className="text-sm font-medium">
-                      Questions on your items
-                    </span>
-                    <Checkbox
-                      checked={settings.notifyComments}
-                      onCheckedChange={(checked) =>
-                        updateSetting("notifyComments", checked)
-                      }
-                      className="h-5 w-5 rounded-[4px]"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between p-3 rounded-lg border border-border/50 hover:bg-secondary/20 transition-colors">
-                    <span className="text-sm font-medium">
-                      When someone wishlists your items
-                    </span>
-                    <Checkbox
-                      checked={settings.notifyWishlists}
-                      onCheckedChange={(checked) =>
-                        updateSetting("notifyWishlists", checked)
-                      }
-                      className="h-5 w-5 rounded-[4px]"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between p-3 rounded-lg border border-border/50 hover:bg-secondary/20 transition-colors">
-                    <span className="text-sm font-medium">
-                      Meetup & Reservation Updates
-                    </span>
-                    <Checkbox
-                      checked={settings.notifyMeetups}
-                      onCheckedChange={(checked) =>
-                        updateSetting("notifyMeetups", checked)
-                      }
-                      className="h-5 w-5 rounded-[4px]"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between p-3 rounded-lg border border-border/50 hover:bg-secondary/20 transition-colors">
-                    <span className="text-sm font-medium">
-                      Reminders to verify meetups & leave ratings
-                    </span>
-                    <Checkbox
-                      checked={settings.notifyReminders}
-                      onCheckedChange={(checked) =>
-                        updateSetting("notifyReminders", checked)
-                      }
-                      className="h-5 w-5 rounded-[4px]"
-                    />
-                  </div>
+                <div className="divide-y divide-border border-y border-border">
+                  {alertRows.map((row) => (
+                    <div
+                      key={row.key}
+                      className="flex items-center justify-between gap-4 py-3"
+                    >
+                      <span className="text-sm text-foreground">{row.label}</span>
+                      <Checkbox
+                        checked={settings[row.key]}
+                        onCheckedChange={(checked) =>
+                          updateSetting(row.key, checked)
+                        }
+                        className="h-5 w-5 rounded-[4px]"
+                      />
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
-          </div>
+          </section>
 
-          {/* Content Preferences Card */}
-          <div className="bg-card rounded-[16px] border border-border p-6 shadow-sm mt-6">
-            <div className="mb-6">
-              <h2 className="text-lg font-bold text-foreground mb-1">
+          <section className="grid gap-6 border-t border-border pt-8 md:grid-cols-[200px_1fr]">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">
                 Safety & Community Preferences
               </h2>
-              <p className="text-sm text-muted-foreground">
+              <p className="mt-1 text-sm text-muted-foreground">
                 Customize your Orbit browsing experience to keep campus trading
                 safe.
               </p>
             </div>
 
-            <div className="flex items-center justify-between">
+            <div className="flex items-start justify-between gap-4">
               <div>
-                <h3 className="text-sm font-semibold text-foreground">
+                <h3 className="text-sm font-medium text-foreground">
                   Campus Content Filter
                 </h3>
                 <p className="text-sm text-muted-foreground">
@@ -268,10 +240,10 @@ export default function SettingsPage() {
                 onCheckedChange={(checked) =>
                   updateSetting("profanityFilter", checked)
                 }
-                className="h-5 w-5 rounded-[4px]"
+                className="mt-0.5 h-5 w-5 rounded-[4px]"
               />
             </div>
-          </div>
+          </section>
         </motion.div>
       </div>
     </div>

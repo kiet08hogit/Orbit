@@ -65,13 +65,11 @@ export default function PurchaseHistoryPage() {
 
     return (
       <div className="flex flex-col items-center justify-center py-16 text-center">
-        <p className="text-muted-foreground font-medium mb-1">{title}</p>
+        <p className="text-foreground font-medium mb-1">{title}</p>
         <p className="text-muted-foreground text-sm mb-6">{description}</p>
-        <Link href="/home">
-          <Button className="rounded-full px-8 py-5 font-bold shadow-sm bg-[#FF5A00] hover:bg-[#E04D00] text-white">
-            Browse Listings
-          </Button>
-        </Link>
+        <Button nativeButton={false} render={<Link href="/listings" />}>
+          Browse listings
+        </Button>
       </div>
     );
   };
@@ -105,13 +103,13 @@ export default function PurchaseHistoryPage() {
     if (filtered.length === 0) return renderEmptyState(activeTab);
 
     return (
-      <div className="space-y-4">
+      <div className="divide-y divide-border border-y border-border">
         {filtered.map((tx) => (
           <div
             key={tx.id}
-            className="p-4 border border-border rounded-xl flex items-start gap-4"
+            className="py-4 flex items-start gap-4"
           >
-            <div className="w-20 h-20 bg-secondary rounded-lg overflow-hidden shrink-0">
+            <div className="w-20 h-20 bg-secondary overflow-hidden shrink-0 border border-border">
               {tx.listing.images?.[0]?.url && (
                 <img
                   src={tx.listing.images[0].url}
@@ -122,21 +120,17 @@ export default function PurchaseHistoryPage() {
             </div>
             <div className="flex-1">
               <div className="flex justify-between">
-                <h3 className="font-bold text-foreground">
+                <h3 className="font-medium text-foreground">
                   {tx.listing.title}
                 </h3>
-                <span className="font-bold text-foreground">
+                <span className="font-medium text-foreground tabular-nums">
                   ${(tx.amount / 100).toFixed(2)}
                 </span>
               </div>
               <p className="text-sm text-muted-foreground mb-2">
-                Status:{" "}
-                <span className="font-semibold">
-                  {tx.orderStatus.replace(/_/g, " ")}
-                </span>
+                {tx.orderStatus.replace(/_/g, " ")}
               </p>
-              <div className="inline-block px-3 py-1 bg-secondary rounded-full text-xs font-semibold text-muted-foreground">
-                Payment:{" "}
+              <div className="inline-block px-2 py-0.5 border border-border rounded-md text-xs font-medium text-muted-foreground">
                 {tx.paymentMethod === "STRIPE"
                   ? "Orbit Secure Payment"
                   : "Direct / In-Person"}
@@ -178,14 +172,14 @@ export default function PurchaseHistoryPage() {
     if (offersList.length === 0) return renderEmptyState(`offers-${type}`);
 
     return (
-      <div className="space-y-4">
+      <div className="divide-y divide-border border-y border-border">
         {offersList.map((offer) => (
           <div
             key={offer.id}
-            className="p-4 border border-border rounded-xl flex flex-col md:flex-row items-start gap-4"
+            className="py-4 flex flex-col md:flex-row items-start gap-4"
           >
             <div className="flex gap-4 w-full md:w-auto">
-              <Link href={`/listings/${offer.listingId}`} className="w-20 h-20 bg-secondary rounded-lg overflow-hidden shrink-0 block hover:opacity-80 transition-opacity">
+              <Link href={`/listings/${offer.listingId}`} className="w-20 h-20 bg-secondary overflow-hidden shrink-0 block hover:opacity-80 transition-opacity border border-border">
                 {offer.listing.images?.[0]?.url && (
                   <img
                     src={offer.listing.images[0].url}
@@ -196,25 +190,25 @@ export default function PurchaseHistoryPage() {
               </Link>
               <div className="flex-1 md:hidden">
                 <Link href={`/listings/${offer.listingId}`} className="hover:underline">
-                  <h3 className="font-bold text-foreground line-clamp-1">{offer.listing.title}</h3>
+                  <h3 className="font-medium text-foreground line-clamp-1">{offer.listing.title}</h3>
                 </Link>
-                <span className="font-bold text-foreground text-lg">${offer.price}</span>
+                <span className="font-medium text-foreground tabular-nums">${offer.price}</span>
               </div>
             </div>
 
             <div className="flex-1 w-full flex flex-col md:flex-row justify-between gap-4">
               <div>
                 <Link href={`/listings/${offer.listingId}`} className="hidden md:block hover:underline">
-                  <h3 className="font-bold text-foreground">{offer.listing.title}</h3>
+                  <h3 className="font-medium text-foreground">{offer.listing.title}</h3>
                 </Link>
                 <div className="flex items-center gap-2 mt-1 mb-2">
-                  <span className="font-bold text-foreground md:text-lg hidden md:block">
+                  <span className="font-medium text-foreground hidden md:block tabular-nums">
                     Offer: ${offer.price}
                   </span>
-                  <span className={`px-2 py-0.5 rounded text-xs font-bold ${
-                    offer.status === 'PENDING' ? 'bg-yellow-100 text-yellow-700' :
-                    offer.status === 'ACCEPTED' ? 'bg-green-100 text-green-700' :
-                    'bg-red-100 text-red-700'
+                  <span className={`px-2 py-0.5 rounded-md border text-xs font-medium ${
+                    offer.status === 'PENDING' ? 'border-border text-foreground' :
+                    offer.status === 'ACCEPTED' ? 'border-foreground text-foreground' :
+                    'border-destructive/30 text-destructive'
                   }`}>
                     {offer.status}
                   </span>
@@ -231,9 +225,9 @@ export default function PurchaseHistoryPage() {
                   {type === 'received' ? (
                     <>
                       <Button
-                        variant="outline"
+                        variant="destructive"
                         size="sm"
-                        className="flex-1 md:flex-none border-red-200 text-red-600 hover:bg-red-50"
+                        className="flex-1 md:flex-none"
                         onClick={() => handleOfferAction(offer.id, 'reject')}
                         disabled={activeActionOffer === offer.id}
                       >
@@ -241,7 +235,7 @@ export default function PurchaseHistoryPage() {
                       </Button>
                       <Button
                         size="sm"
-                        className="flex-1 md:flex-none bg-green-600 hover:bg-green-700 text-white"
+                        className="flex-1 md:flex-none"
                         onClick={() => handleOfferAction(offer.id, 'accept')}
                         disabled={activeActionOffer === offer.id}
                       >
@@ -252,7 +246,7 @@ export default function PurchaseHistoryPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="w-full md:w-auto text-red-500 hover:text-red-600 hover:bg-red-50"
+                      className="w-full md:w-auto"
                       onClick={() => handleOfferAction(offer.id, 'cancel')}
                       disabled={activeActionOffer === offer.id}
                     >
@@ -269,20 +263,18 @@ export default function PurchaseHistoryPage() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#F8F7F4] dark:bg-background pt-10 px-4 pb-20">
-      <div className="max-w-[800px] mx-auto">
+    <div className="min-h-[calc(100vh-4rem)] bg-background pt-10 px-4 pb-20 md:px-8">
+      <div className="max-w-3xl mx-auto">
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-card rounded-[20px] shadow-sm border border-border p-6 md:p-8"
         >
-          {/* Header */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
             <div>
-              <h1 className="text-2xl md:text-3xl font-black tracking-tight text-foreground">
+              <h1 className="text-3xl font-semibold tracking-tight text-foreground">
                 Transactions & Offers
               </h1>
-              <p className="text-sm text-muted-foreground font-medium mt-1">
+              <p className="mt-1 text-sm text-muted-foreground">
                 Review your completed orders, active reservations, and offers.
               </p>
             </div>
@@ -291,8 +283,8 @@ export default function PurchaseHistoryPage() {
                 <Search className="h-4 w-4 text-muted-foreground" />
               </div>
               <Input
-                placeholder="Search History..."
-                className="pl-9 rounded-full bg-secondary/50 border-border focus-visible:ring-1"
+                placeholder="Search history"
+                className="pl-9 bg-card border-border"
               />
             </div>
           </div>
@@ -303,28 +295,28 @@ export default function PurchaseHistoryPage() {
             className="w-full"
             onValueChange={setActiveTab}
           >
-            <TabsList className="w-full justify-start border-b border-border rounded-none h-auto p-0 bg-transparent gap-6 overflow-x-auto scrollbar-hide">
+            <TabsList variant="line" className="w-full justify-start border-b border-border rounded-none h-auto p-0 bg-transparent gap-6 overflow-x-auto scrollbar-hide">
               <TabsTrigger
                 value="buying"
-                className="rounded-none border-b-2 border-transparent data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:shadow-none px-0 pb-3 font-bold whitespace-nowrap"
+                className="rounded-none px-0 pb-3 font-medium whitespace-nowrap"
               >
                 Buying History
               </TabsTrigger>
               <TabsTrigger
                 value="selling"
-                className="rounded-none border-b-2 border-transparent data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:shadow-none px-0 pb-3 font-bold text-muted-foreground data-[state=active]:text-foreground whitespace-nowrap"
+                className="rounded-none px-0 pb-3 font-medium text-muted-foreground data-active:text-foreground whitespace-nowrap"
               >
                 Selling History
               </TabsTrigger>
               <TabsTrigger
                 value="offers-sent"
-                className="rounded-none border-b-2 border-transparent data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:shadow-none px-0 pb-3 font-bold text-muted-foreground data-[state=active]:text-foreground whitespace-nowrap"
+                className="rounded-none px-0 pb-3 font-medium text-muted-foreground data-active:text-foreground whitespace-nowrap"
               >
                 Offers Sent
               </TabsTrigger>
               <TabsTrigger
                 value="offers-received"
-                className="rounded-none border-b-2 border-transparent data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:shadow-none px-0 pb-3 font-bold text-muted-foreground data-[state=active]:text-foreground whitespace-nowrap"
+                className="rounded-none px-0 pb-3 font-medium text-muted-foreground data-active:text-foreground whitespace-nowrap"
               >
                 Offers Received
               </TabsTrigger>
@@ -332,18 +324,18 @@ export default function PurchaseHistoryPage() {
 
             {/* Filters */}
             <div className="flex items-center gap-3 py-6 overflow-x-auto scrollbar-hide">
-              <span className="text-sm font-bold text-foreground whitespace-nowrap">
-                Filter:
+              <span className="text-sm font-medium text-foreground whitespace-nowrap">
+                Filter
               </span>
               <div className="flex gap-2">
                 {filters.map((filter) => (
                   <button
                     key={filter}
                     onClick={() => setActiveFilter(filter)}
-                    className={`px-4 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap transition-colors ${
+                    className={`px-3 py-1.5 rounded-md text-sm font-medium whitespace-nowrap border transition-colors ${
                       activeFilter === filter
-                        ? "bg-foreground text-background"
-                        : "bg-secondary text-muted-foreground hover:text-foreground hover:bg-secondary/80"
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-card text-muted-foreground border-border hover:text-foreground"
                     }`}
                   >
                     {filter}
@@ -358,19 +350,19 @@ export default function PurchaseHistoryPage() {
               </div>
             ) : (
               <>
-                <TabsContent value="buying" className="mt-0 outline-none">
+                <TabsContent value="buying" className="mt-0">
                   {renderTransactions(history.buying)}
                 </TabsContent>
 
-                <TabsContent value="selling" className="mt-0 outline-none">
+                <TabsContent value="selling" className="mt-0">
                   {renderTransactions(history.selling)}
                 </TabsContent>
 
-                <TabsContent value="offers-sent" className="mt-0 outline-none">
+                <TabsContent value="offers-sent" className="mt-0">
                   {renderOffers(offers.sent, 'sent')}
                 </TabsContent>
 
-                <TabsContent value="offers-received" className="mt-0 outline-none">
+                <TabsContent value="offers-received" className="mt-0">
                   {renderOffers(offers.received, 'received')}
                 </TabsContent>
               </>
