@@ -112,7 +112,7 @@ export function MiniChatWidget() {
                   setIsOpen(true);
                   loadConversation(msg.conversationId);
                 }}
-                className="flex items-center gap-3 p-3 bg-card border border-border rounded-xl shadow-lg cursor-pointer hover:bg-secondary/50 transition-colors w-[320px] pointer-events-auto"
+                className={`flex items-center gap-3 p-3 bg-card border border-border rounded-xl shadow-lg cursor-pointer hover:bg-secondary/50 transition-colors w-[320px] pointer-events-auto${pathname === "/" ? " dark" : ""}`}
               >
                 <Avatar className="h-10 w-10 shrink-0 border border-border">
                   <AvatarImage src={msg.sender?.avatarUrl} />

@@ -29,7 +29,7 @@ export function AnimatedThemeToggler() {
     >
       <div className="relative h-5 w-5 flex items-center justify-center">
         <Sun 
-          className={`absolute h-5 w-5 text-zinc-900 transition-all duration-300 ease-in-out ${
+          className={`absolute h-5 w-5 text-zinc-900 dark:text-white transition-all duration-300 ease-in-out ${
             theme === "dark" ? "rotate-90 scale-0 opacity-0" : "rotate-0 scale-100 opacity-100"
           }`} 
         />
