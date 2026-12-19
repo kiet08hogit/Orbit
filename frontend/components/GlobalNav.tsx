@@ -98,7 +98,7 @@ export function GlobalNav({ navActions }: { navActions?: React.ReactNode }) {
           <AnimatedThemeToggler />
           <Show when="signed-out">
             <div className="flex items-center gap-1 md:gap-3">
-              <Link href="/about" className="hidden sm:block">
+              <Link href="/about">
                 <Button
                   variant="ghost"
                   className="text-foreground hover:text-foreground hover:bg-transparent text-[14px] font-medium transition-colors h-8 px-2 md:px-3 rounded-md"
