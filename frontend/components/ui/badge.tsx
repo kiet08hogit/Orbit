@@ -9,7 +9,7 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-[#3252DF] text-[#3252DF]-foreground [a]:hover:bg-[#3252DF]/80",
+        default: "bg-primary text-primary-foreground [a]:hover:bg-primary/80",
         secondary:
           "bg-zinc-50 text-secondary-foreground [a]:hover:bg-zinc-50/80",
         destructive:
@@ -18,7 +18,7 @@ const badgeVariants = cva(
           "border-zinc-200 text-zinc-900 [a]:hover:bg-muted [a]:hover:text-zinc-500",
         ghost:
           "hover:bg-muted hover:text-zinc-500 dark:hover:bg-muted/50",
-        link: "text-[#3252DF] underline-offset-4 hover:underline",
+        link: "text-primary underline-offset-4 hover:underline",
       },
     },
     defaultVariants: {

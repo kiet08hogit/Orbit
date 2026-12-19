@@ -7,9 +7,24 @@ const SEEN_KEY = "orbit-intro-seen";
 const REVEAL_MS = 3600;
 const FADE_MS = 500;
 
-const shouldPlay = () =>
-  !sessionStorage.getItem(SEEN_KEY) &&
-  !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const shouldPlay = () => {
+  if (sessionStorage.getItem(SEEN_KEY)) return false;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+
+  const nav = performance.getEntriesByType("navigation")[0] as
+    | PerformanceNavigationTiming
+    | undefined;
+  if (nav) {
+    try {
+      if (new URL(nav.name).pathname !== "/") {
+        sessionStorage.setItem(SEEN_KEY, "1");
+        return false;
+      }
+    } catch {}
+  }
+
+  return true;
+};
 
 export default function OrbitIntro() {
   const [play, setPlay] = useState(false);
