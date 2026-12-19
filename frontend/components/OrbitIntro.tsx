@@ -1,21 +1,24 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { GlassIconReveal } from "@/components/ui/liquid-glass-logo-reveal";
 
 const SEEN_KEY = "orbit-intro-seen";
 const REVEAL_MS = 3600;
 const FADE_MS = 500;
 
-const noopSubscribe = () => () => {};
 const shouldPlay = () =>
   !sessionStorage.getItem(SEEN_KEY) &&
   !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export default function OrbitIntro() {
-  const play = useSyncExternalStore(noopSubscribe, shouldPlay, () => true);
+  const [play, setPlay] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [gone, setGone] = useState(false);
+
+  useEffect(() => {
+    if (shouldPlay()) setPlay(true);
+  }, []);
 
   useEffect(() => {
     if (!play || leaving) return;
@@ -31,8 +34,10 @@ export default function OrbitIntro() {
 
   useEffect(() => {
     if (!leaving) return;
-    sessionStorage.setItem(SEEN_KEY, "1");
     const timer = window.setTimeout(() => setGone(true), FADE_MS);
+    try {
+      sessionStorage.setItem(SEEN_KEY, "1");
+    } catch {}
     return () => window.clearTimeout(timer);
   }, [leaving]);
 

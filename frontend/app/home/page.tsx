@@ -251,7 +251,7 @@ function ListingCard({ listing }: { listing: Listing }) {
             {listing.title}
           </h3>
           <div className="text-foreground text-[14px] leading-tight">
-            ${listing.price.toFixed(0)}
+            ${listing.price.toFixed(2)}
           </div>
           <p className="text-[12px] text-muted-foreground">{listing.category}</p>
 

@@ -728,7 +728,7 @@ export default function ProfilePage() {
                             {hasChatted && (
                               <Button
                                 variant="outline"
-                                className="rounded-full h-8 font-bold text-[13px] text-foreground hover:text-amber-600 hover:bg-amber-50 border-amber-200 transition-all flex gap-1.5"
+                                className="rounded-full h-8 font-bold text-[13px] text-foreground hover:text-foreground hover:bg-secondary border-border transition-all flex gap-1.5"
                                 onClick={() => setShowReviewModal(true)}
                               >
                                 <Star className="h-3.5 w-3.5" />

@@ -26,7 +26,7 @@ export const palette = {
   ring: '#f7f7f4',
 
   primary: '#f7f7f4',
-  primaryForeground: '#ffffff',
+  primaryForeground: '#14120b',
 
   destructive: '#cf2d56',
   destructiveForeground: '#ffffff',

@@ -152,7 +152,7 @@ const FAQS = [
   {
     question: "How long does a meetup code last?",
     answer:
-      "24 hours. If it expires, the seller can request a new code from the chat.",
+      "24 hours.",
   },
 ];
 
