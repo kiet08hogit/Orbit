@@ -87,12 +87,12 @@ export function ListingCard({ listing, variant = 'grid' }: Props) {
           <View style={styles.footerBadges}>
             {avgRating != null ? (
               <View style={styles.ratingRow}>
-                <Star size={12} color="#f59e0b" fill="#f59e0b" strokeWidth={0} />
-                <Text style={[type.caption, { color: '#f59e0b' }]}>{avgRating.toFixed(1)}</Text>
+                <Star size={12} color={palette.foreground} fill={palette.foreground} strokeWidth={0} />
+                <Text style={[type.caption, { color: palette.foreground }]}>{avgRating.toFixed(1)}</Text>
               </View>
             ) : null}
             {listing.seller?.isEduVerified ? (
-              <BadgeCheck size={14} color="#3b82f6" strokeWidth={1.8} />
+              <BadgeCheck size={14} color={palette.foreground} strokeWidth={1.8} />
             ) : null}
           </View>
         </View>

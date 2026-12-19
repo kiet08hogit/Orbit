@@ -396,7 +396,7 @@ export default function ProfilePage() {
   if (!isLoaded || isLoading) {
     return (
       <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center bg-card">
-        <Loader2 className="h-10 w-10 animate-spin text-[#3252DF]" />
+        <Loader2 className="h-10 w-10 animate-spin text-foreground" />
       </div>
     );
   }
@@ -407,7 +407,7 @@ export default function ProfilePage() {
         <AlertTriangle className="h-12 w-12 text-muted-foreground" />
         <h2 className="text-xl font-bold text-foreground">Profile not found</h2>
         <Link href="/listings">
-          <Button className="rounded-2xl font-bold bg-[#3252DF] hover:bg-foreground text-white hover:text-background">
+          <Button className="rounded-2xl font-bold bg-primary hover:opacity-90 text-primary-foreground">
             Back to Marketplace
           </Button>
         </Link>
@@ -1179,7 +1179,7 @@ export default function ProfilePage() {
                     className="p-1 hover:scale-110 transition-transform focus:outline-none"
                   >
                     <Star
-                      className={`h-8 w-8 ${star <= reviewRating ? "fill-amber-400 text-amber-400" : "text-muted-foreground/30"}`}
+                      className={`h-8 w-8 ${star <= reviewRating ? "fill-foreground text-foreground" : "text-muted-foreground/30"}`}
                     />
                   </button>
                 ))}
