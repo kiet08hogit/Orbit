@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException, BadRequestException } from '@nes
 import { PrismaService } from '../../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Resend } from 'resend';
+import { UpdateUserDto } from './dto/update-user.dto';
 
 @Injectable()
 export class UsersService {
@@ -148,10 +149,37 @@ export class UsersService {
         });
     }
 
-    async updateUser(clerkUserId: string, updateData: any) {
+    async updateUser(clerkUserId: string, updateData: UpdateUserDto) {
+        const allowed = [
+            'name',
+            'username',
+            'bio',
+            'avatarUrl',
+            'major',
+            'classYear',
+            'university',
+            'onboardingComplete',
+            'emailNotifications',
+            'emailFrequency',
+            'digestTime',
+            'notifyMessages',
+            'notifyComments',
+            'notifyWishlists',
+            'notifyMeetups',
+            'notifyReminders',
+            'profanityFilter',
+        ] as const;
+
+        const data: Record<string, unknown> = {};
+        for (const key of allowed) {
+            if (updateData[key] !== undefined) {
+                data[key] = updateData[key];
+            }
+        }
+
         return this.prisma.user.update({
             where: { clerkUserId },
-            data: updateData,
+            data,
         });
     }
 

@@ -1,0 +1,103 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { getQueueToken } from '@nestjs/bullmq';
+import { ChatService } from './chat.service';
+import { PrismaService } from '../../database/prisma.service';
+
+describe('ChatService membership', () => {
+  let service: ChatService;
+  let prisma: any;
+  let uploadQueue: { add: jest.Mock };
+
+  const member = { id: 'user-member', clerkUserId: 'clerk-member' };
+  const outsider = { id: 'user-outsider', clerkUserId: 'clerk-outsider' };
+  const conversation = {
+    id: 'convo-1',
+    members: [{ userId: member.id, user: member }],
+  };
+
+  beforeEach(async () => {
+    prisma = {
+      user: { findUnique: jest.fn() },
+      conversation: { findUnique: jest.fn(), update: jest.fn() },
+      message: { findMany: jest.fn(), create: jest.fn(), updateMany: jest.fn() },
+    };
+    uploadQueue = { add: jest.fn() };
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ChatService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: getQueueToken('upload-queue'), useValue: uploadQueue },
+      ],
+    }).compile();
+
+    service = module.get(ChatService);
+  });
+
+  function mockMemberLookup(user: typeof member) {
+    prisma.user.findUnique.mockResolvedValue(user);
+    prisma.conversation.findUnique.mockResolvedValue(conversation);
+  }
+
+  it('lets a member read the conversation', async () => {
+    mockMemberLookup(member);
+    prisma.message.findMany.mockResolvedValue([{ id: 'msg-1' }]);
+
+    await expect(service.getSpecificConversation(member.clerkUserId, conversation.id))
+      .resolves.toEqual([{ id: 'msg-1' }]);
+  });
+
+  it('forbids a non-member from reading the conversation', async () => {
+    mockMemberLookup(outsider);
+
+    await expect(service.getSpecificConversation(outsider.clerkUserId, conversation.id))
+      .rejects.toThrow(ForbiddenException);
+    expect(prisma.message.findMany).not.toHaveBeenCalled();
+  });
+
+  it('forbids a non-member from sending a message', async () => {
+    mockMemberLookup(outsider);
+
+    await expect(service.createMessage(outsider.clerkUserId, conversation.id, 'hello'))
+      .rejects.toThrow(ForbiddenException);
+    expect(prisma.message.create).not.toHaveBeenCalled();
+  });
+
+  it('lets a member send a message', async () => {
+    mockMemberLookup(member);
+    prisma.message.create.mockResolvedValue({ id: 'msg-2', content: 'hello' });
+    prisma.conversation.update.mockResolvedValue(conversation);
+
+    const result = await service.createMessage(member.clerkUserId, conversation.id, 'hello');
+
+    expect(result.savedMessage).toEqual({ id: 'msg-2', content: 'hello' });
+    expect(prisma.message.create).toHaveBeenCalled();
+  });
+
+  it('forbids a non-member from sending images', async () => {
+    mockMemberLookup(outsider);
+
+    await expect(
+      service.createMessageWithImages(outsider.clerkUserId, conversation.id, [{ buffer: Buffer.from('x') }]),
+    ).rejects.toThrow(ForbiddenException);
+    expect(prisma.message.create).not.toHaveBeenCalled();
+    expect(uploadQueue.add).not.toHaveBeenCalled();
+  });
+
+  it('forbids a non-member from marking the conversation read', async () => {
+    mockMemberLookup(outsider);
+
+    await expect(service.markConversationAsRead(outsider.clerkUserId, conversation.id))
+      .rejects.toThrow(ForbiddenException);
+    expect(prisma.message.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('throws NotFound when the conversation does not exist', async () => {
+    prisma.user.findUnique.mockResolvedValue(member);
+    prisma.conversation.findUnique.mockResolvedValue(null);
+
+    await expect(service.getSpecificConversation(member.clerkUserId, 'missing'))
+      .rejects.toThrow(NotFoundException);
+  });
+});
