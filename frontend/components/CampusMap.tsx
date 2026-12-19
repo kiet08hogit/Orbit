@@ -22,7 +22,7 @@ export default function CampusMap({ onLocationSelect }: CampusMapProps) {
   const updateMarkerStyle = (el: HTMLDivElement, isSelected: boolean) => {
     el.style.width = "20px";
     el.style.height = "20px";
-    el.style.background = isSelected ? "#DC2626" : "#2563eb";
+    el.style.background = isSelected ? "#DC2626" : "#14120b";
     el.style.borderRadius = "50%";
     el.style.boxShadow = "0 0 10px rgba(0,0,0,0.3)";
     el.style.border = "2px solid white";

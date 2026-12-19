@@ -71,13 +71,11 @@ export default function OffersPage() {
 
     return (
       <div className="flex flex-col items-center justify-center py-16 text-center">
-        <p className="text-muted-foreground font-medium mb-1">{title}</p>
+        <p className="text-foreground font-medium mb-1">{title}</p>
         <p className="text-muted-foreground text-sm mb-6">{description}</p>
-        <Link href="/home">
-          <Button className="rounded-full px-8 py-5 font-bold shadow-sm bg-[#FF5A00] hover:bg-[#E04D00] text-white">
-            Browse Listings
-          </Button>
-        </Link>
+        <Button nativeButton={false} render={<Link href="/listings" />}>
+          Browse listings
+        </Button>
       </div>
     );
   };
@@ -109,13 +107,13 @@ export default function OffersPage() {
     if (filtered.length === 0) return renderEmptyState(type);
 
     return (
-      <div className="space-y-4">
+      <div className="divide-y divide-border border-y border-border">
         {filtered.map((tx) => (
           <div
             key={tx.id}
-            className="p-4 border border-border rounded-xl flex items-start gap-4"
+            className="py-4 flex items-start gap-4"
           >
-            <div className="w-20 h-20 bg-secondary rounded-lg overflow-hidden shrink-0">
+            <div className="w-20 h-20 bg-secondary overflow-hidden shrink-0 border border-border">
               {tx.listing.images?.[0]?.url && (
                 <img
                   src={tx.listing.images[0].url}
@@ -125,19 +123,16 @@ export default function OffersPage() {
               )}
             </div>
             <div className="flex-1 flex flex-col justify-between h-full">
-              <div className="flex justify-between">
-                <h3 className="font-bold text-foreground">
+              <div className="flex justify-between gap-4">
+                <h3 className="font-medium text-foreground">
                   {tx.listing.title}
                 </h3>
-                <span className="font-bold text-foreground">
+                <span className="font-medium text-foreground tabular-nums">
                   ${(tx.amount / 100).toFixed(2)}
                 </span>
               </div>
-              <p className="text-sm text-muted-foreground mt-1 mb-2">
-                Status:{" "}
-                <span className="font-semibold">
-                  {tx.orderStatus.replace(/_/g, " ")}
-                </span>
+              <p className="text-sm text-muted-foreground mt-1">
+                {tx.orderStatus.replace(/_/g, " ")}
               </p>
             </div>
           </div>
@@ -147,70 +142,71 @@ export default function OffersPage() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#F8F7F4] dark:bg-background pt-10 px-4 pb-20">
-      <div className="max-w-[800px] mx-auto">
+    <div className="min-h-[calc(100vh-4rem)] bg-background pt-10 px-4 pb-20 md:px-8">
+      <div className="max-w-3xl mx-auto">
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-card rounded-[20px] shadow-sm border border-border p-6 md:p-8"
         >
-          {/* Header */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-            <h1 className="text-2xl md:text-3xl font-black tracking-tight text-foreground">
-              Offers
-            </h1>
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+            <div>
+              <h1 className="text-3xl font-semibold tracking-tight text-foreground">
+                Offers
+              </h1>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Sent offers, received offers, and active meetups.
+              </p>
+            </div>
             <div className="relative w-full md:w-64">
               <div className="absolute inset-y-0 left-3 flex items-center pointer-events-none">
                 <Search className="h-4 w-4 text-muted-foreground" />
               </div>
               <Input
-                placeholder="Search Offers..."
-                className="pl-9 rounded-full bg-secondary/50 border-border focus-visible:ring-1"
+                placeholder="Search offers"
+                className="pl-9 bg-card border-border"
               />
             </div>
           </div>
 
-          {/* Tabs */}
           <Tabs
             defaultValue="my_offers"
             className="w-full"
             onValueChange={setActiveTab}
           >
-            <TabsList className="w-full justify-start border-b border-border rounded-none h-auto p-0 bg-transparent gap-8">
+            <TabsList variant="line" className="w-full justify-start border-b border-border rounded-none h-auto p-0 bg-transparent gap-8">
               <TabsTrigger
                 value="my_offers"
-                className="rounded-none border-b-2 border-transparent data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:shadow-none px-0 pb-3 font-bold"
+                className="rounded-none px-0 pb-3 font-medium"
               >
                 My Offers ({offers.my_offers.length})
               </TabsTrigger>
               <TabsTrigger
                 value="received_offers"
-                className="rounded-none border-b-2 border-transparent data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:shadow-none px-0 pb-3 font-bold text-muted-foreground data-[state=active]:text-foreground"
+                className="rounded-none px-0 pb-3 font-medium text-muted-foreground data-active:text-foreground"
               >
                 Offers Received ({offers.received_offers.length})
               </TabsTrigger>
               <TabsTrigger
                 value="meetups"
-                className="rounded-none border-b-2 border-transparent data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:shadow-none px-0 pb-3 font-bold text-muted-foreground data-[state=active]:text-foreground"
+                className="rounded-none px-0 pb-3 font-medium text-muted-foreground data-active:text-foreground"
               >
                 Active Meetups ({offers.meetups.length})
               </TabsTrigger>
             </TabsList>
 
-            {/* Filters */}
             <div className="flex items-center gap-3 py-6 overflow-x-auto scrollbar-hide">
-              <span className="text-sm font-bold text-foreground whitespace-nowrap">
-                Filter:
+              <span className="text-sm font-medium text-foreground whitespace-nowrap">
+                Filter
               </span>
               <div className="flex gap-2">
                 {filters.map((filter) => (
                   <button
                     key={filter}
                     onClick={() => setActiveFilter(filter)}
-                    className={`px-4 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap transition-colors ${
+                    className={`px-3 py-1.5 rounded-md text-sm font-medium whitespace-nowrap border transition-colors ${
                       activeFilter === filter
-                        ? "bg-foreground text-background"
-                        : "bg-secondary text-muted-foreground hover:text-foreground hover:bg-secondary/80"
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-card text-muted-foreground border-border hover:text-foreground"
                     }`}
                   >
                     {filter}
@@ -225,13 +221,13 @@ export default function OffersPage() {
               </div>
             ) : (
               <>
-                <TabsContent value="my_offers" className="mt-0 outline-none">
+                <TabsContent value="my_offers" className="mt-0">
                   {renderTransactions(offers.my_offers, "my_offers")}
                 </TabsContent>
 
                 <TabsContent
                   value="received_offers"
-                  className="mt-0 outline-none"
+                  className="mt-0"
                 >
                   {renderTransactions(
                     offers.received_offers,
@@ -239,7 +235,7 @@ export default function OffersPage() {
                   )}
                 </TabsContent>
 
-                <TabsContent value="meetups" className="mt-0 outline-none">
+                <TabsContent value="meetups" className="mt-0">
                   {renderTransactions(offers.meetups, "meetups")}
                 </TabsContent>
               </>

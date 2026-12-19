@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Image,
   ImageSourcePropType,
@@ -11,57 +11,74 @@ import {
 import { useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import {
-  Banknote,
-  Book,
-  Glasses,
+  ArrowRight,
+  BadgeCheck,
+  Heart,
+  Layers,
+  MapPin,
   MessageCircle,
-  ShieldCheck,
-  Shirt,
-  ShoppingBag,
-  Sparkles,
-  TabletSmartphone,
+  Plus,
+  Tag,
   Users,
 } from 'lucide-react-native';
-import { cream, fontFamily, palette, spacing, radius } from '@/theme';
-import { Globe } from '@/components/magicui/Globe';
-import OrbitingCircles from '@/components/magicui/OrbitingCircles';
+import { fontFamily, palette, spacing, radius } from '@/theme';
+import { AsciiMeetup, ProductPreview } from '@/components/LandingScenes';
 
 /**
- * Marketing landing — mirrors frontend/app/page.tsx section-for-section.
- * The app runs the web's dark theme, so the "What is Orbit?" band and the
- * sections below flip to the editorial cream canvas (DESIGN-cursor.md tokens),
- * exactly like the web's `dark:` variants.
+ * Marketing landing — mirrors frontend/app/page.tsx section-for-section,
+ * on the same solid black surface.
  */
-const FEATURES = [
+const FILTERS = [
+  { id: 'DORM', label: 'Dorm' },
+  { id: 'SUBLEASE', label: 'Sublease' },
+  { id: 'CLOTHES', label: 'Clothes' },
+  { id: 'SCHOOL', label: 'School' },
+  { id: 'LEISURE', label: 'Leisure' },
+  { id: 'ACCESSORIES', label: 'Accessories' },
+  { id: 'SERVICES', label: 'Services' },
+];
+
+const CARDS: Array<{
+  image: ImageSourcePropType;
+  title: string;
+  body: string;
+  category: string;
+}> = [
   {
-    icon: Users,
-    title: 'Verified Students',
-    body: 'Trade safely with peers using a verified .edu email.',
+    image: require('@/assets/images/landing/dorm.jpg'),
+    title: 'Dorm',
+    body: 'Fridges, lamps, and move-out furniture.',
+    category: 'DORM',
   },
   {
-    icon: Banknote,
-    title: 'Meetup Codes',
-    body: 'Funds are held securely until you exchange the code in person.',
+    image: require('@/assets/images/landing/school-supplies.jpg'),
+    title: 'School',
+    body: 'Textbooks and supplies from last term.',
+    category: 'SCHOOL',
   },
   {
-    icon: ShoppingBag,
-    title: 'Campus Local',
-    body: 'No shipping fees. Pick up your items the same day on campus.',
+    image: require('@/assets/images/landing/sublease.jpg'),
+    title: 'Sublease',
+    body: 'Rooms near campus, student to student.',
+    category: 'SUBLEASE',
   },
   {
-    icon: Sparkles,
-    title: 'Swipe to Match',
-    body: 'Tinder-style swiping makes discovering new listings fun.',
+    image: require('@/assets/images/landing/clothing.jpg'),
+    title: 'Clothes',
+    body: 'Jackets and everyday wear.',
+    category: 'CLOTHES',
   },
   {
-    icon: ShieldCheck,
-    title: 'Secure Payment',
-    body: 'Orbit Escrow ensures safe transactions & protects your money.',
+    image: require('@/assets/images/landing/electronics.jpg'),
+    title: 'Electronics',
+    body: 'Headphones, chargers, and small gear.',
+    category: 'OTHER',
   },
   {
-    icon: MessageCircle,
-    title: 'Real-Time Chat',
-    body: 'No sketchy DMs. Keep communication safely inside the app.',
+    image: require('@/assets/images/landing/accessories.jpg'),
+    title: 'Accessories',
+    body: 'Bags and the rest of the closet.',
+    category: 'ACCESSORIES',
   },
 ];
 
@@ -74,254 +91,310 @@ const OFFERINGS: Array<{
   {
     image: require('@/assets/images/landing/goods.jpg'),
     title: 'Goods',
-    body: 'Dorm, Clothing, School, and more',
+    body: 'Dorm gear, clothes, school supplies, and more.',
   },
   {
-    image: require('@/assets/images/landing/services.png'),
+    image: require('@/assets/images/landing/services-swag.jpg'),
     title: 'Services',
-    body: 'CS prep, all kinds of tutoring, resumes, and career larping, we\u2019ve got your back',
+    body: 'Tutoring, CS interview prep, and resume help from other students.',
     category: 'SERVICES',
   },
   {
-    image: require('@/assets/images/landing/sublease.jpg'),
+    image: require('@/assets/images/landing/room.jpg'),
     title: 'Subleases',
-    body: 'Need a room or a sublet? Someone\u2019s got a spot',
+    body: 'Need a room or a sublet near campus? Someone has a spot.',
     category: 'SUBLEASE',
   },
 ];
 
-const CATEGORIES: Array<{
-  image: ImageSourcePropType;
-  label: string;
-  category: string;
-}> = [
-  { image: require('@/assets/images/landing/dorm.jpg'), label: 'Dorms', category: 'DORM' },
-  { image: require('@/assets/images/landing/school-supplies.jpg'), label: 'School Supplies', category: 'SCHOOL' },
-  { image: require('@/assets/images/landing/electronics.jpg'), label: 'Electronics', category: 'OTHER' },
-  { image: require('@/assets/images/landing/clothing.jpg'), label: 'Clothing', category: 'CLOTHES' },
-  { image: require('@/assets/images/landing/rave.jpg'), label: 'Event Tickets', category: 'LEISURE' },
-  { image: require('@/assets/images/landing/accessories.jpg'), label: 'Accessories', category: 'ACCESSORIES' },
+const STEPS = [
+  {
+    title: 'Sign in with your .edu email',
+    body: 'Only verified students can list, message, or buy.',
+  },
+  {
+    title: 'Pay and pick a spot on campus',
+    body: 'Stripe holds the payment while you set the meetup in chat.',
+  },
+  {
+    title: 'Trade the code in person',
+    body: 'The buyer gets six digits in the app. The seller enters them at the meetup, and the funds release.',
+  },
 ];
+
+const FEATURES: Array<{
+  icon: typeof MessageCircle;
+  title: string;
+  body: string;
+}> = [
+  {
+    icon: MessageCircle,
+    title: 'Real-time chat',
+    body: 'Message the seller about the item without trading numbers.',
+  },
+  {
+    icon: Tag,
+    title: 'Offers',
+    body: 'Name your price. The seller accepts or declines.',
+  },
+  {
+    icon: Layers,
+    title: 'Swipe discovery',
+    body: 'Go through new listings one at a time.',
+  },
+  {
+    icon: Heart,
+    title: 'Wishlist',
+    body: 'Save listings and come back to them later.',
+  },
+  {
+    icon: MapPin,
+    title: 'Campus map',
+    body: 'Pick the meetup spot on a map of campus.',
+  },
+  {
+    icon: Users,
+    title: 'Community feed',
+    body: 'Post and talk with other students on your campus.',
+  },
+];
+
+const FAQS = [
+  {
+    question: 'Who can join Orbit?',
+    answer:
+      'Any student with a .edu email. You verify it when you sign up, and only verified students can list, message, or buy.',
+  },
+  {
+    question: 'When does the seller get paid?',
+    answer:
+      'When you pay, Stripe holds the payment instead of charging it straight through. The seller is paid only after entering your six-digit code at the meetup.',
+  },
+  {
+    question: 'What if the meetup falls through?',
+    answer:
+      'Either of you can cancel the meetup, and the other person is notified. The payment is only captured when the seller enters the code, so a missed meetup does not pay out. You can set a new time in chat.',
+  },
+  {
+    question: 'How long does a meetup code last?',
+    answer: '24 hours.',
+  },
+];
+
+const RAISED_BORDER = '#3a3a3a';
 
 export default function Landing() {
   const router = useRouter();
   const { isSignedIn } = useAuth();
+  const [openFaqs, setOpenFaqs] = useState<Record<string, boolean>>({});
 
   const browse = (category?: string) =>
     router.push(category ? `/listings?category=${category}` : '/listings');
 
   return (
-    <View style={{ flex: 1, backgroundColor: palette.background }}>
+    <View style={styles.screen}>
       <ScrollView showsVerticalScrollIndicator={false}>
-        {/* ── HERO ── */}
         <View style={styles.hero}>
           <Text style={styles.heroTitle}>
-            Find What You Need On Campus with Orbit
+            Sell second hand in your uni community
           </Text>
-          <Text style={styles.heroSubtitle}>
-            Buy. Sell.{'\n'}Swap in your uni community.
+          <Text style={styles.heroSecond}>Pass on what you pre-loved</Text>
+          <Text style={styles.heroLede}>
+            Every account is a .edu email. Payment stays held until you meet and
+            trade a six-digit code.
           </Text>
+          <Pressable
+            onPress={() => (isSignedIn ? browse() : router.push('/sign-up'))}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.primaryBtn, pressed && styles.pressed]}
+          >
+            <Text style={styles.primaryBtnLabel}>
+              {isSignedIn ? 'Browse the market' : 'Join the community'}
+            </Text>
+          </Pressable>
+        </View>
 
-          <View style={styles.heroCtas}>
-            {isSignedIn ? (
+        <View style={styles.filterRow}>
+          {FILTERS.map((filter) => (
+            <Pressable
+              key={filter.id}
+              onPress={() => browse(filter.id)}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.filterChip, pressed && styles.chipPressed]}
+            >
+              <Text style={styles.filterLabel}>{filter.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <View style={styles.previewWrap}>
+          <ProductPreview />
+        </View>
+
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionHeaderTitle}>Browse by category</Text>
+            <Pressable
+              onPress={() => browse()}
+              accessibilityRole="link"
+              hitSlop={8}
+              style={styles.inlineLink}
+            >
+              <Text style={styles.inlineLinkLabel}>All listings</Text>
+              <ArrowRight size={14} color={palette.body} />
+            </Pressable>
+          </View>
+
+          <View style={styles.grid}>
+            {CARDS.map((card) => (
               <Pressable
-                onPress={() => router.push('/add-product')}
+                key={card.title}
+                onPress={() => browse(card.category)}
                 accessibilityRole="button"
-                style={({ pressed }) => [styles.primaryBtn, pressed && styles.pressed]}
+                accessibilityLabel={`${card.title}. ${card.body}`}
+                style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
               >
-                <Text style={styles.primaryBtnLabel}>Sell an Item</Text>
+                <View style={styles.cardImageWrap}>
+                  <Image source={card.image} style={styles.cardImage} resizeMode="cover" />
+                </View>
+                <Text style={styles.cardTitle}>{card.title}</Text>
+                <Text style={styles.cardBody}>{card.body}</Text>
+                <View style={styles.cardMeta}>
+                  <BadgeCheck size={13} color={palette.body} />
+                  <Text style={styles.cardMetaLabel}>Verified .edu sellers</Text>
+                </View>
               </Pressable>
-            ) : (
+            ))}
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Goods, services, and a place to live.</Text>
+          <View style={styles.offerings}>
+            {OFFERINGS.map((o) => (
               <Pressable
-                onPress={() => router.push('/sign-up')}
+                key={o.title}
+                onPress={() => browse(o.category)}
                 accessibilityRole="button"
-                style={({ pressed }) => [styles.primaryBtn, pressed && styles.pressed]}
+                accessibilityLabel={`${o.title}. ${o.body}`}
+                style={({ pressed }) => [styles.offering, pressed && styles.cardPressed]}
               >
-                <Text style={styles.primaryBtnLabel}>Join The Community</Text>
+                <View style={styles.offeringImageWrap}>
+                  <Image source={o.image} style={styles.offeringImage} resizeMode="cover" />
+                </View>
+                <View style={styles.offeringText}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.offeringTitle}>{o.title}</Text>
+                    <Text style={styles.offeringBody}>{o.body}</Text>
+                  </View>
+                  <ArrowRight size={16} color={palette.body} />
+                </View>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Everything happens inside Orbit.</Text>
+          <View style={styles.features}>
+            {FEATURES.map(({ icon: Icon, title, body }) => (
+              <View key={title} style={styles.feature}>
+                <Icon size={18} color={palette.foreground} strokeWidth={1.75} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.featureTitle}>{title}</Text>
+                  <Text style={styles.featureBody}>{body}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        </View>
+
+        <View style={[styles.section, styles.meetup]}>
+          <Text style={styles.sectionTitle}>Paid when the item changes hands.</Text>
+          <View style={styles.steps}>
+            {STEPS.map((step, i) => (
+              <View key={step.title} style={[styles.step, i > 0 && styles.stepDivider]}>
+                <Text style={styles.stepTitle}>{step.title}</Text>
+                <Text style={styles.stepBody}>{step.body}</Text>
+              </View>
+            ))}
+          </View>
+
+          <AsciiMeetup />
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Questions</Text>
+          <Pressable
+            onPress={() => router.push('/faqs')}
+            accessibilityRole="link"
+            hitSlop={8}
+            style={styles.faqAll}
+          >
+            <Text style={styles.inlineLinkLabel}>All FAQs</Text>
+            <ArrowRight size={14} color={palette.body} />
+          </Pressable>
+          <View style={styles.faqs}>
+            {FAQS.map((faq) => {
+              const open = !!openFaqs[faq.question];
+              return (
+                <Pressable
+                  key={faq.question}
+                  onPress={() =>
+                    setOpenFaqs((current) => ({ ...current, [faq.question]: !current[faq.question] }))
+                  }
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: open }}
+                  style={styles.faq}
+                >
+                  <View style={styles.faqQuestion}>
+                    <Text style={styles.faqQuestionLabel}>{faq.question}</Text>
+                    <Plus
+                      size={16}
+                      color={palette.body}
+                      style={{ transform: [{ rotate: open ? '45deg' : '0deg' }] }}
+                    />
+                  </View>
+                  {open ? <Text style={styles.faqAnswer}>{faq.answer}</Text> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        <View style={[styles.section, styles.closing]}>
+          <Text style={styles.closingTitle}>
+            See what students on your campus are selling.
+          </Text>
+          <Pressable
+            onPress={() => browse()}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.primaryBtn, styles.closingBtn, pressed && styles.pressed]}
+          >
+            <Text style={styles.primaryBtnLabel}>Open the marketplace</Text>
+            <ArrowRight size={16} color={palette.onAccent} />
+          </Pressable>
+        </View>
+
+        <View style={styles.footer}>
+          <Text style={styles.footerWordmark}>Orbit</Text>
+          <View style={styles.footerLinks}>
+            <Pressable onPress={() => router.push('/about')} hitSlop={8}>
+              <Text style={styles.footerLink}>About</Text>
+            </Pressable>
+            <Pressable onPress={() => browse()} hitSlop={8}>
+              <Text style={styles.footerLink}>Marketplace</Text>
+            </Pressable>
+            <Pressable onPress={() => router.push('/faqs')} hitSlop={8}>
+              <Text style={styles.footerLink}>FAQs</Text>
+            </Pressable>
+            {!isSignedIn && (
+              <Pressable onPress={() => router.push('/sign-in')} hitSlop={8}>
+                <Text style={[styles.footerLink, { color: palette.foreground }]}>Sign in</Text>
               </Pressable>
             )}
-            <Pressable
-              onPress={() => router.push('/faqs')}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.ghostBtn, pressed && styles.pressed]}
-            >
-              <Text style={styles.ghostBtnLabel}>FAQs &gt;</Text>
-            </Pressable>
           </View>
-
-          {/* Interactive 3D globe centerpiece */}
-          <View style={styles.heroGlobe}>
-            <Globe size={340} />
-          </View>
-        </View>
-
-        {/* ── WHAT IS ORBIT? — cream band, mirrors web dark: variant ── */}
-        <View style={styles.creamBand}>
-          <View style={styles.section}>
-            <Text style={styles.bandTitle}>What is Orbit?</Text>
-            <Text style={styles.bandLede}>
-              Orbit is the student exclusive marketplace to buy, sell, and swap
-              anything. Stop making big companies richer, make your friends rich
-              instead, all you need to do is to Orbit it.
-            </Text>
-
-            <View style={styles.featureList}>
-              {FEATURES.map(({ icon: Icon, title, body }) => (
-                <View key={title} style={styles.featureRow}>
-                  <View style={styles.featureIcon}>
-                    <Icon size={16} color={palette.accent} strokeWidth={2} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.featureTitle}>{title}</Text>
-                    <Text style={styles.featureBody}>{body}</Text>
-                  </View>
-                </View>
-              ))}
-            </View>
-          </View>
-
-          {/* Find your items — orbiting circles display */}
-          <View style={styles.orbitDisplay}>
-            <View style={styles.orbitHeading}>
-              <Text style={styles.orbitTitle}>Find your items</Text>
-              <Text style={styles.orbitSubtitle}>
-                Buying and selling in your community has never been this easy
-              </Text>
-            </View>
-            <View style={styles.orbitStage}>
-              <OrbitingCircles radius={70} duration={25} delay={20} size={50} pathColor="rgba(0,0,0,0.2)">
-                <TabletSmartphone size={34} color={cream.ink} strokeWidth={1.6} />
-              </OrbitingCircles>
-              <OrbitingCircles radius={70} duration={25} delay={10} size={50} path={false}>
-                <Book size={30} color={cream.ink} strokeWidth={1.6} />
-              </OrbitingCircles>
-              <OrbitingCircles radius={130} duration={35} reverse size={60} pathColor="rgba(0,0,0,0.2)">
-                <Shirt size={34} color={cream.ink} strokeWidth={1.6} />
-              </OrbitingCircles>
-              <OrbitingCircles radius={130} duration={35} delay={17} reverse size={60} path={false}>
-                <Glasses size={34} color={cream.ink} strokeWidth={1.6} />
-              </OrbitingCircles>
-            </View>
-          </View>
-
-          {/* ── COMMUNITY OFFERING ── */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitleCenter}>
-              See what&apos;s popping around your uni community
-            </Text>
-            <View style={{ gap: spacing.xl }}>
-              {OFFERINGS.map((o) => (
-                <Pressable
-                  key={o.title}
-                  onPress={() => browse(o.category)}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.offeringCard, pressed && styles.pressed]}
-                >
-                  <View style={styles.offeringImageWrap}>
-                    <Image source={o.image} style={styles.cover} resizeMode="cover" />
-                  </View>
-                  <Text style={styles.offeringTitle}>{o.title}</Text>
-                  <Text style={styles.offeringBody}>{o.body}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-
-          {/* ── SHOP BY CATEGORY ── */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Shop by Category</Text>
-            <View style={styles.categoryGrid}>
-              {CATEGORIES.map((cat) => (
-                <Pressable
-                  key={cat.label}
-                  onPress={() => browse(cat.category)}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.categoryCell, pressed && styles.pressed]}
-                >
-                  <View style={styles.categoryImageWrap}>
-                    <Image source={cat.image} style={styles.cover} resizeMode="cover" />
-                  </View>
-                  <Text style={styles.categoryLabel}>{cat.label}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-
-          {/* ── SHOP BY CAMPUS ── */}
-          <View style={[styles.section, { marginBottom: spacing.xl }]}>
-            <Text style={styles.sectionTitle}>We are launching at:</Text>
-            <View style={{ gap: spacing.xl }}>
-              <View>
-                <View style={styles.campusImageWrap}>
-                  <Image
-                    source={require('@/assets/images/landing/uic.webp')}
-                    style={styles.cover}
-                    resizeMode="cover"
-                  />
-                </View>
-                <Text style={styles.campusLabel}>University of Illinois Chicago</Text>
-              </View>
-              <View style={{ opacity: 0.85 }}>
-                <View style={styles.campusImageWrap}>
-                  <Image
-                    source={require('@/assets/images/landing/uiuc.jpg')}
-                    style={styles.cover}
-                    resizeMode="cover"
-                  />
-                  <View style={styles.campusOverlay}>
-                    <View style={styles.comingSoonPill}>
-                      <Text style={styles.comingSoonLabel}>Coming Soon</Text>
-                    </View>
-                  </View>
-                </View>
-                <Text style={styles.campusLabel}>
-                  University of Illinois Urbana-Champaign
-                </Text>
-              </View>
-            </View>
-          </View>
-        </View>
-
-        {/* ── FOOTER ── */}
-        <View style={styles.footer}>
-          <View style={styles.footerBrand}>
-            <Image
-              source={require('@/assets/images/orbit-logo.png')}
-              style={styles.footerLogo}
-              resizeMode="contain"
-            />
-            <Text style={styles.footerWordmark}>Orbit</Text>
-          </View>
-
-          <View style={styles.footerCols}>
-            <View style={styles.footerCol}>
-              <Text style={styles.footerHeading}>ENGINEERS</Text>
-              <Text style={styles.footerLink}>Nguyen Tuan Kiet Ho</Text>
-              <Text style={styles.footerLink}>Minh Khoa Cao</Text>
-            </View>
-            <View style={styles.footerCol}>
-              <Text style={styles.footerHeading}>COMPANY</Text>
-              <Pressable onPress={() => router.push('/about')} hitSlop={8}>
-                <Text style={styles.footerLink}>About Us</Text>
-              </Pressable>
-              <Text style={styles.footerLink}>Policy &amp; Terms</Text>
-            </View>
-            <View style={styles.footerCol}>
-              <Text style={styles.footerHeading}>SOCIALS</Text>
-              <Text style={styles.footerLink}>Instagram</Text>
-              <Text style={styles.footerLink}>LinkedIn</Text>
-              <Text style={styles.footerLink}>Email</Text>
-            </View>
-          </View>
-
-          <View style={styles.footerBottom}>
-            <Text style={styles.footerCopy}>
-              © {new Date().getFullYear()} Orbit. All rights reserved.
-            </Text>
-            <Pressable onPress={() => router.push('/sign-in')} hitSlop={8}>
-              <Text style={[styles.footerLink, { color: palette.foreground }]}>Sign in</Text>
-            </Pressable>
-          </View>
+          <Text style={styles.footerCopy}>© {new Date().getFullYear()} Orbit</Text>
         </View>
       </ScrollView>
     </View>
@@ -329,327 +402,338 @@ export default function Landing() {
 }
 
 const styles = StyleSheet.create({
-  pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
-  cover: { width: '100%', height: '100%' },
+  screen: { flex: 1, backgroundColor: palette.background },
+  pressed: { opacity: 0.85 },
+  chipPressed: { borderColor: RAISED_BORDER, backgroundColor: palette.card },
+  cardPressed: { borderColor: RAISED_BORDER },
 
   /* Hero */
   hero: {
-    paddingTop: 88,
+    paddingTop: 72,
     paddingHorizontal: spacing.base,
-    alignItems: 'center',
-    backgroundColor: palette.background,
   },
   heroTitle: {
     fontFamily: fontFamily.bodySemi,
-    fontSize: 40,
-    lineHeight: 46,
-    letterSpacing: -1.6,
-    textAlign: 'center',
+    fontSize: 34,
+    lineHeight: 38,
+    letterSpacing: -1,
     color: palette.foreground,
-    marginBottom: spacing.base,
   },
-  heroSubtitle: {
-    fontFamily: fontFamily.bodyMedium,
-    fontSize: 21,
+  heroSecond: {
+    fontFamily: fontFamily.body,
+    fontSize: 20,
+    lineHeight: 26,
+    color: palette.foreground,
+    marginTop: spacing.sm,
+  },
+  heroLede: {
+    fontFamily: fontFamily.body,
+    fontSize: 16,
     lineHeight: 24,
-    letterSpacing: -0.4,
-    textAlign: 'center',
-    color: palette.foreground,
-    marginBottom: spacing.xl + spacing.xs,
+    color: palette.body,
+    marginTop: spacing.base,
   },
-  heroCtas: {
+  primaryBtn: {
+    backgroundColor: palette.primary,
+    minHeight: 44,
+    paddingHorizontal: 20,
+    borderRadius: radius.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.base,
-    zIndex: 2,
-  },
-  primaryBtn: {
-    backgroundColor: palette.accent,
-    paddingHorizontal: 22,
-    paddingVertical: 11,
-    borderRadius: radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
+    gap: spacing.xs,
+    alignSelf: 'flex-start',
+    marginTop: spacing.lg,
   },
   primaryBtnLabel: {
     fontFamily: fontFamily.bodyMedium,
-    fontSize: 16,
+    fontSize: 15,
     color: palette.onAccent,
   },
-  ghostBtn: {
-    paddingHorizontal: 22,
-    paddingVertical: 11,
-    borderRadius: radius.md,
+  filterRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.base,
+    marginTop: spacing.lg,
   },
-  ghostBtnLabel: {
-    fontFamily: fontFamily.bodyMedium,
-    fontSize: 16,
-    color: palette.foreground,
-  },
-  heroGlobe: {
-    height: 400,
-    width: '100%',
+  filterChip: {
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: palette.border,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: -spacing.sm,
+  },
+  filterLabel: {
+    fontFamily: fontFamily.body,
+    fontSize: 14,
+    color: palette.body,
   },
 
-  /* Cream band (web dark: variant) */
-  creamBand: {
-    backgroundColor: cream.canvas,
-    borderTopWidth: 1,
-    borderTopColor: cream.hairline,
-    paddingTop: spacing.section,
-  },
+  /* Sections */
   section: {
-    paddingHorizontal: spacing.lg,
-    marginBottom: spacing.section,
+    paddingHorizontal: spacing.base,
+    marginTop: spacing.section,
   },
-  bandTitle: {
-    fontFamily: fontFamily.bodySemi,
-    fontSize: 40,
-    lineHeight: 44,
-    letterSpacing: -1.6,
-    color: cream.ink,
-    marginBottom: spacing.lg,
-  },
-  bandLede: {
-    fontFamily: fontFamily.bodyMedium,
-    fontSize: 19,
-    lineHeight: 28,
-    letterSpacing: -0.3,
-    color: cream.body,
-  },
-  featureList: {
-    marginTop: spacing.xl,
-    paddingTop: spacing.xl,
-    borderTopWidth: 1,
-    borderTopColor: cream.hairline,
-    gap: spacing.lg,
-  },
-  featureRow: {
+  sectionHeader: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.base,
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    paddingBottom: spacing.base,
+    borderBottomWidth: 1,
+    borderBottomColor: palette.border,
   },
-  featureIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.full,
-    backgroundColor: cream.card,
-    borderWidth: 1,
-    borderColor: cream.hairline,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  featureTitle: {
+  sectionHeaderTitle: {
     fontFamily: fontFamily.bodySemi,
-    fontSize: 14,
-    lineHeight: 18,
-    color: cream.ink,
-    marginBottom: 2,
+    fontSize: 18,
+    letterSpacing: -0.4,
+    color: palette.foreground,
   },
-  featureBody: {
+  inlineLink: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  inlineLinkLabel: {
+    fontFamily: fontFamily.body,
+    fontSize: 14,
+    color: palette.body,
+  },
+  sectionTitle: {
+    fontFamily: fontFamily.bodySemi,
+    fontSize: 28,
+    lineHeight: 33,
+    letterSpacing: -0.8,
+    color: palette.foreground,
+  },
+
+  /* Category grid */
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: spacing.sm,
+    marginTop: spacing.lg,
+  },
+  card: {
+    width: '48.5%',
+    maxWidth: '48.5%',
+    padding: 10,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.card,
+    overflow: 'hidden',
+  },
+  cardImageWrap: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: radius.md,
+    overflow: 'hidden',
+    backgroundColor: palette.secondary,
+  },
+  cardImage: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  cardTitle: {
+    fontFamily: fontFamily.bodyMedium,
+    fontSize: 15,
+    color: palette.foreground,
+    marginTop: spacing.sm,
+    paddingHorizontal: 2,
+  },
+  cardBody: {
     fontFamily: fontFamily.body,
     fontSize: 13,
     lineHeight: 17,
-    color: cream.muted,
-  },
-
-  /* Orbiting circles display */
-  orbitDisplay: {
-    marginBottom: spacing.section,
-    alignItems: 'center',
-  },
-  orbitHeading: {
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    marginBottom: spacing.md,
-  },
-  orbitTitle: {
-    fontFamily: fontFamily.bodySemi,
-    fontSize: 30,
-    lineHeight: 36,
-    letterSpacing: -1,
-    color: cream.ink,
-    textAlign: 'center',
-  },
-  orbitSubtitle: {
-    fontFamily: fontFamily.body,
-    fontSize: 16,
-    lineHeight: 22,
-    color: cream.muted,
-    textAlign: 'center',
+    color: palette.body,
     marginTop: 4,
+    paddingHorizontal: 2,
   },
-  orbitStage: {
-    width: 320,
-    height: 320,
+  cardMeta: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 5,
+    marginTop: spacing.sm,
+    paddingHorizontal: 2,
+  },
+  cardMetaLabel: {
+    fontFamily: fontFamily.body,
+    fontSize: 12,
+    color: palette.body,
   },
 
-  /* Community offering */
-  sectionTitleCenter: {
-    fontFamily: fontFamily.bodySemi,
-    fontSize: 28,
-    lineHeight: 34,
-    letterSpacing: -0.8,
-    color: cream.ink,
-    textAlign: 'center',
-    marginBottom: spacing.xl,
+  /* Offerings */
+  offerings: { gap: spacing.sm, marginTop: spacing.lg },
+  offering: {
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.card,
+    overflow: 'hidden',
   },
-  offeringCard: { alignItems: 'center' },
   offeringImageWrap: {
     width: '100%',
     aspectRatio: 4 / 3,
-    borderRadius: radius.xl,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: cream.hairline,
-    marginBottom: spacing.base,
+    backgroundColor: palette.secondary,
+  },
+  offeringImage: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  offeringText: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: spacing.base,
+    padding: spacing.md,
   },
   offeringTitle: {
     fontFamily: fontFamily.bodySemi,
-    fontSize: 20,
-    lineHeight: 26,
-    color: cream.ink,
-    marginBottom: 2,
+    fontSize: 18,
+    letterSpacing: -0.4,
+    color: palette.foreground,
   },
   offeringBody: {
     fontFamily: fontFamily.body,
     fontSize: 14,
-    lineHeight: 19,
-    color: cream.muted,
-    textAlign: 'center',
-    paddingHorizontal: spacing.md,
+    lineHeight: 21,
+    color: palette.body,
+    marginTop: 4,
   },
 
-  /* Category grid */
-  sectionTitle: {
-    fontFamily: fontFamily.bodySemi,
-    fontSize: 28,
-    lineHeight: 34,
-    letterSpacing: -0.8,
-    color: cream.ink,
-    marginBottom: spacing.lg,
+  /* Meetup code */
+  meetup: {
+    paddingTop: spacing.xxl,
+    borderTopWidth: 1,
+    borderTopColor: palette.border,
+    marginHorizontal: spacing.base,
+    paddingHorizontal: 0,
   },
-  categoryGrid: {
+  steps: {
+    marginTop: spacing.xl,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: palette.border,
+  },
+  step: { paddingVertical: spacing.md },
+  stepDivider: { borderTopWidth: 1, borderTopColor: palette.border },
+  stepTitle: {
+    fontFamily: fontFamily.bodyMedium,
+    fontSize: 15,
+    color: palette.foreground,
+  },
+  stepBody: {
+    fontFamily: fontFamily.body,
+    fontSize: 14,
+    lineHeight: 21,
+    color: palette.body,
+    marginTop: 4,
+  },
+  previewWrap: { paddingHorizontal: spacing.base },
+  features: {
+    marginTop: spacing.lg,
+    borderTopWidth: 1,
+    borderTopColor: palette.border,
+  },
+  feature: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    gap: spacing.base,
+    paddingVertical: spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: palette.border,
+  },
+  featureTitle: {
+    fontFamily: fontFamily.bodyMedium,
+    fontSize: 15,
+    color: palette.foreground,
+  },
+  featureBody: {
+    fontFamily: fontFamily.body,
+    fontSize: 14,
+    lineHeight: 21,
+    color: palette.body,
+    marginTop: 4,
+  },
+  faqAll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: spacing.base,
+    alignSelf: 'flex-start',
+  },
+  faqs: {
+    marginTop: spacing.lg,
+    borderTopWidth: 1,
+    borderTopColor: palette.border,
+  },
+  faq: {
+    borderBottomWidth: 1,
+    borderBottomColor: palette.border,
+    paddingVertical: spacing.md,
+  },
+  faqQuestion: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: spacing.base,
   },
-  categoryCell: {
-    width: '47%',
+  faqQuestionLabel: {
+    flex: 1,
+    fontFamily: fontFamily.bodyMedium,
+    fontSize: 16,
+    color: palette.foreground,
   },
-  categoryImageWrap: {
-    aspectRatio: 4 / 3,
-    borderRadius: radius.xl,
-    overflow: 'hidden',
-    backgroundColor: cream.card,
-    borderWidth: 1,
-    borderColor: cream.hairline,
-    marginBottom: spacing.sm,
-  },
-  categoryLabel: {
-    fontFamily: fontFamily.bodySemi,
-    fontSize: 14,
-    lineHeight: 18,
-    color: cream.ink,
-    textAlign: 'center',
+  faqAnswer: {
+    fontFamily: fontFamily.body,
+    fontSize: 15,
+    lineHeight: 22,
+    color: palette.body,
+    marginTop: spacing.sm,
+    paddingRight: spacing.lg,
   },
 
-  /* Campus */
-  campusImageWrap: {
-    width: '100%',
-    height: 192,
-    borderRadius: radius.xl,
-    overflow: 'hidden',
-    backgroundColor: cream.card,
+  /* Closing */
+  closing: {
+    marginHorizontal: spacing.base,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.xl,
+    borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: cream.hairline,
-    marginBottom: spacing.sm,
+    borderColor: palette.border,
+    backgroundColor: palette.card,
   },
-  campusOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 2,
-  },
-  comingSoonPill: {
-    backgroundColor: cream.ink,
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.xs,
-    borderRadius: radius.pill,
-  },
-  comingSoonLabel: {
+  closingTitle: {
     fontFamily: fontFamily.bodySemi,
-    fontSize: 14,
-    color: '#ffffff',
+    fontSize: 24,
+    lineHeight: 29,
+    letterSpacing: -0.6,
+    color: palette.foreground,
   },
-  campusLabel: {
-    fontFamily: fontFamily.bodySemi,
-    fontSize: 16,
-    lineHeight: 22,
-    color: cream.ink,
-    textAlign: 'center',
-  },
+  closingBtn: { marginTop: spacing.lg },
 
   /* Footer */
   footer: {
-    backgroundColor: palette.background,
+    marginTop: spacing.section,
+    paddingHorizontal: spacing.base,
+    paddingTop: spacing.xl,
+    paddingBottom: spacing.xxl,
     borderTopWidth: 1,
-    borderTopColor: palette.hairline,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xxl,
-    paddingBottom: spacing.xl,
+    borderTopColor: palette.border,
+    gap: spacing.lg,
   },
-  footerBrand: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: spacing.xl,
-  },
-  footerLogo: { width: 56, height: 56 },
   footerWordmark: {
     fontFamily: fontFamily.bodySemi,
-    fontSize: 22,
-    letterSpacing: -0.8,
+    fontSize: 16,
+    letterSpacing: -0.3,
     color: palette.foreground,
-    marginLeft: -4,
   },
-  footerCols: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xl,
-  },
-  footerCol: { gap: spacing.sm, minWidth: 140 },
-  footerHeading: {
-    fontFamily: fontFamily.bodySemi,
-    fontSize: 14,
-    letterSpacing: 0.8,
-    color: palette.foreground,
-    marginBottom: 2,
-  },
+  footerLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   footerLink: {
     fontFamily: fontFamily.body,
     fontSize: 14,
-    lineHeight: 18,
-    color: palette.muted,
-  },
-  footerBottom: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: spacing.xxl,
-    paddingTop: spacing.lg,
-    borderTopWidth: 1,
-    borderTopColor: palette.hairline,
+    color: palette.body,
   },
   footerCopy: {
     fontFamily: fontFamily.body,
     fontSize: 14,
-    color: palette.muted,
+    color: palette.body,
   },
 });

@@ -23,7 +23,7 @@ export function GlobalNav({ navActions }: { navActions?: React.ReactNode }) {
   const pathname = usePathname() || "";
 
   return (
-    <header className="sticky top-0 z-50 w-full bg-background border-b border-border transition-colors duration-300">
+    <header className={`sticky top-0 z-50 w-full bg-background border-b border-border transition-colors duration-300 ${pathname === "/" ? "dark" : ""}`}>
       <div className="flex h-[44px] md:h-[48px] w-full items-center justify-between px-4 sm:px-8 lg:px-10 gap-4">
         {/* Logo */}
         <div className="flex items-center shrink-0">
@@ -58,7 +58,7 @@ export function GlobalNav({ navActions }: { navActions?: React.ReactNode }) {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
                   align="start"
-                  className="w-[140px] rounded-xl border-border bg-popover shadow-lg"
+                  className={`w-[140px] rounded-xl border-border bg-popover shadow-lg${pathname === "/" ? " dark" : ""}`}
                 >
                   <DropdownMenuItem className="cursor-pointer p-0">
                     <Link
@@ -98,7 +98,7 @@ export function GlobalNav({ navActions }: { navActions?: React.ReactNode }) {
           <AnimatedThemeToggler />
           <Show when="signed-out">
             <div className="flex items-center gap-1 md:gap-3">
-              <Link href="/about">
+              <Link href="/about" className="hidden sm:block">
                 <Button
                   variant="ghost"
                   className="text-foreground hover:text-foreground hover:bg-transparent text-[14px] font-medium transition-colors h-8 px-2 md:px-3 rounded-md"
@@ -108,7 +108,7 @@ export function GlobalNav({ navActions }: { navActions?: React.ReactNode }) {
               </Link>
               <SignInButton mode="modal">
                 <Button className="rounded-md bg-primary hover:opacity-90 text-primary-foreground text-[14px] font-medium border-none transition-all h-[32px] px-4">
-                  Log In / Sign Up
+                  Join the community
                 </Button>
               </SignInButton>
             </div>

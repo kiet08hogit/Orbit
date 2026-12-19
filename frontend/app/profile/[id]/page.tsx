@@ -112,7 +112,11 @@ export default function ProfilePage() {
 
   useEffect(() => {
     const fetchProfile = async () => {
-      if (!isLoaded || !isSignedIn) return;
+      if (!isLoaded) return;
+      if (!isSignedIn) {
+        setIsLoading(false);
+        return;
+      }
       try {
         const token = await getToken();
         const res = await axios.get(`http://127.0.0.1:3000/users/${userId}`, {
@@ -396,18 +400,34 @@ export default function ProfilePage() {
   if (!isLoaded || isLoading) {
     return (
       <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center bg-card">
-        <Loader2 className="h-10 w-10 animate-spin text-[#3252DF]" />
+        <Loader2 className="h-10 w-10 animate-spin text-foreground" />
+      </div>
+    );
+  }
+
+  if (!isSignedIn) {
+    return (
+      <div className="min-h-[calc(100vh-4rem)] flex flex-col items-center justify-center bg-background gap-4 p-4">
+        <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+          Sign in to view profiles
+        </h2>
+        <p className="text-sm text-muted-foreground text-center max-w-sm">
+          Profiles are available after you join with a .edu email.
+        </p>
+        <Link href="/listings">
+          <Button>Back to Marketplace</Button>
+        </Link>
       </div>
     );
   }
 
   if (!userProfile) {
     return (
-      <div className="min-h-[calc(100vh-4rem)] flex flex-col items-center justify-center bg-card gap-4 p-4">
+      <div className="min-h-[calc(100vh-4rem)] flex flex-col items-center justify-center bg-background gap-4 p-4">
         <AlertTriangle className="h-12 w-12 text-muted-foreground" />
-        <h2 className="text-xl font-bold text-foreground">Profile not found</h2>
+        <h2 className="text-xl font-semibold text-foreground">Profile not found</h2>
         <Link href="/listings">
-          <Button className="rounded-2xl font-bold bg-[#3252DF] hover:bg-foreground text-white hover:text-background">
+          <Button>
             Back to Marketplace
           </Button>
         </Link>
@@ -423,7 +443,7 @@ export default function ProfilePage() {
   const isOwnProfile = currentUserId === userProfile.clerkUserId;
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-background dark:bg-card py-8 px-4 sm:px-6 font-sans relative overflow-hidden">
+    <div className="min-h-[calc(100vh-4rem)] bg-background py-8 px-4 sm:px-6 md:px-8 font-sans relative overflow-hidden">
       <div className="max-w-4xl mx-auto z-10">
         {/* Back Link */}
         <Link
@@ -454,11 +474,11 @@ export default function ProfilePage() {
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              className="bg-card rounded-3xl p-5 md:p-7 shadow-sm border border-border flex flex-col md:flex-row gap-6 items-center md:items-start relative"
+              className="bg-card rounded-lg p-5 md:p-7 border border-border flex flex-col md:flex-row gap-6 items-center md:items-start relative"
             >
               {/* Avatar */}
               <div
-                className={`shrink-0 h-24 w-24 md:h-28 md:w-28 rounded-full border-4 border-zinc-50 shadow-sm overflow-hidden bg-secondary relative ${isEditing ? "cursor-pointer group" : ""}`}
+                className={`shrink-0 h-24 w-24 md:h-28 md:w-28 rounded-full border border-border overflow-hidden bg-secondary relative ${isEditing ? "cursor-pointer group" : ""}`}
                 onClick={() => isEditing && fileInputRef.current?.click()}
               >
                 {avatarPreview || userProfile.avatarUrl ? (
@@ -468,7 +488,7 @@ export default function ProfilePage() {
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  <div className="h-full w-full flex items-center justify-center text-zinc-400 text-4xl font-bold bg-secondary">
+                  <div className="h-full w-full flex items-center justify-center text-muted-foreground text-4xl font-medium bg-secondary">
                     {(formData.name || "U").charAt(0).toUpperCase()}
                   </div>
                 )}
@@ -499,7 +519,7 @@ export default function ProfilePage() {
                           name="name"
                           value={formData.name}
                           onChange={handleChange}
-                          className="rounded-xl font-medium bg-secondary border-border focus-visible:ring-black focus-visible:ring-1 h-9 text-sm"
+                          className="rounded-lg font-medium bg-card border-border focus-visible:ring-ring focus-visible:ring-1 h-9 text-sm"
                         />
                       </div>
                       <div className="space-y-1">
@@ -510,7 +530,7 @@ export default function ProfilePage() {
                           name="username"
                           value={formData.username}
                           onChange={handleChange}
-                          className="rounded-xl font-medium bg-secondary border-border focus-visible:ring-black focus-visible:ring-1 h-9 text-sm"
+                          className="rounded-lg font-medium bg-card border-border focus-visible:ring-ring focus-visible:ring-1 h-9 text-sm"
                         />
                       </div>
                       <div className="space-y-1">
@@ -521,7 +541,7 @@ export default function ProfilePage() {
                           name="major"
                           value={formData.major}
                           onChange={handleChange}
-                          className="rounded-xl font-medium bg-secondary border-border focus-visible:ring-black focus-visible:ring-1 h-9 text-sm"
+                          className="rounded-lg font-medium bg-card border-border focus-visible:ring-ring focus-visible:ring-1 h-9 text-sm"
                         />
                       </div>
                       <div className="space-y-1">
@@ -532,7 +552,7 @@ export default function ProfilePage() {
                           name="university"
                           value={formData.university}
                           onChange={handleChange}
-                          className="rounded-xl font-medium bg-secondary border-border focus-visible:ring-black focus-visible:ring-1 h-9 text-sm"
+                          className="rounded-lg font-medium bg-card border-border focus-visible:ring-ring focus-visible:ring-1 h-9 text-sm"
                           disabled
                         />
                       </div>
@@ -546,7 +566,7 @@ export default function ProfilePage() {
                             setFormData({ ...formData, classYear: val || "" })
                           }
                         >
-                          <SelectTrigger className="rounded-xl font-medium bg-secondary border-border focus:ring-black focus:ring-1 h-9 text-sm">
+                          <SelectTrigger className="rounded-lg font-medium bg-card border-border focus:ring-ring focus:ring-1 h-9 text-sm">
                             <SelectValue placeholder="Select Year" />
                           </SelectTrigger>
                           <SelectContent>
@@ -572,7 +592,7 @@ export default function ProfilePage() {
                         name="bio"
                         value={formData.bio}
                         onChange={handleChange}
-                        className="rounded-xl font-medium resize-none bg-secondary border-border focus-visible:ring-black focus-visible:ring-1 text-sm"
+                        className="rounded-lg font-medium resize-none bg-card border-border focus-visible:ring-ring focus-visible:ring-1 text-sm"
                         rows={2}
                       />
                     </div>
@@ -581,11 +601,11 @@ export default function ProfilePage() {
                       <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
                         .edu Email Verification
                         {userProfile?.isEduVerified && (
-                          <BadgeCheck className="h-5 w-5 text-blue-500" />
+                          <BadgeCheck className="h-5 w-5 text-foreground" />
                         )}
                       </h3>
                       {userProfile?.isEduVerified ? (
-                        <p className="text-sm text-green-600 font-medium bg-green-500/10 p-3 rounded-lg border border-green-500/20 inline-block">
+                        <p className="text-sm text-foreground font-medium bg-secondary p-3 rounded-lg border border-border inline-block">
                           Your account is fully verified.
                         </p>
                       ) : (
@@ -635,17 +655,17 @@ export default function ProfilePage() {
                   <>
                     <div className="flex flex-col md:flex-row md:items-start justify-between gap-3">
                       <div className="flex flex-col items-center md:items-start text-center md:text-left">
-                        <h1 className="text-3xl font-black text-foreground flex items-center gap-2">
+                        <h1 className="text-3xl font-semibold tracking-tight text-foreground flex items-center gap-2">
                           {userProfile?.name || "Orbit User"}
                           {userProfile?.isEduVerified && (
-                            <BadgeCheck className="h-6 w-6 text-blue-500 shrink-0" />
+                            <BadgeCheck className="h-6 w-6 text-foreground shrink-0" />
                           )}
                         </h1>
                         <p className="text-lg text-muted-foreground font-medium">
                           @{userProfile?.username || "username"}
                         </p>
                         {reviewsData && reviewsData.totalCount > 0 && (
-                          <div className="flex items-center gap-1 mt-1 text-sm font-medium text-amber-500">
+                          <div className="flex items-center gap-1 mt-1 text-sm font-medium text-foreground">
                             <Star className="h-4 w-4 fill-current" />
                             <span>{reviewsData.averageRating.toFixed(1)}</span>
                             <span className="text-muted-foreground ml-1">({reviewsData.totalCount} reviews)</span>
@@ -654,25 +674,25 @@ export default function ProfilePage() {
 
                         <div className="flex flex-wrap items-center justify-center md:justify-start gap-1.5 mb-3">
                           {userProfile.major && (
-                            <div className="flex items-center gap-1 bg-secondary text-muted-foreground px-2.5 py-1 font-bold text-[11px] rounded-full">
+                            <div className="flex items-center gap-1 bg-secondary text-muted-foreground px-2.5 py-1 font-medium text-[11px] rounded-md border border-border">
                               <BookOpen className="h-3 w-3" />
                               {userProfile.major}
                             </div>
                           )}
                           {userProfile.university && (
-                            <div className="flex items-center gap-1 bg-secondary text-muted-foreground px-2.5 py-1 font-bold text-[11px] rounded-full">
+                            <div className="flex items-center gap-1 bg-secondary text-muted-foreground px-2.5 py-1 font-medium text-[11px] rounded-md border border-border">
                               <GraduationCap className="h-3 w-3" />
                               {userProfile.university}
                             </div>
                           )}
                           {userProfile.classYear && (
-                            <div className="flex items-center gap-1 bg-secondary text-muted-foreground px-2.5 py-1 font-bold text-[11px] rounded-full">
+                            <div className="flex items-center gap-1 bg-secondary text-muted-foreground px-2.5 py-1 font-medium text-[11px] rounded-md border border-border">
                               <GraduationCap className="h-3 w-3" />
                               {userProfile.classYear}
                             </div>
                           )}
 
-                          <div className="flex items-center gap-1 bg-secondary text-muted-foreground px-2.5 py-1 font-bold text-[11px] rounded-full">
+                          <div className="flex items-center gap-1 bg-secondary text-muted-foreground px-2.5 py-1 font-medium text-[11px] rounded-md border border-border">
                             <Calendar className="h-3 w-3" />
                             Joined {joinDate}
                           </div>
@@ -682,7 +702,7 @@ export default function ProfilePage() {
                           {userProfile.bio ? (
                             <p className="leading-relaxed">{userProfile.bio}</p>
                           ) : (
-                            <p className="italic text-zinc-400">
+                            <p className="italic text-muted-foreground">
                               This student hasn&apos;t written a bio yet.
                             </p>
                           )}
@@ -693,7 +713,7 @@ export default function ProfilePage() {
                       <div className="hidden md:flex flex-col gap-2 shrink-0 min-w-[120px]">
                         {currentUserId === userProfile.clerkUserId ? (
                           <Button
-                            className="rounded-full h-8 font-bold text-[13px] bg-primary hover:opacity-90 text-primary-foreground shadow-sm transition-all"
+                            className="h-8 text-[13px]"
                             onClick={() => setIsEditing(true)}
                           >
                             Edit Profile
@@ -701,7 +721,7 @@ export default function ProfilePage() {
                         ) : (
                           <>
                             <Button
-                              className="rounded-full h-8 font-bold text-[13px] bg-primary hover:opacity-90 text-primary-foreground shadow-sm transition-all flex gap-1.5"
+                              className="h-8 text-[13px] flex gap-1.5"
                               onClick={() =>
                                 router.push(
                                   `/chat?userId=${userProfile.clerkUserId}`,
@@ -713,7 +733,7 @@ export default function ProfilePage() {
                             </Button>
                             <Button
                               variant={isFollowing ? "outline" : "default"}
-                              className={`rounded-full h-8 font-bold text-[13px] transition-all flex gap-1.5 ${!isFollowing ? "bg-primary hover:opacity-90 text-primary-foreground" : ""}`}
+                              className="h-8 text-[13px] flex gap-1.5"
                               onClick={handleFollow}
                               disabled={isFollowLoading}
                             >
@@ -728,7 +748,7 @@ export default function ProfilePage() {
                             {hasChatted && (
                               <Button
                                 variant="outline"
-                                className="rounded-full h-8 font-bold text-[13px] text-amber-500 hover:text-amber-600 hover:bg-amber-50 border-amber-200 transition-all flex gap-1.5"
+                                className="h-8 text-[13px] flex gap-1.5"
                                 onClick={() => setShowReviewModal(true)}
                               >
                                 <Star className="h-3.5 w-3.5" />
@@ -737,7 +757,7 @@ export default function ProfilePage() {
                             )}
                             <Button
                               variant="ghost"
-                              className="rounded-full h-8 font-bold text-[13px] text-muted-foreground hover:text-red-600 hover:bg-red-50 transition-all flex gap-1.5"
+                              className="h-8 text-[13px] text-muted-foreground hover:text-destructive flex gap-1.5"
                             >
                               <AlertTriangle className="h-3.5 w-3.5" />
                               Report
@@ -754,14 +774,14 @@ export default function ProfilePage() {
                   <div className="flex justify-end gap-2 mt-3">
                     <Button
                       variant="ghost"
-                      className="rounded-full h-8 font-bold text-[13px] text-muted-foreground hover:bg-secondary"
+                      className="h-8 text-[13px] text-muted-foreground"
                       onClick={() => setIsEditing(false)}
                       disabled={isSaving}
                     >
                       Cancel
                     </Button>
                     <Button
-                      className="rounded-full h-8 font-bold text-[13px] bg-primary hover:opacity-90 text-primary-foreground shadow-sm transition-all min-w-[100px]"
+                      className="h-8 text-[13px] min-w-[100px]"
                       onClick={handleSaveProfile}
                       disabled={isSaving}
                     >
@@ -779,7 +799,7 @@ export default function ProfilePage() {
                   <div className="flex md:hidden flex-col gap-2 mt-3 w-full">
                     {currentUserId === userProfile.clerkUserId ? (
                       <Button
-                        className="w-full rounded-full h-9 font-bold text-[13px] bg-primary hover:opacity-90 text-primary-foreground shadow-sm"
+                        className="w-full h-9 text-[13px]"
                         onClick={() => setIsEditing(true)}
                       >
                         Edit Profile
@@ -787,7 +807,7 @@ export default function ProfilePage() {
                     ) : (
                       <>
                         <Button
-                          className="w-full rounded-full h-9 font-bold text-[13px] bg-primary hover:opacity-90 text-primary-foreground shadow-sm flex gap-1.5"
+                          className="w-full h-9 text-[13px] flex gap-1.5"
                           onClick={() =>
                             router.push(
                               `/chat?userId=${userProfile.clerkUserId}`,
@@ -799,7 +819,7 @@ export default function ProfilePage() {
                         </Button>
                         <Button
                           variant={isFollowing ? "outline" : "default"}
-                          className={`w-full rounded-full h-9 font-bold text-[13px] transition-all flex gap-1.5 ${!isFollowing ? "bg-primary hover:opacity-90 text-primary-foreground" : ""}`}
+                          className="w-full h-9 text-[13px] flex gap-1.5"
                           onClick={handleFollow}
                           disabled={isFollowLoading}
                         >
@@ -813,7 +833,7 @@ export default function ProfilePage() {
                         </Button>
                         <Button
                           variant="ghost"
-                          className="w-full rounded-full h-9 font-bold text-[13px] text-muted-foreground hover:text-red-600 hover:bg-red-50 flex gap-1.5"
+                          className="w-full h-9 text-[13px] text-muted-foreground hover:text-destructive flex gap-1.5"
                         >
                           <AlertTriangle className="h-3.5 w-3.5" />
                           Report
@@ -830,14 +850,14 @@ export default function ProfilePage() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.1 }}
-              className="bg-card rounded-3xl border border-border p-4 md:px-7 md:py-4 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4"
+              className="bg-card rounded-lg border border-border p-4 md:px-7 md:py-4 flex flex-col md:flex-row items-center justify-between gap-4"
             >
               <div className="flex flex-row justify-around md:justify-start gap-6 md:gap-12 w-full md:w-auto">
                 <div className="flex flex-col items-center md:items-start gap-0.5">
                   <span className="text-[12px] font-bold text-muted-foreground flex items-center gap-1.5">
                     <Star className="h-3.5 w-3.5" /> Rating
                   </span>
-                  <span className="text-lg font-black text-foreground">
+                  <span className="text-lg font-semibold text-foreground tabular-nums">
                     {reviewsData && reviewsData.totalCount > 0
                       ? reviewsData.averageRating.toFixed(1)
                       : "New"}
@@ -847,7 +867,7 @@ export default function ProfilePage() {
                   <span className="text-[12px] font-bold text-muted-foreground flex items-center gap-1.5">
                     <Tag className="h-3.5 w-3.5" /> Active
                   </span>
-                  <span className="text-lg font-black text-foreground">
+                  <span className="text-lg font-semibold text-foreground tabular-nums">
                     {listingsCount}
                   </span>
                 </div>
@@ -855,7 +875,7 @@ export default function ProfilePage() {
                   <span className="text-[12px] font-bold text-muted-foreground flex items-center gap-1.5">
                     <Heart className="h-3.5 w-3.5" /> Followers
                   </span>
-                  <span className="text-lg font-black text-foreground">
+                  <span className="text-lg font-semibold text-foreground tabular-nums">
                     {followersCount}
                   </span>
                 </button>
@@ -863,7 +883,7 @@ export default function ProfilePage() {
                   <span className="text-[12px] font-bold text-muted-foreground flex items-center gap-1.5">
                     <Heart className="h-3.5 w-3.5" /> Following
                   </span>
-                  <span className="text-lg font-black text-foreground">
+                  <span className="text-lg font-semibold text-foreground tabular-nums">
                     {followingCount}
                   </span>
                 </button>
@@ -871,7 +891,7 @@ export default function ProfilePage() {
 
               {/* Stripe Connection Section */}
               {currentUserId === userProfile.clerkUserId && (
-                <div className="w-full md:w-auto flex flex-col items-center md:items-end gap-1.5 border-t md:border-t-0 md:border-l border-zinc-100 pt-3 md:pt-0 md:pl-6">
+                <div className="w-full md:w-auto flex flex-col items-center md:items-end gap-1.5 border-t md:border-t-0 md:border-l border-border pt-3 md:pt-0 md:pl-6">
                   <div className="flex items-center gap-1.5">
                     <DollarSign className="h-3.5 w-3.5 text-muted-foreground" />
                     <h4 className="font-bold text-[12px] text-muted-foreground">
@@ -879,7 +899,7 @@ export default function ProfilePage() {
                     </h4>
                   </div>
                   {isStripeLinked ? (
-                    <div className="flex items-center gap-1.5 text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full text-[11px] font-bold border border-emerald-100">
+                    <div className="flex items-center gap-1.5 text-foreground bg-secondary px-2.5 py-1 rounded-md text-[11px] font-medium border border-border">
                       <CheckCircle2 className="h-3 w-3" />
                       Connected
                     </div>
@@ -888,7 +908,7 @@ export default function ProfilePage() {
                       onClick={handleConnectStripe}
                       disabled={isLoadingStripe}
                       variant="outline"
-                      className="rounded-full h-7 font-bold text-[11px] bg-card text-foreground shadow-sm transition-colors w-full md:w-auto px-3"
+                      className="h-7 text-[11px] w-full md:w-auto px-3"
                     >
                       {isLoadingStripe ? (
                         <Loader2 className="h-2.5 w-2.5 animate-spin mr-1.5" />
@@ -903,7 +923,7 @@ export default function ProfilePage() {
 
           {/* User's Listings Section */}
           <div className="flex flex-col gap-4 mt-2">
-            <h2 className="text-lg font-black tracking-tight text-foreground px-2">
+            <h2 className="text-lg font-semibold tracking-tight text-foreground">
               Listings by {userProfile.name?.split(" ")[0] || "User"}
             </h2>
             {userProfile.listings && userProfile.listings.length > 0 ? (
@@ -922,7 +942,7 @@ export default function ProfilePage() {
                       <motion.div
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className="flex flex-col h-full bg-card rounded-[18px] border border-border shadow-sm overflow-hidden hover:-translate-y-1 transition-transform duration-300"
+                        className="flex flex-col h-full bg-card rounded-lg border border-border overflow-hidden hover:-translate-y-0.5 transition-transform duration-200"
                       >
                         {/* Image */}
                         <div className="aspect-square relative flex items-center justify-center overflow-hidden bg-background">
@@ -933,11 +953,11 @@ export default function ProfilePage() {
                               className="absolute inset-0 w-full h-full object-cover z-0 group-hover:scale-105 transition-transform duration-500"
                             />
                           ) : (
-                            <Tag className="h-10 w-10 text-[#d2d2d7] z-10" />
+                            <Tag className="h-10 w-10 text-muted-foreground z-10" />
                           )}
                           {/* Category Badge */}
                           <div className="absolute top-3 left-3 z-10">
-                            <span className="bg-card/95 backdrop-blur-md px-2.5 py-1 rounded-md text-[9px] uppercase font-black tracking-wider text-foreground shadow-sm">
+                            <span className="bg-card px-2.5 py-1 rounded-md text-[9px] uppercase font-medium tracking-wider text-foreground border border-border">
                               {listing.category}
                             </span>
                           </div>
@@ -955,7 +975,7 @@ export default function ProfilePage() {
                                 <Button
                                   size="icon"
                                   variant="secondary"
-                                  className="h-8 w-8 rounded-full bg-card text-foreground shadow-sm hover:bg-secondary"
+                                  className="h-8 w-8 bg-card text-foreground hover:bg-secondary"
                                 >
                                   <Pencil className="h-4 w-4" />
                                 </Button>
@@ -971,7 +991,7 @@ export default function ProfilePage() {
                                 <Button
                                   size="icon"
                                   variant="destructive"
-                                  className="h-8 w-8 rounded-full shadow-sm"
+                                  className="h-8 w-8"
                                 >
                                   <Trash2 className="h-4 w-4" />
                                 </Button>
@@ -994,7 +1014,7 @@ export default function ProfilePage() {
                 ))}
               </div>
             ) : (
-              <div className="flex flex-col items-center justify-center p-12 bg-card rounded-[18px] border border-border border-dashed">
+              <div className="flex flex-col items-center justify-center p-12 bg-card rounded-lg border border-border border-dashed">
                 <Tag className="h-10 w-10 text-muted-foreground/30 mb-3" />
                 <h3 className="text-base font-bold text-foreground">
                   No listings yet
@@ -1009,13 +1029,13 @@ export default function ProfilePage() {
 
           {/* User's Reviews Section */}
           <div className="flex flex-col gap-4 mt-8">
-            <h2 className="text-lg font-black tracking-tight text-foreground px-2">
+            <h2 className="text-lg font-semibold tracking-tight text-foreground">
               Reviews ({reviewsData?.totalCount || 0})
             </h2>
             {reviewsData && reviewsData.reviews && reviewsData.reviews.length > 0 ? (
               <div className="flex flex-col gap-4">
                 {reviewsData.reviews.map((review: any) => (
-                  <div key={review.id} className="bg-card rounded-2xl p-5 border border-border shadow-sm flex flex-col gap-3">
+                  <div key={review.id} className="bg-card rounded-lg p-5 border border-border flex flex-col gap-3">
                     <div className="flex items-center gap-3">
                       {review.reviewer.avatarUrl ? (
                         <img
@@ -1024,13 +1044,13 @@ export default function ProfilePage() {
                           className="h-10 w-10 rounded-full object-cover bg-secondary"
                         />
                       ) : (
-                        <div className="h-10 w-10 flex items-center justify-center text-zinc-400 text-lg font-bold bg-secondary rounded-full shrink-0">
+                        <div className="h-10 w-10 flex items-center justify-center text-muted-foreground text-lg font-medium bg-secondary rounded-full shrink-0">
                           {(review.reviewer.name || review.reviewer.username || "U").charAt(0).toUpperCase()}
                         </div>
                       )}
                       <div>
                         <h4 className="text-sm font-bold text-foreground">{review.reviewer.name || review.reviewer.username}</h4>
-                        <div className="flex items-center gap-1 text-amber-500">
+                        <div className="flex items-center gap-1 text-foreground">
                           {Array.from({ length: 5 }).map((_, i) => (
                             <Star key={i} className={`h-3 w-3 ${i < review.rating ? "fill-current" : "text-muted-foreground/30"}`} />
                           ))}
@@ -1044,7 +1064,7 @@ export default function ProfilePage() {
                 ))}
               </div>
             ) : (
-              <div className="flex flex-col items-center justify-center p-12 bg-card rounded-[18px] border border-border border-dashed">
+              <div className="flex flex-col items-center justify-center p-12 bg-card rounded-lg border border-border border-dashed">
                 <Star className="h-10 w-10 text-muted-foreground/30 mb-3" />
                 <h3 className="text-base font-bold text-foreground">
                   No reviews yet
@@ -1077,14 +1097,14 @@ export default function ProfilePage() {
                       {user.avatarUrl ? (
                         <img src={getImageUrl(user.avatarUrl)} alt={user.name} className="h-10 w-10 rounded-full object-cover bg-secondary shrink-0" />
                       ) : (
-                        <div className="h-10 w-10 flex items-center justify-center text-zinc-400 text-lg font-bold bg-secondary rounded-full shrink-0">
+                        <div className="h-10 w-10 flex items-center justify-center text-muted-foreground text-lg font-medium bg-secondary rounded-full shrink-0">
                           {(user.name || user.username || "U").charAt(0).toUpperCase()}
                         </div>
                       )}
                       <div>
                         <div className="flex items-center gap-1">
                           <span className="text-sm font-bold text-foreground">{user.name || user.username}</span>
-                          {user.isEduVerified && <BadgeCheck className="h-3.5 w-3.5 text-blue-500" />}
+                          {user.isEduVerified && <BadgeCheck className="h-3.5 w-3.5 text-foreground" />}
                         </div>
                         <span className="text-xs text-muted-foreground">@{user.username}</span>
                       </div>
@@ -1093,7 +1113,7 @@ export default function ProfilePage() {
                       <Button
                         variant="secondary"
                         size="sm"
-                        className="h-8 text-xs font-bold px-4 hover:bg-red-50 hover:text-red-600 transition-colors"
+                        className="h-8 text-xs font-medium px-4 hover:text-destructive transition-colors"
                         onClick={(e) => {
                           e.preventDefault();
                           handleRemoveFollower(user.id);
@@ -1129,14 +1149,14 @@ export default function ProfilePage() {
                       {user.avatarUrl ? (
                         <img src={getImageUrl(user.avatarUrl)} alt={user.name} className="h-10 w-10 rounded-full object-cover bg-secondary shrink-0" />
                       ) : (
-                        <div className="h-10 w-10 flex items-center justify-center text-zinc-400 text-lg font-bold bg-secondary rounded-full shrink-0">
+                        <div className="h-10 w-10 flex items-center justify-center text-muted-foreground text-lg font-medium bg-secondary rounded-full shrink-0">
                           {(user.name || user.username || "U").charAt(0).toUpperCase()}
                         </div>
                       )}
                       <div>
                         <div className="flex items-center gap-1">
                           <span className="text-sm font-bold text-foreground">{user.name || user.username}</span>
-                          {user.isEduVerified && <BadgeCheck className="h-3.5 w-3.5 text-blue-500" />}
+                          {user.isEduVerified && <BadgeCheck className="h-3.5 w-3.5 text-foreground" />}
                         </div>
                         <span className="text-xs text-muted-foreground">@{user.username}</span>
                       </div>
@@ -1145,7 +1165,7 @@ export default function ProfilePage() {
                       <Button
                         variant="outline"
                         size="sm"
-                        className="h-8 text-xs font-bold px-4 hover:border-red-200 hover:text-red-500 hover:bg-red-50 transition-colors"
+                        className="h-8 text-xs font-medium px-4 hover:text-destructive transition-colors"
                         onClick={(e) => {
                           e.preventDefault();
                           handleUnfollow(user.id);
@@ -1163,7 +1183,7 @@ export default function ProfilePage() {
       </Dialog>
       {/* Leave Review Dialog */}
       <Dialog open={showReviewModal} onOpenChange={setShowReviewModal}>
-        <DialogContent aria-describedby={undefined} className="sm:max-w-md bg-background rounded-3xl overflow-hidden border-border p-0">
+        <DialogContent aria-describedby={undefined} className="sm:max-w-md bg-background rounded-lg overflow-hidden border-border p-0">
           <DialogHeader className="p-6 pb-4">
             <DialogTitle className="text-xl font-bold text-center">Leave a Review</DialogTitle>
           </DialogHeader>
@@ -1176,10 +1196,10 @@ export default function ProfilePage() {
                     key={star}
                     type="button"
                     onClick={() => setReviewRating(star)}
-                    className="p-1 hover:scale-110 transition-transform focus:outline-none"
+                    className="p-1 hover:scale-110 transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
                   >
                     <Star
-                      className={`h-8 w-8 ${star <= reviewRating ? "fill-amber-400 text-amber-400" : "text-muted-foreground/30"}`}
+                      className={`h-8 w-8 ${star <= reviewRating ? "fill-foreground text-foreground" : "text-muted-foreground/30"}`}
                     />
                   </button>
                 ))}
@@ -1191,11 +1211,11 @@ export default function ProfilePage() {
                 placeholder="Share your experience..."
                 value={reviewComment}
                 onChange={(e) => setReviewComment(e.target.value)}
-                className="resize-none h-24 rounded-xl bg-secondary/50 border-transparent focus-visible:ring-1"
+                className="resize-none h-24 rounded-lg bg-card border-border focus-visible:ring-1"
               />
             </div>
             <Button
-              className="w-full rounded-xl h-11 font-bold"
+              className="w-full h-11"
               onClick={handleSubmitReview}
               disabled={isSubmittingReview || reviewRating === 0}
             >

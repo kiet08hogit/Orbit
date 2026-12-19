@@ -114,7 +114,7 @@ export default function AdminReports() {
                     </>
                   )}
                   {report.reportedUser && (
-                    <button onClick={() => openWarningModal(report.reportedUser.id)} className="text-sm bg-orange-500 text-white px-3 py-1 rounded hover:bg-orange-600">Warn User</button>
+                    <button onClick={() => openWarningModal(report.reportedUser.id)} className="text-sm bg-primary text-primary-foreground px-3 py-1 rounded hover:opacity-90">Warn User</button>
                   )}
                 </td>
               </tr>

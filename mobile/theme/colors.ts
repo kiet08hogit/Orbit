@@ -1,13 +1,13 @@
 /**
  * Semantic color tokens for the mobile app.
- * Dark canvas, card, and border track frontend/app/globals.css `.dark`.
- * primary, ring, accent, and muted text do not follow the current web tokens.
- * cream.* follows DESIGN-cursor.md light bands for marketing sections.
+ * Dark canvas, card, border, primary, and ring track frontend/app/globals.css `.dark`.
+ * accent and muted text do not follow the current web tokens.
+ * cream.* follows DESIGN-cursor.md light bands and is unused by current screens.
  *
- * Use `palette.*` in app screens; use `cream.*` on landing/marketing bands only.
+ * Use `palette.*` in app screens.
  */
 
-/** Mobile palette. Dark canvas tracks web `.dark`; primary and muted text do not. */
+/** Mobile palette. Dark canvas, primary, and ring track web `.dark`; muted text does not. */
 export const palette = {
   background: '#000000',
   foreground: '#f7f7f4',
@@ -23,10 +23,10 @@ export const palette = {
 
   border: '#262626',
   input: '#262626',
-  ring: '#f54e00',
+  ring: '#f7f7f4',
 
-  primary: '#f54e00',
-  primaryForeground: '#ffffff',
+  primary: '#f7f7f4',
+  primaryForeground: '#14120b',
 
   destructive: '#cf2d56',
   destructiveForeground: '#ffffff',
@@ -36,10 +36,10 @@ export const palette = {
   ink: '#26251e',
   body: '#a09c92',
   bodyMuted: '#807d72',
-  accent: '#f54e00',
-  accentPressed: '#d04200',
-  accentSoft: '#3a1a0a',
-  onAccent: '#ffffff',
+  accent: '#f7f7f4',
+  accentPressed: '#e6e5e0',
+  accentSoft: '#1a1a1a',
+  onAccent: '#14120b',
 
   hairline: '#262626',
   hairlineStrong: '#3a3833',
@@ -67,10 +67,10 @@ export const palette = {
   /** Home hero banner surface in light context */
   heroBannerLight: '#e6e5e0',
 
-  link: '#0066cc',
+  link: '#f7f7f4',
 } as const;
 
-/** Editorial cream band — web landing `dark:` variant (DESIGN-cursor.md :root) */
+/** Unused cream band tokens from DESIGN-cursor.md :root. Current landing is solid black. */
 export const cream = {
   canvas: '#f7f7f4',
   canvasSoft: '#fafaf7',

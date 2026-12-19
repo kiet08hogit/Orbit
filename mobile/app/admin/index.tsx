@@ -104,7 +104,7 @@ export default function AdminDashboard() {
                 backgroundGradientFrom: palette.card,
                 backgroundGradientTo: palette.card,
                 decimalPlaces: 0,
-                color: (opacity = 1) => palette.warning,
+                color: (opacity = 1) => palette.foreground,
                 labelColor: (opacity = 1) => palette.muted,
               }}
               style={{ borderRadius: radius.md, marginVertical: spacing.xs }}

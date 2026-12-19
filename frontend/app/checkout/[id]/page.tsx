@@ -66,7 +66,7 @@ function CheckoutForm({
       <Button
         type="submit"
         disabled={!stripe || !elements || isLoading}
-        className="w-full h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-primary-foreground font-bold shadow-sm"
+        className="w-full h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm"
       >
         {isLoading ? (
           <Loader2 className="h-5 w-5 animate-spin" />

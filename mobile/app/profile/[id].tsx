@@ -123,7 +123,7 @@ export default function PublicProfile() {
                 <Stat label="FOLLOWING" value={String(profile._count?.following ?? 0)} />
                 <View style={styles.statCell}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <Star color={palette.warning} size={16} strokeWidth={1.8} fill={palette.warning} />
+                    <Star color={palette.foreground} size={16} strokeWidth={1.8} fill={palette.foreground} />
                     <Text style={[type.displaySm, { color: palette.foreground }]}>
                       {reviews && reviews.totalCount > 0 ? reviews.averageRating.toFixed(1) : '—'}
                     </Text>

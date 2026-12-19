@@ -112,7 +112,7 @@ export function MiniChatWidget() {
                   setIsOpen(true);
                   loadConversation(msg.conversationId);
                 }}
-                className="flex items-center gap-3 p-3 bg-card border border-border rounded-xl shadow-lg cursor-pointer hover:bg-secondary/50 transition-colors w-[320px] pointer-events-auto"
+                className={`flex items-center gap-3 p-3 bg-card border border-border rounded-xl shadow-lg cursor-pointer hover:bg-secondary/50 transition-colors w-[320px] pointer-events-auto${pathname === "/" ? " dark" : ""}`}
               >
                 <Avatar className="h-10 w-10 shrink-0 border border-border">
                   <AvatarImage src={msg.sender?.avatarUrl} />
@@ -281,10 +281,10 @@ export function MiniChatWidget() {
   const activeOtherMember = activeConvDetails?.members.find((m: any) => m.user.clerkUserId !== userId)?.user;
   
   return (
-    <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end">
+    <div className={`fixed bottom-6 right-6 z-50 flex flex-col items-end${pathname === "/" ? " dark" : ""}`}>
       {/* Shared Media Dialog */}
       <Dialog open={showSharedMedia} onOpenChange={setShowSharedMedia}>
-        <DialogContent aria-describedby={undefined} className="sm:max-w-[400px] bg-card text-card-foreground">
+        <DialogContent aria-describedby={undefined} className={`sm:max-w-[400px] bg-card text-card-foreground${pathname === "/" ? " dark" : ""}`}>
           <DialogDescription className="hidden">Shared Media</DialogDescription>
           <h2 className="font-bold text-xl text-foreground">Shared Details</h2>
           
@@ -530,7 +530,7 @@ export function MiniChatWidget() {
                               >
                                 <MoreHorizontal className="h-3 w-3" />
                               </DropdownMenuTrigger>
-                              <DropdownMenuContent align={isMe ? "end" : "start"} className="w-28 rounded-xl text-xs">
+                              <DropdownMenuContent align={isMe ? "end" : "start"} className={`w-28 rounded-xl text-xs${pathname === "/" ? " dark" : ""}`}>
                                 {msg.content && (
                                   <DropdownMenuItem className="cursor-pointer gap-2" onClick={() => navigator.clipboard.writeText(msg.content)}>
                                     <Copy className="h-3 w-3" /> Copy

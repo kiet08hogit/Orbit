@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ClerkProvider, Show } from "@clerk/nextjs";
+import { Show } from "@clerk/nextjs";
 import { currentUser } from "@clerk/nextjs/server";
 import { Shield } from "lucide-react";
 import { ClientNav } from "./ClientNav";
@@ -13,6 +13,7 @@ import { GlobalNav } from "@/components/GlobalNav";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { MiniChatWidget } from "@/components/MiniChatWidget";
+import { ClerkThemeProvider } from "@/components/ClerkThemeProvider";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
 const jetbrainsMono = JetBrains_Mono({
@@ -47,49 +48,7 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <body className="h-full bg-background dark:bg-card text-[17px] text-foreground antialiased selection:bg-primary selection:text-primary-foreground">
-        <ClerkProvider
-          appearance={{
-            layout: {
-              socialButtonsPlacement: "bottom",
-              socialButtonsVariant: "blockButton",
-              logoImageUrl:
-                'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="30"><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="26" font-weight="900" fill="white">Orbit</text></svg>',
-            },
-            elements: {
-              logoImage: "dark:invert-0 invert",
-              formButtonPrimary:
-                "bg-primary hover:opacity-90 text-primary-foreground transition-all",
-              card: "bg-background text-foreground",
-              headerTitle: "text-foreground",
-              headerSubtitle: "text-muted-foreground",
-              socialButtonsBlockButton:
-                "border-border text-foreground hover:bg-secondary",
-              socialButtonsBlockButtonText: "text-foreground font-semibold",
-              dividerLine: "bg-border",
-              dividerText: "text-muted-foreground",
-              formFieldLabel: "text-foreground",
-              formFieldInput:
-                "bg-secondary border-border text-foreground focus:ring-primary",
-              footerActionText: "text-muted-foreground",
-              footerActionLink: "text-primary hover:text-primary",
-            },
-          }}
-          localization={{
-            formFieldInputPlaceholder__emailAddress: "you@uni.edu",
-            signIn: {
-              start: {
-                title: "Sign in to Orbit",
-                subtitle: "Welcome back! Please sign in to continue",
-              },
-            },
-            signUp: {
-              start: {
-                title: "Create your Orbit account",
-                subtitle: "Welcome! Please fill in the details to get started.",
-              },
-            },
-          }}
-        >
+        <ClerkThemeProvider>
           <ThemeProvider
             attribute="class"
             defaultTheme="system"
@@ -151,7 +110,7 @@ export default async function RootLayout({
           </ThemeProvider>
           <MiniChatWidget />
           <Toaster />
-        </ClerkProvider>
+        </ClerkThemeProvider>
       </body>
     </html>
   );

@@ -15,6 +15,7 @@ import axios from "axios";
 import { useAuth } from "@clerk/nextjs";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { io, Socket } from "socket.io-client";
 import { toast } from "sonner";
 
@@ -45,6 +46,7 @@ interface Notification {
 }
 
 export function NotificationsMenu() {
+  const pathname = usePathname() || "";
   const { getToken, userId } = useAuth();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -201,7 +203,7 @@ export function NotificationsMenu() {
           <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-red-500 ring-2 ring-background"></span>
         )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-[320px] rounded-xl p-0">
+      <DropdownMenuContent align="end" className={`w-[320px] rounded-xl p-0${pathname === "/" ? " dark" : ""}`}>
         <div className="flex items-center justify-between p-3 border-b border-border">
           <h3 className="font-bold text-sm">Notifications</h3>
           {unreadCount > 0 && (
