@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Image,
   ImageSourcePropType,
   Pressable,
   ScrollView,
@@ -8,6 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
 import {
@@ -198,7 +198,7 @@ export default function Landing() {
           <Text style={styles.heroTitle}>
             Sell second hand in your uni community
           </Text>
-          <Text style={styles.heroSecond}>Pass on what you pre-loved</Text>
+          <Text style={styles.heroSecond}>Pass on what you pre love</Text>
           <Text style={styles.heroLede}>
             Every account is a .edu email. Payment stays held until you meet and
             trade a six-digit code.
@@ -255,7 +255,7 @@ export default function Landing() {
                 style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
               >
                 <View style={styles.cardImageWrap}>
-                  <Image source={card.image} style={styles.cardImage} resizeMode="cover" />
+                  <Image source={card.image} style={styles.cardImage} contentFit="cover" />
                 </View>
                 <Text style={styles.cardTitle}>{card.title}</Text>
                 <Text style={styles.cardBody}>{card.body}</Text>
@@ -280,7 +280,7 @@ export default function Landing() {
                 style={({ pressed }) => [styles.offering, pressed && styles.cardPressed]}
               >
                 <View style={styles.offeringImageWrap}>
-                  <Image source={o.image} style={styles.offeringImage} resizeMode="cover" />
+                  <Image source={o.image} style={styles.offeringImage} contentFit="cover" />
                 </View>
                 <View style={styles.offeringText}>
                   <View style={{ flex: 1 }}>

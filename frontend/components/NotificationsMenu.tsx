@@ -209,7 +209,7 @@ export function NotificationsMenu() {
           {unreadCount > 0 && (
             <Button
               variant="ghost"
-              className="h-auto p-0 text-[11px] text-[#3252DF] hover:bg-transparent font-semibold"
+              className="h-auto p-0 text-[11px] text-foreground hover:bg-transparent font-semibold"
               onClick={markAllAsRead}
             >
               Mark all as read
@@ -245,7 +245,7 @@ export function NotificationsMenu() {
                 <div
                   key={notif.id}
                   onClick={() => markAsRead(notif.id, notif.linkUrl)}
-                  className={`p-3 flex gap-3 cursor-pointer hover:bg-secondary/50 transition-colors border-b border-border last:border-0 ${!notif.isRead ? "bg-[#3252DF]/5" : ""}`}
+                  className={`p-3 flex gap-3 cursor-pointer hover:bg-secondary/50 transition-colors border-b border-border last:border-0 ${!notif.isRead ? "bg-foreground/5" : ""}`}
                 >
                   <Avatar className="h-8 w-8">
                     {notif.type === "WARNING" ? (
@@ -326,7 +326,7 @@ export function NotificationsMenu() {
                     </div>
                   )}
                   {!notif.isRead && (
-                    <div className="h-2 w-2 rounded-full bg-[#3252DF] shrink-0 mt-1" />
+                    <div className="h-2 w-2 rounded-full bg-foreground shrink-0 mt-1" />
                   )}
                 </div>
               ))}

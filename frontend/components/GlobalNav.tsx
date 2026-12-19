@@ -24,7 +24,7 @@ export function GlobalNav({ navActions }: { navActions?: React.ReactNode }) {
 
   return (
     <header className={`sticky top-0 z-50 w-full bg-background border-b border-border transition-colors duration-300 ${pathname === "/" ? "dark" : ""}`}>
-      <div className="flex h-[44px] md:h-[48px] w-full items-center justify-between px-4 sm:px-8 lg:px-10 gap-4">
+      <div className="flex h-[44px] md:h-[48px] w-full items-center justify-between px-2 sm:px-8 lg:px-10 gap-2 sm:gap-4">
         {/* Logo */}
         <div className="flex items-center shrink-0">
           <Link
@@ -38,7 +38,7 @@ export function GlobalNav({ navActions }: { navActions?: React.ReactNode }) {
               height={50}
               className="object-contain dark:invert-0 invert"
             />
-            <span className="text-xl sm:text-2xl font-black tracking-tighter text-foreground">
+            <span className="text-lg sm:text-2xl font-black tracking-tighter text-foreground">
               Orbit
             </span>
           </Link>
@@ -94,20 +94,20 @@ export function GlobalNav({ navActions }: { navActions?: React.ReactNode }) {
         </Show>
 
         {/* Right Side Actions */}
-        <nav className="flex items-center gap-2 md:gap-4 shrink-0">
+        <nav className="flex items-center gap-1 md:gap-4 shrink-0">
           <AnimatedThemeToggler />
           <Show when="signed-out">
-            <div className="flex items-center gap-1 md:gap-3">
-              <Link href="/about" className="hidden sm:block">
+            <div className="flex items-center gap-0.5 md:gap-3">
+              <Link href="/about">
                 <Button
                   variant="ghost"
-                  className="text-foreground hover:text-foreground hover:bg-transparent text-[14px] font-medium transition-colors h-8 px-2 md:px-3 rounded-md"
+                  className="text-foreground hover:text-foreground hover:bg-transparent text-[13px] sm:text-[14px] font-medium transition-colors h-8 px-1.5 md:px-3 rounded-md"
                 >
                   About Orbit
                 </Button>
               </Link>
               <SignInButton mode="modal">
-                <Button className="rounded-md bg-primary hover:opacity-90 text-primary-foreground text-[14px] font-medium border-none transition-all h-[32px] px-4">
+                <Button className="rounded-md bg-primary hover:opacity-90 text-primary-foreground text-[13px] sm:text-[14px] font-medium border-none transition-all h-[32px] px-2.5 sm:px-4">
                   Join the community
                 </Button>
               </SignInButton>

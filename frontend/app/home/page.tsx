@@ -36,6 +36,11 @@ const getImageUrl = (url?: string) => {
   return `http://127.0.0.1:3000${url}`;
 };
 
+function formatCategory(category: string) {
+  if (!category) return category;
+  return category.charAt(0) + category.slice(1).toLowerCase();
+}
+
 export default function Home() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const [listings, setListings] = useState<Listing[]>([]);
@@ -253,7 +258,9 @@ function ListingCard({ listing }: { listing: Listing }) {
           <div className="text-foreground text-[14px] leading-tight">
             ${listing.price.toFixed(2)}
           </div>
-          <p className="text-[12px] text-muted-foreground">{listing.category}</p>
+          <p className="text-[12px] text-muted-foreground">
+            {formatCategory(listing.category)}
+          </p>
 
           {listing.seller?.isEduVerified && (
             <p className="mt-auto flex items-center gap-1 pt-2 text-[12px] text-foreground">

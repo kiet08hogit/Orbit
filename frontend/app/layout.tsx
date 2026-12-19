@@ -77,7 +77,7 @@ export default async function RootLayout({
                   <div className="absolute -bottom-24 -right-24 -z-10 h-48 w-48 rounded-full bg-primary/10 blur-[80px]" />
 
                   <div className="flex justify-center">
-                    <div className="flex h-20 w-20 items-center justify-center rounded-[2rem] bg-primary/5 text-primary border border-[#3252DF]/10 shadow-none">
+                    <div className="flex h-20 w-20 items-center justify-center rounded-[2rem] bg-primary/5 text-primary border border-border shadow-none">
                       <Shield className="h-10 w-10" />
                     </div>
                   </div>
