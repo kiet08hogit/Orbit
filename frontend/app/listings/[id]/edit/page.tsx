@@ -357,7 +357,7 @@ export default function EditListingPage() {
               <Button
                 type="submit"
                 disabled={isSaving}
-                className="w-full h-12 text-sm font-bold bg-[#272343] hover:bg-foreground text-primary-foreground rounded-2xl shadow-sm"
+                className="w-full h-12 text-sm font-bold bg-[#272343] hover:bg-foreground text-white hover:text-background rounded-2xl shadow-sm"
               >
                 {isSaving ? (
                   <>

@@ -407,7 +407,7 @@ export default function ProfilePage() {
         <AlertTriangle className="h-12 w-12 text-muted-foreground" />
         <h2 className="text-xl font-bold text-foreground">Profile not found</h2>
         <Link href="/listings">
-          <Button className="rounded-2xl font-bold bg-[#3252DF] hover:bg-foreground text-primary-foreground">
+          <Button className="rounded-2xl font-bold bg-[#3252DF] hover:bg-foreground text-white hover:text-background">
             Back to Marketplace
           </Button>
         </Link>

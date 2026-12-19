@@ -886,7 +886,7 @@ export default function ListingDetailPage() {
                 <Button
                   onClick={handleReportListing}
                   disabled={isSubmittingReport || !reportReason.trim()}
-                  className="flex-1 rounded-full font-bold h-11 bg-red-600 hover:bg-red-700 text-primary-foreground border-0 shadow-sm"
+                  className="flex-1 rounded-full font-bold h-11 bg-red-600 hover:bg-red-700 text-white border-0 shadow-sm"
                 >
                   {isSubmittingReport ? (
                     <Loader2 className="h-4 w-4 animate-spin" />

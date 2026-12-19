@@ -411,13 +411,13 @@ export function CommunityClient({ initialPosts }: { initialPosts: Post[] }) {
             <div className="flex bg-card/80 backdrop-blur-md p-1.5 rounded-full shadow-sm border border-border">
               <button
                 onClick={() => setActiveTab("COMMUNITY")}
-                className={`px-6 py-2.5 text-sm font-bold rounded-full transition-all ${activeTab === "COMMUNITY" ? "bg-[#3252DF] text-primary-foreground shadow-md" : "text-muted-foreground hover:text-foreground"}`}
+                className={`px-6 py-2.5 text-sm font-bold rounded-full transition-all ${activeTab === "COMMUNITY" ? "bg-[#3252DF] text-white shadow-md" : "text-muted-foreground hover:text-foreground"}`}
               >
                 Community @ UIC
               </button>
               <button
                 onClick={() => setActiveTab("FOLLOWING")}
-                className={`px-6 py-2.5 text-sm font-bold rounded-full transition-all ${activeTab === "FOLLOWING" ? "bg-[#3252DF] text-primary-foreground shadow-md" : "text-muted-foreground hover:text-foreground"}`}
+                className={`px-6 py-2.5 text-sm font-bold rounded-full transition-all ${activeTab === "FOLLOWING" ? "bg-[#3252DF] text-white shadow-md" : "text-muted-foreground hover:text-foreground"}`}
               >
                 Following
               </button>
@@ -425,7 +425,7 @@ export function CommunityClient({ initialPosts }: { initialPosts: Post[] }) {
             <Button
               onClick={() => setIsCreatingPost(true)}
               size="icon"
-              className="h-12 w-12 shrink-0 rounded-full bg-zinc-900 hover:bg-foreground text-primary-foreground shadow-md flex items-center justify-center transition-transform hover:scale-105 active:scale-95 border border-zinc-800"
+              className="h-12 w-12 shrink-0 rounded-full bg-zinc-900 hover:bg-foreground text-white hover:text-background shadow-md flex items-center justify-center transition-transform hover:scale-105 active:scale-95 border border-zinc-800"
             >
               <Plus className="h-6 w-6" strokeWidth={3} />
             </Button>
@@ -496,7 +496,7 @@ export function CommunityClient({ initialPosts }: { initialPosts: Post[] }) {
                   onClick={() => setActiveFilter(type)}
                   className={`px-4 py-2 text-xs font-bold rounded-full transition-all whitespace-nowrap ${
                     activeFilter === type
-                      ? "bg-[#3252DF] text-primary-foreground shadow-md"
+                      ? "bg-[#3252DF] text-white shadow-md"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -722,7 +722,7 @@ export function CommunityClient({ initialPosts }: { initialPosts: Post[] }) {
                         onClick={() => setNewPostType(type)}
                         className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors ${
                           newPostType === type
-                            ? "bg-[#3252DF] text-primary-foreground"
+                            ? "bg-[#3252DF] text-white"
                             : "bg-secondary text-muted-foreground hover:bg-secondary"
                         }`}
                       >
@@ -800,7 +800,7 @@ export function CommunityClient({ initialPosts }: { initialPosts: Post[] }) {
                           selectedImages.length === 0) ||
                         isSubmitting
                       }
-                      className="bg-[#3252DF] hover:bg-[#2841b3] text-primary-foreground font-bold rounded-full px-6"
+                      className="bg-[#3252DF] hover:bg-[#2841b3] text-white font-bold rounded-full px-6"
                     >
                       {isSubmitting ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -906,7 +906,7 @@ export function CommunityClient({ initialPosts }: { initialPosts: Post[] }) {
                       disabled={
                         !newCommentContent.trim() || isSubmittingComment
                       }
-                      className="rounded-full bg-[#3252DF] hover:bg-[#2841b3] text-primary-foreground shrink-0 h-11 px-6 font-bold"
+                      className="rounded-full bg-[#3252DF] hover:bg-[#2841b3] text-white shrink-0 h-11 px-6 font-bold"
                     >
                       {isSubmittingComment ? (
                         <Loader2 className="h-4 w-4 animate-spin" />

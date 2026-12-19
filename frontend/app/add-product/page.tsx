@@ -330,7 +330,7 @@ export default function AddProductPage() {
                         <button
                           type="button"
                           onClick={() => removeImage(img.id)}
-                          className="absolute top-1 right-1 h-5 w-5 rounded-full bg-foreground/60 hover:bg-red-600 text-primary-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-200"
+                          className="absolute top-1 right-1 h-5 w-5 rounded-full bg-foreground/60 hover:bg-red-600 text-primary-foreground hover:text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-200"
                         >
                           <X className="h-3 w-3" />
                         </button>
