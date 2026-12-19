@@ -128,6 +128,7 @@ export default function ListingsGridPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [priceFilter, setPriceFilter] = useState<PriceFilter>("all");
   const [campusFilter, setCampusFilter] = useState<CampusFilter>("all");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const campusName = userProfile?.university as string | undefined;
 
   useEffect(() => {
@@ -182,7 +183,7 @@ export default function ListingsGridPage() {
   if (!isLoaded) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-card">
-        <Loader2 className="h-10 w-10 animate-spin text-[#DC2626]" />
+        <Loader2 className="h-10 w-10 animate-spin text-foreground" />
       </div>
     );
   }
@@ -204,36 +205,54 @@ export default function ListingsGridPage() {
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-background dark:bg-card flex flex-col font-sans">
       <main className="flex-1 w-full max-w-[1400px] mx-auto px-4 md:px-8 py-8 md:py-10 flex flex-col md:flex-row gap-8">
-        <aside className="w-full md:w-64 shrink-0 space-y-8">
-          <FilterGroup legend="Campus">
-            <FilterOption
-              name="campus"
-              label="All"
-              checked={campusFilter === "all"}
-              onSelect={() => setCampusFilter("all")}
-            />
-            <FilterOption
-              name="campus"
-              label={
-                campusName ? `@ ${campusName}` : "Sign in to filter by campus"
-              }
-              checked={campusFilter === "campus"}
-              disabled={!campusName}
-              onSelect={() => setCampusFilter("campus")}
-            />
-          </FilterGroup>
-
-          <FilterGroup legend="Prices">
-            {PRICE_FILTERS.map((price) => (
+        <aside className="w-full md:w-64 shrink-0">
+          <button
+            type="button"
+            className="mb-4 flex w-full items-center justify-between rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium text-foreground md:hidden"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((open) => !open)}
+          >
+            <span className="flex items-center gap-2">
+              <Filter className="size-4" />
+              Filters
+            </span>
+            <span className="text-muted-foreground">
+              {filtersOpen ? "Hide" : filtersActive ? "On" : "Show"}
+            </span>
+          </button>
+          <div
+            className={`${filtersOpen ? "block" : "hidden"} space-y-8 md:block`}
+          >
+            <FilterGroup legend="Campus">
               <FilterOption
-                key={price.id}
-                name="price"
-                label={price.label}
-                checked={priceFilter === price.id}
-                onSelect={() => setPriceFilter(price.id)}
+                name="campus"
+                label="All"
+                checked={campusFilter === "all"}
+                onSelect={() => setCampusFilter("all")}
               />
-            ))}
-          </FilterGroup>
+              <FilterOption
+                name="campus"
+                label={
+                  campusName ? `@ ${campusName}` : "Sign in to filter by campus"
+                }
+                checked={campusFilter === "campus"}
+                disabled={!campusName}
+                onSelect={() => setCampusFilter("campus")}
+              />
+            </FilterGroup>
+
+            <FilterGroup legend="Prices">
+              {PRICE_FILTERS.map((price) => (
+                <FilterOption
+                  key={price.id}
+                  name="price"
+                  label={price.label}
+                  checked={priceFilter === price.id}
+                  onSelect={() => setPriceFilter(price.id)}
+                />
+              ))}
+            </FilterGroup>
+          </div>
         </aside>
 
         {/* Listings Grid */}
@@ -276,7 +295,7 @@ export default function ListingsGridPage() {
 
           {isLoading ? (
             <div className="flex items-center justify-center py-20">
-              <Loader2 className="h-8 w-8 animate-spin text-[#DC2626]" />
+              <Loader2 className="h-8 w-8 animate-spin text-foreground" />
             </div>
           ) : filteredListings.length > 0 ? (
             <>

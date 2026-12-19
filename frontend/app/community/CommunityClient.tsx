@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useAuth } from "@clerk/nextjs";
+import { SignInButton, useAuth } from "@clerk/nextjs";
 import axios from "axios";
 import { io, Socket } from "socket.io-client";
 import {
@@ -393,10 +393,26 @@ export function CommunityClient({ initialPosts }: { initialPosts: Post[] }) {
     }
   };
 
-  if (!isLoaded || isLoading) {
+  if (!isLoaded || (isSignedIn && isLoading)) {
     return (
       <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center bg-secondary/30">
         <Loader2 className="h-10 w-10 animate-spin text-foreground" />
+      </div>
+    );
+  }
+
+  if (!isSignedIn) {
+    return (
+      <div className="min-h-[calc(100vh-4rem)] bg-background flex flex-col items-center justify-center gap-4 px-4">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          Sign in to view community
+        </h1>
+        <p className="text-sm text-muted-foreground text-center max-w-sm">
+          Campus posts are available after you join with a .edu email.
+        </p>
+        <SignInButton mode="modal">
+          <Button>Sign in</Button>
+        </SignInButton>
       </div>
     );
   }
