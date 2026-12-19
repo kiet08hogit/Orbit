@@ -396,7 +396,7 @@ export function CommunityClient({ initialPosts }: { initialPosts: Post[] }) {
   if (!isLoaded || isLoading) {
     return (
       <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center bg-secondary/30">
-        <Loader2 className="h-10 w-10 animate-spin text-[#3252DF]" />
+        <Loader2 className="h-10 w-10 animate-spin text-foreground" />
       </div>
     );
   }
@@ -411,13 +411,13 @@ export function CommunityClient({ initialPosts }: { initialPosts: Post[] }) {
             <div className="flex bg-card/80 backdrop-blur-md p-1.5 rounded-full shadow-sm border border-border">
               <button
                 onClick={() => setActiveTab("COMMUNITY")}
-                className={`px-6 py-2.5 text-sm font-bold rounded-full transition-all ${activeTab === "COMMUNITY" ? "bg-[#3252DF] text-white shadow-md" : "text-muted-foreground hover:text-foreground"}`}
+                className={`px-6 py-2.5 text-sm font-bold rounded-full transition-all ${activeTab === "COMMUNITY" ? "bg-primary text-primary-foreground shadow-md" : "text-muted-foreground hover:text-foreground"}`}
               >
                 Community @ UIC
               </button>
               <button
                 onClick={() => setActiveTab("FOLLOWING")}
-                className={`px-6 py-2.5 text-sm font-bold rounded-full transition-all ${activeTab === "FOLLOWING" ? "bg-[#3252DF] text-white shadow-md" : "text-muted-foreground hover:text-foreground"}`}
+                className={`px-6 py-2.5 text-sm font-bold rounded-full transition-all ${activeTab === "FOLLOWING" ? "bg-primary text-primary-foreground shadow-md" : "text-muted-foreground hover:text-foreground"}`}
               >
                 Following
               </button>
@@ -496,7 +496,7 @@ export function CommunityClient({ initialPosts }: { initialPosts: Post[] }) {
                   onClick={() => setActiveFilter(type)}
                   className={`px-4 py-2 text-xs font-bold rounded-full transition-all whitespace-nowrap ${
                     activeFilter === type
-                      ? "bg-[#3252DF] text-white shadow-md"
+                      ? "bg-primary text-primary-foreground shadow-md"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -659,9 +659,9 @@ export function CommunityClient({ initialPosts }: { initialPosts: Post[] }) {
                             e.stopPropagation();
                             handleOpenComments(post.id);
                           }}
-                          className="flex items-center gap-2 text-muted-foreground hover:text-[#3252DF] transition-colors group"
+                          className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors group"
                         >
-                          <MessageCircle className="h-4 w-4 group-hover:fill-blue-100" />
+                          <MessageCircle className="h-4 w-4 group-hover:fill-foreground/10" />
                           <span className="text-[13px] font-medium">
                             {post._count?.comments || 0}
                           </span>
@@ -722,7 +722,7 @@ export function CommunityClient({ initialPosts }: { initialPosts: Post[] }) {
                         onClick={() => setNewPostType(type)}
                         className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors ${
                           newPostType === type
-                            ? "bg-[#3252DF] text-white"
+                            ? "bg-primary text-primary-foreground"
                             : "bg-secondary text-muted-foreground hover:bg-secondary"
                         }`}
                       >
@@ -776,7 +776,7 @@ export function CommunityClient({ initialPosts }: { initialPosts: Post[] }) {
                         onClick={() => fileInputRef.current?.click()}
                         variant="ghost"
                         size="icon"
-                        className="text-muted-foreground hover:text-[#3252DF] hover:bg-blue-50 rounded-full"
+                        className="text-muted-foreground hover:text-foreground hover:bg-secondary rounded-full"
                       >
                         <ImageIcon className="h-5 w-5" />
                       </Button>
@@ -784,7 +784,7 @@ export function CommunityClient({ initialPosts }: { initialPosts: Post[] }) {
                       <label className="flex items-center gap-2 cursor-pointer">
                         <input
                           type="checkbox"
-                          className="rounded border-border text-[#3252DF] focus:ring-[#3252DF]"
+                          className="rounded border-border text-primary focus:ring-ring"
                           checked={isAnonymous}
                           onChange={(e) => setIsAnonymous(e.target.checked)}
                         />
@@ -800,7 +800,7 @@ export function CommunityClient({ initialPosts }: { initialPosts: Post[] }) {
                           selectedImages.length === 0) ||
                         isSubmitting
                       }
-                      className="bg-[#3252DF] hover:bg-[#2841b3] text-white font-bold rounded-full px-6"
+                      className="bg-primary hover:bg-primary/80 text-primary-foreground font-bold rounded-full px-6"
                     >
                       {isSubmitting ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -835,7 +835,7 @@ export function CommunityClient({ initialPosts }: { initialPosts: Post[] }) {
               >
                 <div className="flex items-center justify-between p-4 border-b border-border shrink-0">
                   <h2 className="text-lg font-black text-foreground flex items-center gap-2">
-                    <MessageCircle className="h-5 w-5 text-[#3252DF]" />
+                    <MessageCircle className="h-5 w-5 text-foreground" />
                     Comments
                   </h2>
                   <Button
@@ -850,7 +850,7 @@ export function CommunityClient({ initialPosts }: { initialPosts: Post[] }) {
                 <div className="flex-1 overflow-y-auto p-4 space-y-4">
                   {isCommentsLoading ? (
                     <div className="flex justify-center p-8">
-                      <Loader2 className="h-6 w-6 animate-spin text-[#3252DF]" />
+                      <Loader2 className="h-6 w-6 animate-spin text-foreground" />
                     </div>
                   ) : comments.length === 0 ? (
                     <div className="text-center p-8 text-muted-foreground">
@@ -891,7 +891,7 @@ export function CommunityClient({ initialPosts }: { initialPosts: Post[] }) {
                   <div className="flex gap-2">
                     <Textarea
                       placeholder="Add a comment..."
-                      className="min-h-[44px] max-h-[120px] py-3 text-sm rounded-2xl resize-none focus-visible:ring-1 focus-visible:ring-[#3252DF]"
+                      className="min-h-[44px] max-h-[120px] py-3 text-sm rounded-2xl resize-none focus-visible:ring-1 focus-visible:ring-ring"
                       value={newCommentContent}
                       onChange={(e) => setNewCommentContent(e.target.value)}
                       onKeyDown={(e) => {
@@ -906,7 +906,7 @@ export function CommunityClient({ initialPosts }: { initialPosts: Post[] }) {
                       disabled={
                         !newCommentContent.trim() || isSubmittingComment
                       }
-                      className="rounded-full bg-[#3252DF] hover:bg-[#2841b3] text-white shrink-0 h-11 px-6 font-bold"
+                      className="rounded-full bg-primary hover:bg-primary/80 text-primary-foreground shrink-0 h-11 px-6 font-bold"
                     >
                       {isSubmittingComment ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
