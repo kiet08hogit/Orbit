@@ -152,6 +152,26 @@ describe('ListingsService', () => {
     });
   });
 
+  describe('backfillEmbeddings', () => {
+    it('re-embeds listings that already have embeddings', async () => {
+      prisma.$queryRaw.mockImplementation(async (strings: TemplateStringsArray) => {
+        const sql = strings.join('');
+        if (sql.includes('embedding IS NULL')) {
+          return [];
+        }
+        return [{ id: 'listing_123', title: 'Lamp', description: 'Warm light' }];
+      });
+      aiService.generateEmbedding.mockResolvedValue(Array(768).fill(0.1));
+      prisma.$executeRaw.mockResolvedValue(1);
+
+      const result = await service.backfillEmbeddings();
+
+      expect(aiService.generateEmbedding).toHaveBeenCalledWith('Lamp. Warm light');
+      expect(prisma.$executeRaw).toHaveBeenCalled();
+      expect(result).toEqual({ message: 'Backfilled 1 out of 1 listings' });
+    });
+  });
+
   describe('getSwipeFeed', () => {
     it('should return active listings excluding user own items and previously interacted items', async () => {
       const clerkUserId = 'user_123';

@@ -30,7 +30,7 @@ import { bullRedisConnection, readRedisSettingsFrom, redisUrl } from './common/c
 
 export function redisCacheOptions(configService: ConfigService) {
     const redis = readRedisSettingsFrom((key) => configService.get(key));
-    const store = createKeyv(redisUrl(redis));
+    const store = createKeyv(redisUrl(redis), { namespace: 'listings' });
     store.on('error', (err) => console.error('Redis cache error:', err));
     return {
         stores: [store],

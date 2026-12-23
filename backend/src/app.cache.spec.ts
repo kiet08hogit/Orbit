@@ -35,4 +35,50 @@ describe('Redis cache', () => {
 
     expect(stored).toBe(true);
   });
+
+  it('clears listing cache entries without deleting unrelated Redis keys', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        ConfigModule.forRoot({ isGlobal: true }),
+        CacheModule.registerAsync({
+          imports: [ConfigModule],
+          inject: [ConfigService],
+          useFactory: (configService: ConfigService) => redisCacheOptions(configService),
+        }),
+      ],
+    }).compile();
+
+    const cache = moduleRef.get<Cache>(CACHE_MANAGER);
+    const suffix = Date.now();
+    const cacheKey = `/listings/all?session-c-clear=${suffix}`;
+    const throttlerHits = `{session-c-${suffix}:throttler}:hits`;
+    const throttlerBlocked = `{session-c-${suffix}:throttler}:blocked`;
+    const bullJobId = `bull:upload-queue:id:session-c-${suffix}`;
+
+    const settings = readRedisSettingsFrom((name) => process.env[name]);
+    const redis = createClient({ url: redisUrl(settings) });
+    await redis.connect();
+
+    try {
+      await cache.set(cacheKey, [{ id: 'listing-1' }], 5000);
+      await redis.set(throttlerHits, '3');
+      await redis.set(throttlerBlocked, '1');
+      await redis.set(bullJobId, '42');
+
+      await cache.clear();
+
+      await expect(cache.get(cacheKey)).resolves.toBeUndefined();
+      await expect(redis.get(throttlerHits)).resolves.toBe('3');
+      await expect(redis.get(throttlerBlocked)).resolves.toBe('1');
+      await expect(redis.get(bullJobId)).resolves.toBe('42');
+    } finally {
+      await redis.del([throttlerHits, throttlerBlocked, bullJobId]);
+      const keys = await redis.keys(`*session-c-clear=${suffix}*`);
+      if (keys.length > 0) {
+        await redis.del(keys);
+      }
+      await redis.quit();
+      await moduleRef.close();
+    }
+  });
 });
