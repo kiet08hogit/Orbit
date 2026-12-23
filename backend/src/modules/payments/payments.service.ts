@@ -232,6 +232,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 if (!this.intentIsFullyRefunded(intent)) {
                     await this.stripe.refunds.create({ payment_intent: transaction.stripePaymentIntentId });
                 }
+                await this.clearHeldPaymentStatus(transaction.id);
                 return { released: true, refunded: true };
             }
 
@@ -246,12 +247,14 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                     if (!this.intentIsFullyRefunded(latest)) {
                         await this.stripe.refunds.create({ payment_intent: transaction.stripePaymentIntentId });
                     }
+                    await this.clearHeldPaymentStatus(transaction.id);
                     return { released: true, refunded: true };
                 }
                 if (latest.status !== 'canceled') {
                     await this.stripe.paymentIntents.cancel(transaction.stripePaymentIntentId);
                 }
             }
+            await this.clearHeldPaymentStatus(transaction.id);
             return { released: true, refunded: false };
         } catch (error: any) {
             if (intent.status === 'succeeded') {
@@ -260,6 +263,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                         expand: ['latest_charge'],
                     });
                     if (this.intentIsFullyRefunded(latest)) {
+                        await this.clearHeldPaymentStatus(transaction.id);
                         return { released: true, refunded: true };
                     }
                 } catch {
@@ -268,6 +272,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             console.error(`Stripe release failed for PaymentIntent ${transaction.stripePaymentIntentId}: ${error.message}`);
             throw new BadGatewayException('Could not release the payment. Please try again.');
         }
+    }
+
+    private async clearHeldPaymentStatus(transactionId: string) {
+        await this.prisma.transaction.updateMany({
+            where: { id: transactionId, paymentStatus: 'PAID_HELD' },
+            data: { paymentStatus: 'UNPAID' },
+        });
     }
 
     private intentIsFullyRefunded(intent: any) {
@@ -635,9 +646,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                     orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] },
                 },
                 data: {
-                    paymentStatus: this.checkoutAuthorizationInProgress(current.orderStatus) || current.paymentStatus === 'PAID_HELD'
-                        ? 'PAID_HELD'
-                        : 'UNPAID',
+                    paymentStatus: 'UNPAID',
                     orderStatus: this.checkoutAuthorizationInProgress(current.orderStatus) || current.paymentStatus === 'PAID_HELD'
                         ? 'REFUNDED'
                         : 'CANCELLED',
@@ -645,6 +654,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                     meetupCodeExpiresAt: null,
                 },
             });
+        } else {
+            await this.clearHeldPaymentStatus(current.id);
         }
 
         await this.releaseListingIfUnowned(current.listingId, current.id);
@@ -702,6 +713,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         }
 
         await this.releaseStripePayment(current);
+        await this.clearHeldPaymentStatus(current.id);
         return 'released';
     }
 
@@ -774,6 +786,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         };
     }
 
+    private paidCheckoutResponse(intent: { id: string }) {
+        return {
+            paymentIntentId: intent.id,
+        };
+    }
+
     private async reuseOpenPayment(buyerId: string, listingId: string) {
         const open = await this.prisma.transaction.findFirst({
             where: {
@@ -793,7 +811,19 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 });
                 if (current && this.checkoutAuthorizationInProgress(current.orderStatus) && current.stripePaymentIntentId) {
                     const intent = await this.stripe.paymentIntents.retrieve(current.stripePaymentIntentId);
-                    return this.checkoutPaymentResponse(intent);
+                    const completed = await this.completeAuthorizedCheckout(current);
+                    if (completed === 'reserved') {
+                        return this.paidCheckoutResponse(intent);
+                    }
+                    if (completed === 'late' || completed === 'lost') {
+                        const raced = await this.prisma.transaction.findUnique({
+                            where: { id: current.id },
+                        });
+                        if (raced) {
+                            await this.finishLateAuthorization(raced);
+                        }
+                    }
+                    return null;
                 }
                 return null;
             }
@@ -830,7 +860,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             if (this.intentIsAuthorized(intent.status)) {
                 const completed = await this.completeAuthorizedCheckout(open);
                 if (completed === 'reserved') {
-                    return this.checkoutPaymentResponse(intent);
+                    return this.paidCheckoutResponse(intent);
                 }
                 if (completed === 'late' || completed === 'lost') {
                     const current = await this.prisma.transaction.findUnique({
@@ -883,7 +913,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             }
         }
         if (completed !== 'reserved') return null;
-        return this.checkoutPaymentResponse(intent);
+        return this.paidCheckoutResponse(intent);
     }
 
     private async reservationEscrowMessageExists(transaction: {
@@ -1098,6 +1128,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             }
         }
 
+        await this.clearHeldPaymentStatus(claimedCheckout.id);
         await this.releaseListingIfUnowned(current.listingId, current.id);
     }
 
@@ -1118,6 +1149,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         }
         if (checkout.stripePaymentIntentId) {
             const intent = await this.stripe.paymentIntents.retrieve(checkout.stripePaymentIntentId);
+            if (this.intentIsAuthorized(intent.status)) {
+                const completed = await this.completeAuthorizedCheckout(checkout);
+                if (completed === 'reserved') {
+                    return this.paidCheckoutResponse(intent);
+                }
+                throw new BadRequestException('Checkout is no longer open');
+            }
             if (!intent.client_secret) {
                 throw new BadRequestException('Checkout is no longer open');
             }
@@ -1178,6 +1216,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         }
 
         if (checkoutReadFailed) {
+            await this.stripe.paymentIntents.cancel(paymentIntent.id).catch(() => undefined);
             if (attachError) throw attachError;
             throw new BadRequestException('Checkout is no longer open');
         }
@@ -1191,7 +1230,17 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             if (intent.status === 'processing') {
                 throw new BadRequestException('Payment is still processing');
             }
-            if (this.intentIsAuthorized(intent.status) || (REUSABLE_INTENT_STATUSES.has(intent.status) && intent.client_secret)) {
+            if (this.intentIsAuthorized(intent.status)) {
+                const completed = await this.completeAuthorizedCheckout({
+                    ...checkout,
+                    stripePaymentIntentId: current.stripePaymentIntentId,
+                });
+                if (completed === 'reserved') {
+                    return this.paidCheckoutResponse(intent);
+                }
+                throw new BadRequestException('Checkout is no longer open');
+            }
+            if (REUSABLE_INTENT_STATUSES.has(intent.status) && intent.client_secret) {
                 return this.checkoutPaymentResponse(intent);
             }
             throw new BadRequestException('Checkout is no longer open');

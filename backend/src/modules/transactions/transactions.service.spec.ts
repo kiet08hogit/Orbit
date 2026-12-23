@@ -968,7 +968,7 @@ describe('TransactionsService', () => {
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.transaction.findUnique
         .mockResolvedValueOnce(heldTx)
-        .mockResolvedValueOnce({ ...heldTx, orderStatus: 'REFUNDED', meetupCode: null });
+        .mockResolvedValueOnce({ ...heldTx, orderStatus: 'REFUNDED', paymentStatus: 'UNPAID', meetupCode: null });
       paymentsService.releaseStripePayment.mockResolvedValueOnce({ released: true, refunded: false });
 
       const result = await service.cancelReservation(buyer.clerkUserId, heldTx.id);
@@ -980,7 +980,7 @@ describe('TransactionsService', () => {
       expect(paymentsService.releaseStripePayment).toHaveBeenCalledWith(heldTx);
       expect(prisma.transaction.update).toHaveBeenCalledWith({
         where: { id: heldTx.id },
-        data: expect.objectContaining({ orderStatus: 'REFUNDED', meetupCode: null }),
+        data: expect.objectContaining({ orderStatus: 'REFUNDED', paymentStatus: 'UNPAID', meetupCode: null }),
       });
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
         where: {
@@ -995,6 +995,7 @@ describe('TransactionsService', () => {
         data: { status: 'ACTIVE' },
       });
       expect(result?.orderStatus).toBe('REFUNDED');
+      expect(result?.paymentStatus).toBe('UNPAID');
     });
 
     it('cancels a direct reservation without calling Stripe', async () => {
@@ -1104,6 +1105,10 @@ describe('TransactionsService', () => {
 
       expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
       expect(paymentsService.releaseStripePayment).toHaveBeenCalledWith(refundedTx);
+      expect(prisma.transaction.update).toHaveBeenCalledWith({
+        where: { id: refundedTx.id },
+        data: expect.objectContaining({ orderStatus: 'REFUNDED', paymentStatus: 'UNPAID' }),
+      });
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
         where: {
           id: refundedTx.listingId,
