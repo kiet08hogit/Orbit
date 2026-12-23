@@ -10,11 +10,36 @@ jobs:
   backend-test:
     runs-on: ubuntu-latest
 
-    # Unit tests mock Prisma, Stripe, Clerk, S3 and Gemini, so CI needs no real credentials.
+    # Most unit tests mock Prisma, Stripe, Clerk, S3 and Gemini.
+    # Migration and upload-queue tests need a local Postgres with pgvector and Redis.
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/orbit
       REDIS_HOST: localhost
       REDIS_PORT: 6379
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: orbit
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
 
     defaults:
       run:

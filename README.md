@@ -777,7 +777,7 @@ cp mobile/.env.example mobile/.env
 cd backend
 npm install --legacy-peer-deps    # required: a transitive peer dep still targets Nest 10
 npx prisma generate
-npx prisma db push                # only against a local database, never shared RDS
+npx prisma migrate deploy         # only against a local database, never shared RDS
 npm run start:dev                 # http://localhost:3000
 ```
 
@@ -887,6 +887,6 @@ flowchart LR
     Push --> M1
 ```
 
-Backend unit tests mock Prisma, Stripe, Clerk, S3, and Gemini, so CI needs no real credentials or database.
+Most backend unit tests mock Prisma, Stripe, Clerk, S3, and Gemini, so CI needs no real credentials. The backend job starts pgvector Postgres and Redis because the migration and upload-queue tests use those local services.
 
 The production target is AWS: Amplify for the web client, ECS Fargate or App Runner for the API, AWS WAF on the load balancer, RDS for Postgres, ElastiCache for Redis, and S3 for uploads. `infra/elasticache-waf.yml` is the ElastiCache replication group and the regional web ACL.
