@@ -611,6 +611,56 @@ describe('PaymentsService', () => {
     });
   });
 
+  describe('releaseStripePayment', () => {
+    const capturedTx = {
+      id: 'tx_1',
+      stripePaymentIntentId: 'pi_1',
+      paymentStatus: 'PAID_HELD',
+    };
+
+    it('refunds a succeeded PaymentIntent', async () => {
+      mockStripe.paymentIntents.retrieve.mockResolvedValueOnce({
+        id: 'pi_1',
+        status: 'succeeded',
+        latest_charge: { refunded: false, amount: 2500, amount_refunded: 0 },
+      });
+      mockStripe.refunds.create.mockResolvedValueOnce({ id: 're_1' });
+
+      await expect(service.releaseStripePayment(capturedTx)).resolves.toEqual({ released: true, refunded: true });
+      expect(mockStripe.refunds.create).toHaveBeenCalledWith({ payment_intent: 'pi_1' });
+    });
+
+    it('treats an already fully refunded succeeded PaymentIntent as released', async () => {
+      mockStripe.paymentIntents.retrieve.mockResolvedValueOnce({
+        id: 'pi_1',
+        status: 'succeeded',
+        latest_charge: { refunded: true, amount: 2500, amount_refunded: 2500 },
+      });
+
+      await expect(service.releaseStripePayment(capturedTx)).resolves.toEqual({ released: true, refunded: true });
+      expect(mockStripe.refunds.create).not.toHaveBeenCalled();
+    });
+
+    it('treats a refund retry as released when Stripe reports the charge already refunded', async () => {
+      mockStripe.paymentIntents.retrieve
+        .mockResolvedValueOnce({
+          id: 'pi_1',
+          status: 'succeeded',
+          latest_charge: { refunded: false, amount: 2500, amount_refunded: 0 },
+        })
+        .mockResolvedValueOnce({
+          id: 'pi_1',
+          status: 'succeeded',
+          latest_charge: { refunded: true, amount: 2500, amount_refunded: 2500 },
+        });
+      mockStripe.refunds.create.mockRejectedValueOnce(new Error('Charge ch_1 has already been refunded.'));
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      await expect(service.releaseStripePayment(capturedTx)).resolves.toEqual({ released: true, refunded: true });
+      consoleError.mockRestore();
+    });
+  });
+
   describe('handleWebhook', () => {
     const body = Buffer.from('{}');
     const tx = { id: 'tx_1', listingId: 'listing_1', buyerId: 'buyer_db', sellerId: 'seller_db', orderStatus: 'PENDING_PAYMENT', paymentStatus: 'UNPAID', stripePaymentIntentId: 'pi_1' };
@@ -828,6 +878,23 @@ describe('PaymentsService', () => {
       expect(prisma.listing.updateMany).not.toHaveBeenCalled();
       expect(notificationsService.createNotification).not.toHaveBeenCalled();
       expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_1');
+    });
+
+    it('acks a late authorization retry after the captured payment was already refunded', async () => {
+      mockStripe.webhooks.constructEvent.mockReturnValueOnce({
+        type: 'payment_intent.amount_capturable_updated',
+        data: { object: { id: 'pi_1' } },
+      });
+      prisma.transaction.findUnique.mockResolvedValueOnce({ ...tx, orderStatus: 'CANCELLED', paymentStatus: 'PAID_HELD' });
+      mockStripe.paymentIntents.retrieve.mockResolvedValueOnce({
+        id: 'pi_1',
+        status: 'succeeded',
+        latest_charge: { refunded: true, amount: 2500, amount_refunded: 2500 },
+      });
+
+      await expect(service.handleWebhook('sig', body)).resolves.toEqual({ received: true });
+      expect(mockStripe.refunds.create).not.toHaveBeenCalled();
+      expect(mockStripe.paymentIntents.cancel).not.toHaveBeenCalled();
     });
 
     it('fails the webhook when a late authorization cannot be released', async () => {

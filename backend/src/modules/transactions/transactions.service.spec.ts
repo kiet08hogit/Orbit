@@ -871,6 +871,34 @@ describe('TransactionsService', () => {
       expect(prisma.listing.updateMany).not.toHaveBeenCalled();
     });
 
+    it('relists the item when a refunded cancel is retried after Stripe already refunded', async () => {
+      const refundedTx = { ...heldTx, orderStatus: 'REFUNDED' };
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(refundedTx)
+        .mockResolvedValueOnce({ ...refundedTx, meetupCode: null });
+      paymentsService.releaseStripePayment.mockResolvedValueOnce({ released: true, refunded: true });
+
+      const result = await service.cancelReservation(buyer.clerkUserId, refundedTx.id);
+
+      expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
+      expect(paymentsService.releaseStripePayment).toHaveBeenCalledWith(refundedTx);
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: refundedTx.listingId,
+          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
+          transactions: {
+            none: {
+              id: { not: refundedTx.id },
+              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+            },
+          },
+        },
+        data: { status: 'ACTIVE' },
+      });
+      expect(result?.orderStatus).toBe('REFUNDED');
+    });
+
     it('relists the item when cancel is retried after the order claim', async () => {
       const cancelledTx = { ...heldTx, paymentStatus: 'UNPAID', orderStatus: 'CANCELLED' };
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
