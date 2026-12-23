@@ -1,4 +1,6 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Inject } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Cache } from 'cache-manager';
 import { PrismaService } from '../../database/prisma.service';
 import { CreateListingDto } from './create-listing.dto';
 import { ListingStatus, InteractionType, ListingCategory } from '@prisma/client';
@@ -13,8 +15,13 @@ export class ListingsService {
         private prisma: PrismaService,
         private storageService: StorageService,
         private aiService: AiService,
-        private chatGateway: ChatGateway
+        private chatGateway: ChatGateway,
+        @Inject(CACHE_MANAGER) private cacheManager: Cache,
     ) { }
+
+    private async clearListingCache() {
+        await this.cacheManager.clear();
+    }
 
     async suggestListingDetails(file: any) {
         if (!file) throw new BadRequestException('Image file is required');
@@ -68,6 +75,7 @@ export class ListingsService {
             console.error("Failed to save AI embedding for listing", error);
         }
 
+        await this.clearListingCache();
         return listing;
     }
 
@@ -230,7 +238,9 @@ export class ListingsService {
         await Promise.all(deletePromises);
         await this.prisma.listingImage.deleteMany({ where: { listingId } });
 
-        return this.prisma.listing.delete({ where: { id: listingId, sellerId: dbUser.id } });
+        const deleted = await this.prisma.listing.delete({ where: { id: listingId, sellerId: dbUser.id } });
+        await this.clearListingCache();
+        return deleted;
     }
     async updateListing(clerkUserId: string, listingId: string, data: Partial<CreateListingDto> & { status?: ListingStatus }) {
         const dbUser = await this.prisma.user.findUnique({ where: { clerkUserId } });
@@ -258,6 +268,7 @@ export class ListingsService {
             }
         }
 
+        await this.clearListingCache();
         return updated;
     }
 
@@ -378,7 +389,7 @@ export class ListingsService {
 
     async backfillEmbeddings() {
         const listings = await this.prisma.$queryRaw<{id: string, title: string, description: string}[]>`
-            SELECT id, title, description FROM "Listing" WHERE embedding IS NULL
+            SELECT id, title, description FROM "Listing"
         `;
 
         let updated = 0;

@@ -5,6 +5,7 @@ import { StorageService } from '../storage/storage.service';
 import { AiService } from '../ai/ai.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { NotFoundException } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { InteractionType, ListingStatus, ListingCategory } from '@prisma/client';
 
 describe('ListingsService', () => {
@@ -13,6 +14,7 @@ describe('ListingsService', () => {
   let storageService: any;
   let aiService: any;
   let chatGateway: any;
+  let cacheManager: { clear: jest.Mock; stores: any[] };
 
   beforeEach(async () => {
     const mockPrisma = {
@@ -57,6 +59,11 @@ describe('ListingsService', () => {
       },
     };
 
+    cacheManager = {
+      clear: jest.fn(),
+      stores: [],
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ListingsService,
@@ -64,6 +71,7 @@ describe('ListingsService', () => {
         { provide: StorageService, useValue: mockStorageService },
         { provide: AiService, useValue: mockAiService },
         { provide: ChatGateway, useValue: mockChatGateway },
+        { provide: CACHE_MANAGER, useValue: cacheManager },
       ],
     }).compile();
 
@@ -114,6 +122,53 @@ describe('ListingsService', () => {
       expect(aiService.generateEmbedding).toHaveBeenCalled();
       expect(prisma.$executeRaw).toHaveBeenCalled();
       expect(storageService.saveFile).toHaveBeenCalledWith(files[0]);
+      expect(cacheManager.clear).toHaveBeenCalled();
+    });
+  });
+
+  describe('listing cache', () => {
+    it('clears cached listing entries after an update', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'db_user_123' });
+      prisma.listing.update.mockResolvedValue({
+        id: 'listing_123',
+        title: 'Lamp',
+        description: 'Warm light',
+      });
+
+      await service.updateListing('user_123', 'listing_123', { title: 'Lamp' });
+
+      expect(cacheManager.clear).toHaveBeenCalled();
+    });
+
+    it('clears cached listing entries after a delete', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'db_user_123' });
+      prisma.listingImage.findMany.mockResolvedValue([]);
+      prisma.listingImage.deleteMany.mockResolvedValue({ count: 0 });
+      prisma.listing.delete.mockResolvedValue({ id: 'listing_123' });
+
+      await service.deleteListing('user_123', 'listing_123');
+
+      expect(cacheManager.clear).toHaveBeenCalled();
+    });
+  });
+
+  describe('backfillEmbeddings', () => {
+    it('re-embeds listings that already have embeddings', async () => {
+      prisma.$queryRaw.mockImplementation(async (strings: TemplateStringsArray) => {
+        const sql = strings.join('');
+        if (sql.includes('embedding IS NULL')) {
+          return [];
+        }
+        return [{ id: 'listing_123', title: 'Lamp', description: 'Warm light' }];
+      });
+      aiService.generateEmbedding.mockResolvedValue(Array(768).fill(0.1));
+      prisma.$executeRaw.mockResolvedValue(1);
+
+      const result = await service.backfillEmbeddings();
+
+      expect(aiService.generateEmbedding).toHaveBeenCalledWith('Lamp. Warm light');
+      expect(prisma.$executeRaw).toHaveBeenCalled();
+      expect(result).toEqual({ message: 'Backfilled 1 out of 1 listings' });
     });
   });
 

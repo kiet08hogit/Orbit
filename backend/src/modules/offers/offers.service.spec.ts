@@ -131,6 +131,47 @@ describe('OffersService', () => {
       expect(chatService.createMessage).toHaveBeenCalledWith(
         buyer.clerkUserId, 'conv-1', 'I have made an offer of $80 for this item.',
       );
+      expect(prisma.conversation.findFirst).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { members: { some: { userId: buyer.id } } },
+            { members: { some: { userId: seller.id } } },
+          ],
+        },
+      });
+      expect(prisma.conversation.create).toHaveBeenCalledWith({
+        data: {
+          members: {
+            create: [
+              { userId: buyer.id },
+              { userId: seller.id },
+            ],
+          },
+        },
+      });
+    });
+
+    it('reuses the conversation already shared by the buyer and seller', async () => {
+      prisma.user.findUnique.mockResolvedValue(buyer);
+      prisma.listing.findUnique.mockResolvedValue(listing);
+      prisma.offer.findFirst.mockResolvedValue(null);
+      prisma.offer.create.mockResolvedValue({ id: 'offer-2', price: 80 });
+      prisma.conversation.findFirst.mockResolvedValue({ id: 'conv-existing' });
+
+      await service.createOffer(buyer.clerkUserId, { listingId: listing.id, price: 80 });
+
+      expect(prisma.conversation.findFirst).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { members: { some: { userId: buyer.id } } },
+            { members: { some: { userId: seller.id } } },
+          ],
+        },
+      });
+      expect(prisma.conversation.create).not.toHaveBeenCalled();
+      expect(chatService.createMessage).toHaveBeenCalledWith(
+        buyer.clerkUserId, 'conv-existing', 'I have made an offer of $80 for this item.',
+      );
     });
 
     it('still returns the offer when the chat message fails', async () => {

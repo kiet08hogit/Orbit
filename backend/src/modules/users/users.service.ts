@@ -243,8 +243,35 @@ export class UsersService {
     }
 
     async deleteUserByClerkId(clerkUserId: string) {
-        return this.prisma.user.delete({
-            where: { clerkUserId },
+        const user = await this.prisma.user.findUnique({ where: { clerkUserId } });
+        if (!user) {
+            const error: any = new Error('User not found');
+            error.code = 'P2025';
+            throw error;
+        }
+
+        await this.prisma.verificationCode.deleteMany({
+            where: { userId: user.id },
+        });
+
+        return this.prisma.user.update({
+            where: { id: user.id },
+            data: {
+                clerkUserId: `deleted-${user.id}`,
+                email: `deleted-${user.id}@deleted.invalid`,
+                name: 'Deleted user',
+                username: null,
+                bio: null,
+                avatarUrl: null,
+                major: null,
+                classYear: null,
+                university: null,
+                stripeAccountId: null,
+                stripeAccountLinked: false,
+                isEduVerified: false,
+                isBanned: true,
+                onboardingComplete: false,
+            },
         });
     }
 
@@ -268,10 +295,15 @@ export class UsersService {
             }
         });
 
+        const from = process.env.RESEND_FROM?.trim();
+        if (!from || from.includes('resend.dev')) {
+            throw new BadRequestException('Verification email must be sent from a verified domain.');
+        }
+
         const resend = new Resend(process.env.RESEND_API_KEY);
         try {
-            await resend.emails.send({
-                from: 'Orbit <onboarding@resend.dev>',
+            const { error } = await resend.emails.send({
+                from,
                 to: email,
                 subject: 'Verify your .edu email for Orbit',
                 html: `
@@ -280,8 +312,13 @@ export class UsersService {
                     <p>This code will expire in 15 minutes.</p>
                 `
             });
+            if (error) {
+                console.error('[EDU VERIFICATION] Failed to send email via Resend:', error);
+                throw new BadRequestException('Failed to send verification email. Please ensure your email is correct and try again.');
+            }
             console.log(`[EDU VERIFICATION] Sent email to ${email} successfully.`);
         } catch (error) {
+            if (error instanceof BadRequestException) throw error;
             console.error('[EDU VERIFICATION] Failed to send email via Resend:', error);
             throw new BadRequestException('Failed to send verification email. Please ensure your email is correct and try again.');
         }
@@ -292,6 +329,10 @@ export class UsersService {
     async verifyEduCode(clerkUserId: string, code: string) {
         const user = await this.prisma.user.findUnique({ where: { clerkUserId } });
         if (!user) throw new NotFoundException('User not found');
+
+        if (typeof code !== 'string' || !/^\d{6}$/.test(code)) {
+            throw new BadRequestException('Invalid or expired verification code.');
+        }
 
         const verificationRecord = await this.prisma.verificationCode.findFirst({
             where: {

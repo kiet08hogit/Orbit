@@ -101,3 +101,54 @@ describe('ChatService membership', () => {
       .rejects.toThrow(NotFoundException);
   });
 });
+
+describe('ChatService meetup detection', () => {
+  const invoke = jest.fn();
+  const withStructuredOutput = jest.fn(() => ({ invoke }));
+  let constructedModel: string | undefined;
+
+  class ChatGoogleGenerativeAI {
+    model: string;
+
+    constructor(fields: { model?: string; apiKey?: string }) {
+      this.model = fields.model!.replace(/^models\//, '');
+      constructedModel = this.model;
+    }
+
+    withStructuredOutput = withStructuredOutput;
+  }
+
+  beforeEach(() => {
+    jest.resetModules();
+    invoke.mockReset();
+    withStructuredOutput.mockClear();
+    constructedModel = undefined;
+    process.env.GEMINI_API_KEY = 'gemini-test-key';
+    jest.doMock('@langchain/google-genai', () => ({ ChatGoogleGenerativeAI }));
+    jest.doMock('zod', () => ({
+      z: {
+        object: () => ({ describe: () => ({}) }),
+        boolean: () => ({ describe: () => ({}) }),
+        string: () => ({ nullable: () => ({ describe: () => ({}) }) }),
+      },
+    }));
+  });
+
+  it('detects meetups with a current Flash model', async () => {
+    invoke.mockResolvedValue({ isMeetupProposal: false, location: null, time: null });
+    const { ChatService } = require('./chat.service');
+    const service = new ChatService(
+      {
+        conversation: { findUnique: jest.fn() },
+        transaction: { findFirst: jest.fn() },
+      },
+      { add: jest.fn() },
+    );
+
+    await service.detectMeetupProposal('clerk-member', 'convo-1', 'meet at the library tomorrow at 3pm');
+
+    expect(constructedModel).toBe('gemini-3.8-flash');
+    expect(withStructuredOutput).toHaveBeenCalled();
+    expect(invoke).toHaveBeenCalled();
+  });
+});

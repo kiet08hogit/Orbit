@@ -57,7 +57,7 @@ export class WebhooksController {
             }
         }
 
-        // Sync Clerk deletion to Postgres
+        // Anonymize the local user when Clerk deletes the account
         if (eventType === 'user.deleted') {
             const { id } = evt.data;
             try {

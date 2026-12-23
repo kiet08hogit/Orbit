@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { BadRequestException } from '@nestjs/common';
 import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
 import { UsersService } from './users.service';
@@ -6,12 +7,28 @@ import { PrismaService } from '../../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 
+const resendSend = jest.fn();
+jest.mock('resend', () => ({
+  Resend: jest.fn().mockImplementation(() => ({
+    emails: { send: resendSend },
+  })),
+}));
+
 describe('UsersService', () => {
   let service: UsersService;
-  let prisma: { user: { update: jest.Mock } };
+  let prisma: {
+    user: { update: jest.Mock; findUnique: jest.Mock; delete: jest.Mock };
+    verificationCode: { create: jest.Mock; findFirst: jest.Mock; deleteMany: jest.Mock };
+  };
 
   beforeEach(async () => {
-    prisma = { user: { update: jest.fn() } };
+    prisma = {
+      user: { update: jest.fn(), findUnique: jest.fn(), delete: jest.fn() },
+      verificationCode: { create: jest.fn(), findFirst: jest.fn(), deleteMany: jest.fn() },
+    };
+    resendSend.mockReset();
+    process.env.RESEND_API_KEY = 're_test';
+    process.env.RESEND_FROM = 'Orbit <verify@orbit.example.edu>';
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -49,6 +66,98 @@ describe('UsersService', () => {
           bio: 'Selling a lamp',
           notifyMeetups: false,
         },
+      });
+    });
+  });
+
+  describe('verifyEduCode', () => {
+    it.each([undefined, '', '12345', '1234567', 'abcdef', '12 456'])(
+      'rejects a missing or non-six-digit code %p without looking it up',
+      async (code) => {
+        prisma.user.findUnique.mockResolvedValue({ id: 'user-1', clerkUserId: 'clerk-1' });
+
+        await expect(service.verifyEduCode('clerk-1', code as string))
+          .rejects.toThrow(BadRequestException);
+        expect(prisma.verificationCode.findFirst).not.toHaveBeenCalled();
+        expect(prisma.user.update).not.toHaveBeenCalled();
+      },
+    );
+
+    it('accepts a matching six-digit code', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'user-1', clerkUserId: 'clerk-1' });
+      prisma.verificationCode.findFirst.mockResolvedValue({ id: 'code-1', code: '123456' });
+      prisma.user.update.mockResolvedValue({ id: 'user-1', isEduVerified: true });
+      prisma.verificationCode.deleteMany.mockResolvedValue({ count: 1 });
+
+      await expect(service.verifyEduCode('clerk-1', '123456')).resolves.toEqual({ verified: true });
+      expect(prisma.verificationCode.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ userId: 'user-1', code: '123456' }),
+      }));
+    });
+  });
+
+  describe('sendEduVerification', () => {
+    const eduUser = { id: 'user-1', clerkUserId: 'clerk-1', email: 'alex@uic.edu' };
+
+    beforeEach(() => {
+      prisma.user.findUnique.mockResolvedValue(eduUser);
+      prisma.verificationCode.create.mockResolvedValue({ id: 'code-1' });
+    });
+
+    it('sends from the configured verified domain', async () => {
+      resendSend.mockResolvedValue({ data: { id: 'email-1' }, error: null });
+
+      await expect(service.sendEduVerification('clerk-1'))
+        .resolves.toEqual({ message: 'Verification code sent!' });
+
+      expect(resendSend).toHaveBeenCalledWith(expect.objectContaining({
+        from: 'Orbit <verify@orbit.example.edu>',
+        to: 'alex@uic.edu',
+      }));
+      expect(resendSend.mock.calls[0][0].from).not.toContain('resend.dev');
+    });
+
+    it('treats a Resend error payload as a failed send', async () => {
+      resendSend.mockResolvedValue({
+        data: null,
+        error: { message: 'Domain not verified', name: 'validation_error' },
+      });
+
+      await expect(service.sendEduVerification('clerk-1')).rejects.toThrow(BadRequestException);
+    });
+
+    it('refuses to send from the Resend test domain', async () => {
+      process.env.RESEND_FROM = 'Orbit <onboarding@resend.dev>';
+
+      await expect(service.sendEduVerification('clerk-1')).rejects.toThrow(BadRequestException);
+      expect(resendSend).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('deleteUserByClerkId', () => {
+    it('anonymizes the account instead of deleting the row', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'user-1',
+        clerkUserId: 'clerk-1',
+        email: 'alex@uic.edu',
+      });
+      prisma.verificationCode.deleteMany.mockResolvedValue({ count: 1 });
+      prisma.user.update.mockResolvedValue({ id: 'user-1' });
+
+      await service.deleteUserByClerkId('clerk-1');
+
+      expect(prisma.user.delete).not.toHaveBeenCalled();
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'user-1' },
+        data: expect.objectContaining({
+          email: 'deleted-user-1@deleted.invalid',
+          clerkUserId: 'deleted-user-1',
+          name: 'Deleted user',
+          username: null,
+          stripeAccountId: null,
+          isEduVerified: false,
+          isBanned: true,
+        }),
       });
     });
   });
