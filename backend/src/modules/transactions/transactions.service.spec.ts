@@ -762,7 +762,7 @@ describe('TransactionsService', () => {
         stripePaymentIntentId: 'pi_1',
         orderStatus: 'PENDING_PAYMENT',
       });
-      prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.transaction.updateMany.mockResolvedValue({ count: 0 });
 
       await expect(service.cancelReservation('buyer_clerk', 'tx_1'))
         .rejects.toThrow('This reservation can no longer be cancelled');
@@ -811,11 +811,11 @@ describe('TransactionsService', () => {
           stripePaymentIntentId: 'pi_1',
           orderStatus: 'PENDING_PAYMENT',
         })
-        .mockResolvedValueOnce({
+        .mockResolvedValue({
           id: 'tx_1',
           orderStatus: 'CANCELLED',
         });
-      prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.transaction.updateMany.mockResolvedValue({ count: 0 });
 
       await expect(service.cancelReservation('buyer_clerk', 'tx_1')).resolves.toEqual({ success: true });
       expect(prisma.listing.updateMany).not.toHaveBeenCalled();
@@ -854,6 +854,59 @@ describe('TransactionsService', () => {
           paymentStatus: 'PAID_HELD',
         },
         data: expect.objectContaining({ orderStatus: 'REFUNDED', paymentStatus: 'UNPAID' }),
+      });
+    });
+
+    it('completes cancel after Stripe release even if payment status changes', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db' });
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce({
+          id: 'tx_1',
+          buyerId: 'buyer_db',
+          sellerId: 'seller_db',
+          listingId: 'listing_1',
+          paymentMethod: 'STRIPE',
+          paymentStatus: 'UNPAID',
+          stripePaymentIntentId: 'pi_1',
+          orderStatus: 'PENDING_PAYMENT',
+        })
+        .mockResolvedValueOnce({
+          id: 'tx_1',
+          buyerId: 'buyer_db',
+          sellerId: 'seller_db',
+          listingId: 'listing_1',
+          paymentMethod: 'STRIPE',
+          paymentStatus: 'UNPAID',
+          stripePaymentIntentId: 'pi_1',
+          orderStatus: 'PENDING_PAYMENT',
+        })
+        .mockResolvedValueOnce({
+          id: 'tx_1',
+          buyerId: 'buyer_db',
+          sellerId: 'seller_db',
+          listingId: 'listing_1',
+          paymentMethod: 'STRIPE',
+          paymentStatus: 'PAID_HELD',
+          stripePaymentIntentId: 'pi_1',
+          orderStatus: 'PAID_PENDING_MEETUP',
+        });
+      prisma.transaction.updateMany
+        .mockResolvedValueOnce({ count: 0 })
+        .mockResolvedValueOnce({ count: 1 });
+
+      await expect(service.cancelReservation('buyer_clerk', 'tx_1')).resolves.toEqual({ success: true });
+
+      expect(prisma.transaction.updateMany).toHaveBeenLastCalledWith({
+        where: {
+          id: 'tx_1',
+          orderStatus: { in: ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] },
+          paymentStatus: 'PAID_HELD',
+        },
+        data: expect.objectContaining({ orderStatus: 'REFUNDED', paymentStatus: 'UNPAID' }),
+      });
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: listingWithNoOpenCheckout('listing_1', ['PENDING_PAYMENT', 'RESERVED']),
+        data: { status: 'ACTIVE' },
       });
     });
   });
