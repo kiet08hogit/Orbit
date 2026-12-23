@@ -1087,29 +1087,51 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             },
         });
 
-        const attached = await this.prisma.transaction.updateMany({
-            where: {
-                id: checkout.id,
-                orderStatus: 'PENDING_PAYMENT',
-                stripePaymentIntentId: null,
-            },
-            data: { stripePaymentIntentId: paymentIntent.id },
-        });
-        if (attached.count === 1) {
+        let attachedCount = 0;
+        let attachError: unknown = null;
+        try {
+            attachedCount = (await this.prisma.transaction.updateMany({
+                where: {
+                    id: checkout.id,
+                    orderStatus: 'PENDING_PAYMENT',
+                    stripePaymentIntentId: null,
+                },
+                data: { stripePaymentIntentId: paymentIntent.id },
+            })).count;
+        } catch (error) {
+            attachError = error;
+        }
+        if (attachedCount === 1) {
+            return this.checkoutPaymentResponse(paymentIntent);
+        }
+
+        let current: { orderStatus: string; stripePaymentIntentId: string | null } | null = null;
+        try {
+            current = await this.prisma.transaction.findUnique({
+                where: { id: checkout.id },
+            });
+        } catch {
+            current = null;
+        }
+
+        if (
+            attachError
+            && current?.orderStatus === 'PENDING_PAYMENT'
+            && current.stripePaymentIntentId === paymentIntent.id
+        ) {
             return this.checkoutPaymentResponse(paymentIntent);
         }
 
         await this.stripe.paymentIntents.cancel(paymentIntent.id).catch(() => undefined);
-        const current = await this.prisma.transaction.findUnique({
-            where: { id: checkout.id },
-        });
-        if (!current || current.orderStatus !== 'PENDING_PAYMENT' || !current.stripePaymentIntentId) {
+        if (current?.orderStatus === 'PENDING_PAYMENT' && current.stripePaymentIntentId) {
+            const intent = await this.stripe.paymentIntents.retrieve(current.stripePaymentIntentId);
+            if (this.intentIsAuthorized(intent.status) || (REUSABLE_INTENT_STATUSES.has(intent.status) && intent.client_secret)) {
+                return this.checkoutPaymentResponse(intent);
+            }
             throw new BadRequestException('Checkout is no longer open');
         }
-
-        const intent = await this.stripe.paymentIntents.retrieve(current.stripePaymentIntentId);
-        if (this.intentIsAuthorized(intent.status) || (REUSABLE_INTENT_STATUSES.has(intent.status) && intent.client_secret)) {
-            return this.checkoutPaymentResponse(intent);
+        if (attachError && (!current || (current.orderStatus === 'PENDING_PAYMENT' && !current.stripePaymentIntentId))) {
+            throw attachError;
         }
         throw new BadRequestException('Checkout is no longer open');
     }
