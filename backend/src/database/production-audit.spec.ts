@@ -10,11 +10,13 @@ describe('production dependency audit', () => {
       encoding: 'utf8',
     });
 
-    const report = JSON.parse(result.stdout || '{}');
-    const counts = report.metadata?.vulnerabilities ?? {};
+    expect(result.error).toBeUndefined();
+    const report = JSON.parse(result.stdout);
+    const counts = report.metadata?.vulnerabilities;
+    expect(counts).toEqual(expect.any(Object));
 
-    expect(counts.moderate ?? 0).toBe(0);
-    expect(counts.high ?? 0).toBe(0);
-    expect(counts.critical ?? 0).toBe(0);
+    expect(counts.moderate).toBe(0);
+    expect(counts.high).toBe(0);
+    expect(counts.critical).toBe(0);
   }, 60000);
 });
