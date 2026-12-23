@@ -12,10 +12,18 @@ function withDatabase(url: string, database: string): string {
   return parsed.toString();
 }
 
+function assertLocalAdminHost(url: string) {
+  const hostname = new URL(url).hostname.replace(/^\[|\]$/g, '');
+  if (hostname !== 'localhost' && hostname !== '127.0.0.1' && hostname !== '::1') {
+    throw new Error(`MIGRATE_TEST_ADMIN_URL must point at a local Postgres host, got ${hostname}`);
+  }
+}
+
 function resolveMigrateUrls(): { adminUrl: string; testUrl: string } {
   // Never derive this from DATABASE_URL. Local .env points at shared RDS,
   // and some shells export a dummy localhost URL that must not be migrated.
   const adminUrl = process.env.MIGRATE_TEST_ADMIN_URL?.trim() || LOCAL_ADMIN_URL;
+  assertLocalAdminHost(adminUrl);
   return {
     adminUrl: withDatabase(adminUrl, 'postgres'),
     testUrl: withDatabase(adminUrl, TEST_DB),
