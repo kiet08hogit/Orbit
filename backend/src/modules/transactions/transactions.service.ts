@@ -109,36 +109,55 @@ export class TransactionsService {
             throw new ForbiddenException('You are not part of this transaction.');
         }
 
-        const cancellable = ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'];
-        if (!cancellable.includes(transaction.orderStatus)) {
+        const cancellable: Array<'PENDING_PAYMENT' | 'PENDING_MEETUP' | 'PAID_PENDING_MEETUP' | 'MEETING_STARTED'> = ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'];
+        if (!cancellable.includes(transaction.orderStatus as typeof cancellable[number])) {
+            throw new BadRequestException('This reservation can no longer be cancelled.');
+        }
+
+        const claimedStatus = transaction.paymentMethod === 'STRIPE' && transaction.paymentStatus === 'PAID_HELD'
+            ? 'REFUNDED'
+            : 'CANCELLED';
+
+        const claimed = await this.prisma.transaction.updateMany({
+            where: { id: transaction.id, orderStatus: { in: cancellable } },
+            data: { orderStatus: claimedStatus },
+        });
+        if (claimed.count !== 1) {
             throw new BadRequestException('This reservation can no longer be cancelled.');
         }
 
         let refunded = false;
         if (transaction.paymentMethod === 'STRIPE') {
-            const release = await this.paymentsService.releaseStripePayment(transaction);
-            refunded = Boolean(release.refunded);
+            try {
+                const release = await this.paymentsService.releaseStripePayment(transaction);
+                refunded = Boolean(release.refunded);
+            } catch (error) {
+                await this.prisma.transaction.updateMany({
+                    where: { id: transaction.id, orderStatus: claimedStatus },
+                    data: { orderStatus: transaction.orderStatus },
+                });
+                throw error;
+            }
         }
 
         const orderStatus = refunded || transaction.paymentStatus === 'PAID_HELD' ? 'REFUNDED' : 'CANCELLED';
 
-        const [updated] = await this.prisma.$transaction([
-            this.prisma.transaction.update({
-                where: { id: transaction.id },
-                data: {
-                    orderStatus,
-                    meetupCode: null,
-                    meetupCodeExpiresAt: null,
-                    meetupLocation: null,
-                    meetupTime: null,
-                    meetupStatus: 'CANCELLED',
-                }
-            }),
-            this.prisma.listing.updateMany({
-                where: { id: transaction.listingId, status: { in: ['PENDING_PAYMENT', 'RESERVED'] } },
-                data: { status: 'ACTIVE' }
-            })
-        ]);
+        await this.prisma.transaction.update({
+            where: { id: transaction.id },
+            data: {
+                orderStatus,
+                meetupCode: null,
+                meetupCodeExpiresAt: null,
+                meetupLocation: null,
+                meetupTime: null,
+                meetupStatus: 'CANCELLED',
+            }
+        });
+        await this.prisma.listing.updateMany({
+            where: { id: transaction.listingId, status: { in: ['PENDING_PAYMENT', 'RESERVED'] } },
+            data: { status: 'ACTIVE' }
+        });
+        const updated = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
 
         const otherUserId = transaction.buyerId === user.id ? transaction.sellerId : transaction.buyerId;
         await this.notificationsService.createNotification({
@@ -167,16 +186,22 @@ export class TransactionsService {
         if (transaction.sellerId !== seller.id) throw new ForbiddenException('Not your transaction');
         if (transaction.paymentMethod !== 'DIRECT') throw new BadRequestException('Can only mark direct payments as sold manually');
 
-        await this.prisma.$transaction([
-            this.prisma.transaction.update({
-                where: { id: transaction.id },
-                data: { orderStatus: 'COMPLETED_BY_SELLER' }
-            }),
-            this.prisma.listing.update({
-                where: { id: transaction.listingId },
-                data: { status: 'SOLD' }
-            })
-        ]);
+        const claimed = await this.prisma.transaction.updateMany({
+            where: {
+                id: transaction.id,
+                paymentMethod: 'DIRECT',
+                orderStatus: { in: ['PENDING_MEETUP', 'MEETING_STARTED'] },
+            },
+            data: { orderStatus: 'COMPLETED_BY_SELLER' },
+        });
+        if (claimed.count !== 1) {
+            throw new BadRequestException('This reservation can no longer be marked as sold.');
+        }
+
+        await this.prisma.listing.updateMany({
+            where: { id: transaction.listingId, status: 'RESERVED' },
+            data: { status: 'SOLD' },
+        });
 
         return { success: true };
     }
@@ -213,8 +238,11 @@ export class TransactionsService {
         const code = this.generateMeetupCode();
         const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
 
-        transaction = await this.prisma.transaction.update({
-            where: { id: transaction.id },
+        const started = await this.prisma.transaction.updateMany({
+            where: {
+                id: transaction.id,
+                orderStatus: { in: ['PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] },
+            },
             data: {
                 orderStatus: 'MEETING_STARTED',
                 meetupCode: code,
@@ -223,6 +251,11 @@ export class TransactionsService {
                 meetupLastSentAt: new Date(),
             }
         });
+        if (started.count !== 1) {
+            throw new NotFoundException('No active reservation found to start meetup');
+        }
+        transaction = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
+        if (!transaction) throw new NotFoundException('No active reservation found to start meetup');
 
         this.chatGateway.sendMeetupCode(buyer.clerkUserId, {
             transactionId: transaction.id,
@@ -331,8 +364,11 @@ export class TransactionsService {
                 });
             }
         } else {
-            await this.prisma.transaction.update({
-                where: { id: transaction.id },
+            const confirmed = await this.prisma.transaction.updateMany({
+                where: {
+                    id: transaction.id,
+                    orderStatus: { in: ['PENDING_MEETUP', 'MEETING_STARTED'] },
+                },
                 data: {
                     orderStatus: 'MEETUP_CONFIRMED',
                     meetupVerifiedAt: new Date(),
@@ -340,6 +376,9 @@ export class TransactionsService {
                     meetupCodeExpiresAt: null
                 }
             });
+            if (confirmed.count !== 1) {
+                throw new BadRequestException('This reservation can no longer be confirmed.');
+            }
         }
 
         this.chatGateway.sendMeetupConfirmed(transaction.buyer.clerkUserId, seller.clerkUserId, {
@@ -521,7 +560,7 @@ export class TransactionsService {
                     { sellerId: user.id }
                 ],
                 orderStatus: {
-                    in: ['COMPLETED', 'CANCELLED', 'EXPIRED', 'DECLINED', 'PAID_PENDING_MEETUP', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER']
+                    in: ['COMPLETED', 'CANCELLED', 'EXPIRED', 'DECLINED', 'REFUNDED', 'PAID_PENDING_MEETUP', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER']
                 }
             },
             include: {
