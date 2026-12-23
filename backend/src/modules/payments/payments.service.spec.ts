@@ -31,6 +31,30 @@ const mockStripe = {
 jest.mock('stripe', () => jest.fn().mockImplementation(() => mockStripe));
 
 const OCCUPYING_ORDER_STATUSES = ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'];
+const CLOSED_CHECKOUT_STATUSES = ['CANCELLED', 'EXPIRED', 'REFUNDED'];
+
+function listingReleaseWhere(listingId?: string) {
+  return {
+    ...(listingId ? { id: listingId } : {}),
+    status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
+    AND: [
+      {
+        transactions: {
+          none: {
+            orderStatus: { in: OCCUPYING_ORDER_STATUSES },
+          },
+        },
+      },
+      {
+        transactions: {
+          some: {
+            orderStatus: { in: CLOSED_CHECKOUT_STATUSES },
+          },
+        },
+      },
+    ],
+  };
+}
 
 function listingOwnedWhere(listingId: string, transactionId: string, status: string | { in: string[] }) {
   return {
@@ -392,12 +416,7 @@ describe('PaymentsService', () => {
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
         where: {
           id: listing.id,
-          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          transactions: {
-            none: {
-              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
-            },
-          },
+          ...listingReleaseWhere(),
         },
         data: { status: 'ACTIVE' },
       });
@@ -559,12 +578,7 @@ describe('PaymentsService', () => {
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
         where: {
           id: listing.id,
-          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          transactions: {
-            none: {
-              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
-            },
-          },
+          ...listingReleaseWhere(),
         },
         data: { status: 'ACTIVE' },
       });
@@ -595,6 +609,20 @@ describe('PaymentsService', () => {
       prisma.listing.findUnique.mockResolvedValue({ ...listing, status });
 
       await expect(service.createPaymentIntent(buyer.clerkUserId, listing.id)).rejects.toThrow(BadRequestException);
+      expect(mockStripe.paymentIntents.create).not.toHaveBeenCalled();
+    });
+
+    it('does not reopen a seller-set RESERVED listing that has no checkout', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique.mockResolvedValue({ ...listing, status: 'RESERVED' });
+
+      await expect(service.createPaymentIntent(buyer.clerkUserId, listing.id))
+        .rejects.toThrow('Listing is not active (Status: RESERVED)');
+      expect(prisma.listing.findMany).toHaveBeenCalledWith({
+        where: listingReleaseWhere(listing.id),
+        select: { id: true },
+      });
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
       expect(mockStripe.paymentIntents.create).not.toHaveBeenCalled();
     });
 
@@ -929,7 +957,7 @@ describe('PaymentsService', () => {
       expect(mockStripe.paymentIntents.create).toHaveBeenCalled();
     });
 
-    it('relists a PENDING_PAYMENT listing that has no occupying checkout and starts a new hold', async () => {
+    it('relists a PENDING_PAYMENT listing left by a closed checkout and starts a new hold', async () => {
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.listing.findUnique
         .mockResolvedValueOnce({ ...listing, status: 'PENDING_PAYMENT' })
@@ -945,15 +973,7 @@ describe('PaymentsService', () => {
 
       expect(result).toEqual({ clientSecret: 'secret_1', paymentIntentId: 'pi_1' });
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: {
-          id: listing.id,
-          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          transactions: {
-            none: {
-              orderStatus: { in: OCCUPYING_ORDER_STATUSES },
-            },
-          },
-        },
+        where: listingReleaseWhere(listing.id),
         data: { status: 'ACTIVE' },
       });
       expect(prisma.$transaction).toHaveBeenCalled();
@@ -1373,6 +1393,23 @@ describe('PaymentsService', () => {
       await expect(service.releaseStripePayment(capturedTx)).resolves.toEqual({ released: true, refunded: true });
       consoleError.mockRestore();
     });
+
+    it('treats a cancel retry as released when Stripe already canceled the PaymentIntent', async () => {
+      mockStripe.paymentIntents.retrieve
+        .mockResolvedValueOnce({ id: 'pi_1', status: 'requires_payment_method' })
+        .mockResolvedValueOnce({ id: 'pi_1', status: 'requires_payment_method' })
+        .mockResolvedValueOnce({ id: 'pi_1', status: 'canceled' });
+      mockStripe.paymentIntents.cancel.mockRejectedValueOnce(new Error('You cannot cancel this PaymentIntent because it has a status of canceled.'));
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      await expect(service.releaseStripePayment({
+        id: 'tx_1',
+        stripePaymentIntentId: 'pi_1',
+        paymentStatus: 'UNPAID',
+      })).resolves.toEqual({ released: true, refunded: false });
+      expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_1');
+      consoleError.mockRestore();
+    });
   });
 
   describe('handleWebhook', () => {
@@ -1467,12 +1504,7 @@ describe('PaymentsService', () => {
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
         where: {
           id: tx.listingId,
-          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          transactions: {
-            none: {
-              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
-            },
-          },
+          ...listingReleaseWhere(),
         },
         data: { status: 'ACTIVE' },
       });
@@ -1525,12 +1557,7 @@ describe('PaymentsService', () => {
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
         where: {
           id: tx.listingId,
-          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          transactions: {
-            none: {
-              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
-            },
-          },
+          ...listingReleaseWhere(),
         },
         data: { status: 'ACTIVE' },
       });
@@ -1981,7 +2008,7 @@ describe('PaymentsService', () => {
       });
       mockStripe.paymentIntents.retrieve.mockResolvedValue({ status: 'canceled' });
       prisma.listing.updateMany.mockImplementation(async ({ where }: any) => (
-        where.transactions?.none ? { count: 0 } : { count: 1 }
+        where.AND?.some((part: any) => part.transactions?.none) ? { count: 0 } : { count: 1 }
       ));
 
       await service.expireAbandonedCheckouts();
@@ -1989,12 +2016,7 @@ describe('PaymentsService', () => {
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
         where: {
           id: 'listing_1',
-          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          transactions: {
-            none: {
-              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
-            },
-          },
+          ...listingReleaseWhere(),
         },
         data: { status: 'ACTIVE' },
       });
@@ -2267,7 +2289,7 @@ describe('PaymentsService', () => {
       });
       mockStripe.paymentIntents.retrieve.mockResolvedValue({ status: 'canceled' });
       prisma.listing.updateMany.mockImplementation(async ({ where }: any) => (
-        where.transactions?.none ? { count: 0 } : { count: 1 }
+        where.AND?.some((part: any) => part.transactions?.none) ? { count: 0 } : { count: 1 }
       ));
 
       await service.expireAbandonedCheckouts();
@@ -2275,12 +2297,7 @@ describe('PaymentsService', () => {
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
         where: {
           id: 'listing_1',
-          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          transactions: {
-            none: {
-              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
-            },
-          },
+          ...listingReleaseWhere(),
         },
         data: { status: 'ACTIVE' },
       });
@@ -2335,12 +2352,7 @@ describe('PaymentsService', () => {
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
         where: {
           id: 'listing_1',
-          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          transactions: {
-            none: {
-              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
-            },
-          },
+          ...listingReleaseWhere(),
         },
         data: { status: 'ACTIVE' },
       });
@@ -2380,12 +2392,7 @@ describe('PaymentsService', () => {
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
         where: {
           id: tx.listingId,
-          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          transactions: {
-            none: {
-              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
-            },
-          },
+          ...listingReleaseWhere(),
         },
         data: { status: 'ACTIVE' },
       });
@@ -2416,12 +2423,7 @@ describe('PaymentsService', () => {
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
         where: {
           id: 'listing_1',
-          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          transactions: {
-            none: {
-              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
-            },
-          },
+          ...listingReleaseWhere(),
         },
         data: { status: 'ACTIVE' },
       });
@@ -2464,65 +2466,44 @@ describe('PaymentsService', () => {
       consoleError.mockRestore();
     });
 
-    it('relists a PENDING_PAYMENT listing that has no occupying checkout', async () => {
+    it('relists a PENDING_PAYMENT listing left by a closed checkout', async () => {
       prisma.listing.findMany.mockResolvedValueOnce([{ id: 'listing_1' }]);
 
       await service.expireAbandonedCheckouts();
 
       expect(prisma.listing.findMany).toHaveBeenCalledWith({
-        where: {
-          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          transactions: {
-            none: {
-              orderStatus: { in: OCCUPYING_ORDER_STATUSES },
-            },
-          },
-        },
+        where: listingReleaseWhere(),
         select: { id: true },
       });
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: {
-          id: 'listing_1',
-          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          transactions: {
-            none: {
-              orderStatus: { in: OCCUPYING_ORDER_STATUSES },
-            },
-          },
-        },
+        where: listingReleaseWhere('listing_1'),
         data: { status: 'ACTIVE' },
       });
     });
 
-    it('relists a RESERVED listing that has no occupying checkout', async () => {
+    it('relists a RESERVED listing left by a closed checkout', async () => {
       prisma.listing.findMany.mockResolvedValueOnce([{ id: 'listing_direct' }]);
 
       await service.expireAbandonedCheckouts('listing_direct');
 
       expect(prisma.listing.findMany).toHaveBeenCalledWith({
-        where: {
-          id: 'listing_direct',
-          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          transactions: {
-            none: {
-              orderStatus: { in: OCCUPYING_ORDER_STATUSES },
-            },
-          },
-        },
+        where: listingReleaseWhere('listing_direct'),
         select: { id: true },
       });
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: {
-          id: 'listing_direct',
-          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          transactions: {
-            none: {
-              orderStatus: { in: OCCUPYING_ORDER_STATUSES },
-            },
-          },
-        },
+        where: listingReleaseWhere('listing_direct'),
         data: { status: 'ACTIVE' },
       });
+    });
+
+    it('does not relist a seller-set RESERVED listing that has no checkout', async () => {
+      await service.expireAbandonedCheckouts();
+
+      expect(prisma.listing.findMany).toHaveBeenCalledWith({
+        where: listingReleaseWhere(),
+        select: { id: true },
+      });
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
     });
 
     it('does not reserve a listing a later checkout already claimed', async () => {

@@ -599,6 +599,16 @@ describe('TransactionsService', () => {
       expect(prisma.listing.updateMany).not.toHaveBeenCalled();
     });
 
+    it('does not reserve a seller-set RESERVED listing that has no checkout', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique.mockResolvedValue({ ...activeListing, status: 'RESERVED' });
+
+      await expect(service.createDirectReservation(buyer.clerkUserId, activeListing.id))
+        .rejects.toThrow('Listing is not active (Status: RESERVED)');
+      expect(paymentsService.relistUnownedListingHolds).toHaveBeenCalledWith(activeListing.id);
+      expect(prisma.transaction.create).not.toHaveBeenCalled();
+    });
+
     it('rejects the reservation when another buyer already took the listing', async () => {
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.listing.findUnique.mockResolvedValueOnce(activeListing);
@@ -651,7 +661,7 @@ describe('TransactionsService', () => {
       expect(notificationsService.createNotification).not.toHaveBeenCalled();
     });
 
-    it('relists a RESERVED listing that has no occupying checkout and reserves it', async () => {
+    it('relists a RESERVED listing left by a closed checkout and reserves it', async () => {
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.listing.findUnique
         .mockResolvedValueOnce({ ...activeListing, status: 'RESERVED' })
@@ -990,11 +1000,22 @@ describe('TransactionsService', () => {
         where: {
           id: heldTx.listingId,
           status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          transactions: {
-            none: {
-              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+          AND: [
+            {
+              transactions: {
+                none: {
+                  orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+                },
+              },
             },
-          },
+            {
+              transactions: {
+                some: {
+                  orderStatus: { in: ['CANCELLED', 'EXPIRED', 'REFUNDED'] },
+                },
+              },
+            },
+          ],
         },
         data: { status: 'ACTIVE' },
       });
@@ -1126,11 +1147,22 @@ describe('TransactionsService', () => {
         where: {
           id: refundedTx.listingId,
           status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          transactions: {
-            none: {
-              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+          AND: [
+            {
+              transactions: {
+                none: {
+                  orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+                },
+              },
             },
-          },
+            {
+              transactions: {
+                some: {
+                  orderStatus: { in: ['CANCELLED', 'EXPIRED', 'REFUNDED'] },
+                },
+              },
+            },
+          ],
         },
         data: { status: 'ACTIVE' },
       });
@@ -1152,11 +1184,22 @@ describe('TransactionsService', () => {
         where: {
           id: cancelledTx.listingId,
           status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          transactions: {
-            none: {
-              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+          AND: [
+            {
+              transactions: {
+                none: {
+                  orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+                },
+              },
             },
-          },
+            {
+              transactions: {
+                some: {
+                  orderStatus: { in: ['CANCELLED', 'EXPIRED', 'REFUNDED'] },
+                },
+              },
+            },
+          ],
         },
         data: { status: 'ACTIVE' },
       });
@@ -1171,7 +1214,7 @@ describe('TransactionsService', () => {
         .mockResolvedValueOnce(cancelledTx)
         .mockResolvedValueOnce({ ...cancelledTx, meetupCode: null });
       prisma.listing.updateMany.mockImplementation(async ({ where }: any) => (
-        where.transactions?.none?.orderStatus?.in?.includes('COMPLETED') ? { count: 0 } : { count: 1 }
+        where.AND?.some((part: any) => part.transactions?.none?.orderStatus?.in?.includes('COMPLETED')) ? { count: 0 } : { count: 1 }
       ));
 
       await service.cancelReservation(buyer.clerkUserId, cancelledTx.id);
@@ -1180,11 +1223,22 @@ describe('TransactionsService', () => {
         where: {
           id: cancelledTx.listingId,
           status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          transactions: {
-            none: {
-              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+          AND: [
+            {
+              transactions: {
+                none: {
+                  orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+                },
+              },
             },
-          },
+            {
+              transactions: {
+                some: {
+                  orderStatus: { in: ['CANCELLED', 'EXPIRED', 'REFUNDED'] },
+                },
+              },
+            },
+          ],
         },
         data: { status: 'ACTIVE' },
       });
@@ -1215,7 +1269,7 @@ describe('TransactionsService', () => {
         .mockResolvedValueOnce(cancelledTx)
         .mockResolvedValueOnce({ ...cancelledTx, meetupCode: null });
       prisma.listing.updateMany.mockImplementation(async ({ where }: any) => (
-        where.transactions?.none ? { count: 0 } : { count: 1 }
+        where.AND?.some((part: any) => part.transactions?.none) ? { count: 0 } : { count: 1 }
       ));
 
       await service.cancelReservation(buyer.clerkUserId, cancelledTx.id);
@@ -1224,11 +1278,22 @@ describe('TransactionsService', () => {
         where: {
           id: cancelledTx.listingId,
           status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          transactions: {
-            none: {
-              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+          AND: [
+            {
+              transactions: {
+                none: {
+                  orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+                },
+              },
             },
-          },
+            {
+              transactions: {
+                some: {
+                  orderStatus: { in: ['CANCELLED', 'EXPIRED', 'REFUNDED'] },
+                },
+              },
+            },
+          ],
         },
         data: { status: 'ACTIVE' },
       });

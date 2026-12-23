@@ -15,7 +15,7 @@ const REUSABLE_INTENT_STATUSES = new Set([
     'requires_action',
 ]);
 export const OCCUPYING_ORDER_STATUSES = ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] as const;
-const CLOSED_CHECKOUT_STATUSES = ['CANCELLED', 'EXPIRED', 'REFUNDED'] as const;
+export const CLOSED_CHECKOUT_STATUSES = ['CANCELLED', 'EXPIRED', 'REFUNDED'] as const;
 const RELEASABLE_LISTING_STATUSES = ['PENDING_PAYMENT', 'RESERVED'] as const;
 const ESCROW_RESERVATION_MESSAGE = 'I have reserved this item with a Protected Payment via Orbit Escrow!';
 
@@ -149,15 +149,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
     async relistUnownedListingHolds(listingId?: string) {
         const unowned = await this.prisma.listing.findMany({
-            where: {
-                ...(listingId ? { id: listingId } : {}),
-                status: { in: [...RELEASABLE_LISTING_STATUSES] },
-                transactions: {
-                    none: {
-                        orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
-                    },
-                },
-            },
+            where: this.listingReleaseWhere(listingId),
             select: { id: true },
         });
 
@@ -257,17 +249,19 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             await this.clearHeldPaymentStatus(transaction.id);
             return { released: true, refunded: false };
         } catch (error: any) {
-            if (intent.status === 'succeeded') {
-                try {
-                    const latest = await this.stripe.paymentIntents.retrieve(transaction.stripePaymentIntentId, {
-                        expand: ['latest_charge'],
-                    });
-                    if (this.intentIsFullyRefunded(latest)) {
-                        await this.clearHeldPaymentStatus(transaction.id);
-                        return { released: true, refunded: true };
-                    }
-                } catch {
+            try {
+                const latest = await this.stripe.paymentIntents.retrieve(transaction.stripePaymentIntentId, {
+                    expand: ['latest_charge'],
+                });
+                if (latest.status === 'succeeded' && this.intentIsFullyRefunded(latest)) {
+                    await this.clearHeldPaymentStatus(transaction.id);
+                    return { released: true, refunded: true };
                 }
+                if (latest.status === 'canceled') {
+                    await this.clearHeldPaymentStatus(transaction.id);
+                    return { released: true, refunded: false };
+                }
+            } catch {
             }
             console.error(`Stripe release failed for PaymentIntent ${transaction.stripePaymentIntentId}: ${error.message}`);
             throw new BadGatewayException('Could not release the payment. Please try again.');
@@ -926,15 +920,26 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         return Boolean(existing);
     }
 
-    private listingReleaseWhere(listingId: string) {
+    private listingReleaseWhere(listingId?: string) {
         return {
-            id: listingId,
+            ...(listingId ? { id: listingId } : {}),
             status: { in: [...RELEASABLE_LISTING_STATUSES] },
-            transactions: {
-                none: {
-                    orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
+            AND: [
+                {
+                    transactions: {
+                        none: {
+                            orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
+                        },
+                    },
                 },
-            },
+                {
+                    transactions: {
+                        some: {
+                            orderStatus: { in: [...CLOSED_CHECKOUT_STATUSES] },
+                        },
+                    },
+                },
+            ],
         };
     }
 
