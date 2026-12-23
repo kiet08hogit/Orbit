@@ -319,7 +319,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 },
             });
             await this.prisma.listing.updateMany({
-                where: this.listingReleaseWhere(listing.id, checkout.id),
+                where: this.listingReleaseWhere(listing.id),
                 data: { status: 'ACTIVE' },
             });
             if (paymentIntent?.id) {
@@ -470,12 +470,14 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         }
     }
 
+    private checkoutOccupiesListing(orderStatus: string) {
+        return orderStatus !== 'PENDING_PAYMENT'
+            && (OCCUPYING_ORDER_STATUSES as readonly string[]).includes(orderStatus);
+    }
+
     private async checkoutStillHoldsListing(listingId: string, transactionId: string, orderStatus: string) {
         const listing = await this.prisma.listing.findUnique({ where: { id: listingId } });
         if (listing?.status !== 'PENDING_PAYMENT' && listing?.status !== 'RESERVED') {
-            return false;
-        }
-        if (orderStatus === 'EXPIRED' && listing.status === 'RESERVED') {
             return false;
         }
 
@@ -523,12 +525,20 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         stripePaymentIntentId: string | null;
         paymentStatus: string;
     }): Promise<'completed' | 'released'> {
-        if (transaction.orderStatus === 'EXPIRED' && await this.checkoutStillHoldsListing(transaction.listingId, transaction.id, transaction.orderStatus)) {
-            await this.completeHeldAuthorization(transaction);
+        const current = await this.prisma.transaction.findUnique({
+            where: { id: transaction.id },
+        }) ?? transaction;
+
+        if (this.checkoutOccupiesListing(current.orderStatus)) {
             return 'completed';
         }
 
-        await this.releaseStripePayment(transaction);
+        if (current.orderStatus === 'EXPIRED' && await this.checkoutStillHoldsListing(current.listingId, current.id, current.orderStatus)) {
+            await this.completeHeldAuthorization(current);
+            return 'completed';
+        }
+
+        await this.releaseStripePayment(current);
         return 'released';
     }
 
@@ -668,13 +678,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         return this.checkoutPaymentResponse(intent);
     }
 
-    private listingReleaseWhere(listingId: string, transactionId: string) {
+    private listingReleaseWhere(listingId: string) {
         return {
             id: listingId,
             status: { in: [...RELEASABLE_LISTING_STATUSES] },
             transactions: {
                 none: {
-                    id: { not: transactionId },
                     orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
                 },
             },
@@ -792,7 +801,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                         });
                         if (raced && await this.finishLateAuthorization(raced) === 'released') {
                             await this.prisma.listing.updateMany({
-                                where: this.listingReleaseWhere(current.listingId, current.id),
+                                where: this.listingReleaseWhere(current.listingId),
                                 data: { status: 'ACTIVE' },
                             });
                         }
@@ -840,17 +849,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                     return;
                 }
             } else if (intent.status !== 'canceled') {
-                try {
-                    await this.stripe.paymentIntents.cancel(claimedCheckout.stripePaymentIntentId);
-                } catch (error: any) {
-                    console.error(`Could not cancel abandoned PaymentIntent ${claimedCheckout.stripePaymentIntentId}: ${error.message}`);
-                    return;
-                }
+                await this.releaseStripePayment(claimedCheckout);
             }
         }
 
         await this.prisma.listing.updateMany({
-            where: this.listingReleaseWhere(current.listingId, current.id),
+            where: this.listingReleaseWhere(current.listingId),
             data: { status: 'ACTIVE' },
         });
     }
