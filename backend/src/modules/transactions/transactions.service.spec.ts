@@ -56,6 +56,7 @@ describe('TransactionsService', () => {
       capturePaymentAndPayout: jest.fn(),
       expireAbandonedCheckouts: jest.fn().mockResolvedValue({ expired: 0 }),
       relistUnownedListingHolds: jest.fn().mockResolvedValue(undefined),
+      listingHeldByUnreleasedClosedCheckout: jest.fn().mockResolvedValue(false),
       releaseStripePayment: jest.fn().mockResolvedValue({ released: true, refunded: false }),
     };
 
@@ -1165,6 +1166,20 @@ describe('TransactionsService', () => {
         },
         data: { status: 'ACTIVE' },
       });
+    });
+
+    it('does not relist when a closed checkout still holds an unreleased PaymentIntent', async () => {
+      const cancelledTx = { ...heldTx, paymentStatus: 'UNPAID', orderStatus: 'CANCELLED' };
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(cancelledTx)
+        .mockResolvedValueOnce({ ...cancelledTx, meetupCode: null });
+      paymentsService.listingHeldByUnreleasedClosedCheckout.mockResolvedValueOnce(true);
+
+      await service.cancelReservation(buyer.clerkUserId, cancelledTx.id);
+
+      expect(paymentsService.listingHeldByUnreleasedClosedCheckout).toHaveBeenCalledWith(cancelledTx.listingId, cancelledTx.id);
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
     });
 
     it('does not relist when a later checkout already holds the listing', async () => {

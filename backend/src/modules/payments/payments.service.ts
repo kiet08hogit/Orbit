@@ -162,19 +162,51 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         });
 
         for (const listing of unowned) {
-            await this.prisma.listing.updateMany({
-                where: {
-                    id: listing.id,
-                    status: { in: [...RELEASABLE_LISTING_STATUSES] },
-                    transactions: {
-                        none: {
-                            orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
-                        },
-                    },
-                },
-                data: { status: 'ACTIVE' },
-            });
+            await this.releaseListingIfUnowned(listing.id);
         }
+    }
+
+    async listingHeldByUnreleasedClosedCheckout(listingId: string, exceptTransactionId?: string) {
+        const closed = await this.prisma.transaction.findMany({
+            where: {
+                listingId,
+                orderStatus: { in: [...CLOSED_CHECKOUT_STATUSES] },
+                stripePaymentIntentId: { not: null },
+                ...(exceptTransactionId ? { id: { not: exceptTransactionId } } : {}),
+            },
+        });
+
+        for (const transaction of closed) {
+            if (!transaction.stripePaymentIntentId) continue;
+            let intent: any;
+            try {
+                intent = await this.stripe.paymentIntents.retrieve(transaction.stripePaymentIntentId, {
+                    expand: ['latest_charge'],
+                });
+            } catch {
+                return true;
+            }
+            if (this.intentStillHoldsListing(intent)) return true;
+        }
+
+        return false;
+    }
+
+    private intentStillHoldsListing(intent: any) {
+        if (!intent) return true;
+        if (intent.status === 'canceled') return false;
+        if (intent.status === 'succeeded' && this.intentIsFullyRefunded(intent)) return false;
+        return true;
+    }
+
+    private async releaseListingIfUnowned(listingId: string, exceptTransactionId?: string) {
+        if (await this.listingHeldByUnreleasedClosedCheckout(listingId, exceptTransactionId)) {
+            return { count: 0 };
+        }
+        return this.prisma.listing.updateMany({
+            where: this.listingReleaseWhere(listingId),
+            data: { status: 'ACTIVE' },
+        });
     }
 
     async releaseStripePayment(transaction: { id: string; stripePaymentIntentId: string | null; paymentStatus: string }) {
@@ -564,7 +596,17 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             return owner.id === transactionId;
         }
 
-        return orderStatus === 'EXPIRED' && listing.status === 'PENDING_PAYMENT';
+        if (orderStatus !== 'EXPIRED' || listing.status !== 'PENDING_PAYMENT') {
+            return false;
+        }
+
+        const checkout = await this.prisma.transaction.findUnique({
+            where: { id: transactionId },
+        });
+        if (!checkout?.stripePaymentIntentId) return false;
+
+        const intent = await this.retrievePaymentIntent(checkout.stripePaymentIntentId);
+        return this.intentStillHoldsListing(intent);
     }
 
     private async releaseLostAuthorization(transaction: {
@@ -605,10 +647,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             });
         }
 
-        await this.prisma.listing.updateMany({
-            where: this.listingReleaseWhere(current.listingId),
-            data: { status: 'ACTIVE' },
-        });
+        await this.releaseListingIfUnowned(current.listingId, current.id);
     }
 
     private async completeHeldAuthorization(transaction: {
@@ -769,6 +808,18 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                     return await this.finishCheckoutPaymentIntent(open, listing);
                 } catch (error) {
                     if (error instanceof BadRequestException && error.message === 'Checkout is no longer open') {
+                        const current = await this.prisma.transaction.findUnique({
+                            where: { id: open.id },
+                        });
+                        if (current?.orderStatus === 'PENDING_PAYMENT' && current.stripePaymentIntentId) {
+                            const intent = await this.retrievePaymentIntent(current.stripePaymentIntentId);
+                            if (intent?.status === 'processing') {
+                                throw new BadRequestException('Payment is still processing');
+                            }
+                            if (intent?.status === 'canceled') {
+                                await this.releaseUnpaidCheckout(current, 'CANCELLED');
+                            }
+                        }
                         return null;
                     }
                     throw error;
@@ -789,6 +840,15 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                         await this.finishLateAuthorization(current);
                     }
                 }
+                return null;
+            }
+
+            if (intent.status === 'processing') {
+                throw new BadRequestException('Payment is still processing');
+            }
+
+            if (intent.status === 'canceled') {
+                await this.releaseUnpaidCheckout(open, 'CANCELLED');
                 return null;
             }
 
@@ -977,10 +1037,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                             where: { id: current.id },
                         });
                         if (raced && await this.finishLateAuthorization(raced) === 'released') {
-                            await this.prisma.listing.updateMany({
-                                where: this.listingReleaseWhere(current.listingId),
-                                data: { status: 'ACTIVE' },
-                            });
+                            await this.releaseListingIfUnowned(current.listingId, current.id);
                         }
                     }
                     return;
@@ -1041,10 +1098,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             }
         }
 
-        await this.prisma.listing.updateMany({
-            where: this.listingReleaseWhere(current.listingId),
-            data: { status: 'ACTIVE' },
-        });
+        await this.releaseListingIfUnowned(current.listingId, current.id);
     }
 
     private async finishCheckoutPaymentIntent(
@@ -1106,25 +1160,37 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         }
 
         let current: { orderStatus: string; stripePaymentIntentId: string | null } | null = null;
+        let checkoutReadFailed = false;
         try {
             current = await this.prisma.transaction.findUnique({
                 where: { id: checkout.id },
             });
         } catch {
+            checkoutReadFailed = true;
             current = null;
         }
 
         if (
-            attachError
-            && current?.orderStatus === 'PENDING_PAYMENT'
+            current?.orderStatus === 'PENDING_PAYMENT'
             && current.stripePaymentIntentId === paymentIntent.id
         ) {
             return this.checkoutPaymentResponse(paymentIntent);
         }
 
+        if (checkoutReadFailed) {
+            if (attachError) throw attachError;
+            throw new BadRequestException('Checkout is no longer open');
+        }
+
         await this.stripe.paymentIntents.cancel(paymentIntent.id).catch(() => undefined);
-        if (current?.orderStatus === 'PENDING_PAYMENT' && current.stripePaymentIntentId) {
+        if (!current) {
+            throw new BadRequestException('Checkout is no longer open');
+        }
+        if (current.orderStatus === 'PENDING_PAYMENT' && current.stripePaymentIntentId) {
             const intent = await this.stripe.paymentIntents.retrieve(current.stripePaymentIntentId);
+            if (intent.status === 'processing') {
+                throw new BadRequestException('Payment is still processing');
+            }
             if (this.intentIsAuthorized(intent.status) || (REUSABLE_INTENT_STATUSES.has(intent.status) && intent.client_secret)) {
                 return this.checkoutPaymentResponse(intent);
             }
@@ -1147,9 +1213,6 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             },
         });
         if (rolledBack.count !== 1) return;
-        await this.prisma.listing.updateMany({
-            where: this.listingReleaseWhere(listingId),
-            data: { status: 'ACTIVE' },
-        });
+        await this.releaseListingIfUnowned(listingId, checkoutId);
     }
 }
