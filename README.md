@@ -615,8 +615,8 @@ stateDiagram-v2
     PAID_PENDING_MEETUP --> MEETING_STARTED: Seller requests code
     PENDING_MEETUP --> CANCELLED: Buyer or seller cancel
     PAID_PENDING_MEETUP --> REFUNDED: Buyer or seller cancel, or payment failed or canceled
-    MEETING_STARTED --> CANCELLED: Buyer or seller cancel of an unpaid hold
-    MEETING_STARTED --> REFUNDED: Buyer or seller cancel of a held Stripe payment
+    MEETING_STARTED --> CANCELLED: Buyer or seller cancel of an unpaid hold, or payment failed or canceled of an unpaid hold
+    MEETING_STARTED --> REFUNDED: Buyer or seller cancel of a held Stripe payment, or payment failed or canceled
 
     MEETING_STARTED --> MEETUP_CONFIRMED: Buyer's code verified
     MEETING_STARTED --> EXPIRED: Code expired after 24h
