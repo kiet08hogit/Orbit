@@ -130,11 +130,19 @@ describe('ListingsService', () => {
   describe('listing cache', () => {
     it('clears cached listing entries after an update', async () => {
       prisma.user.findUnique.mockResolvedValue({ id: 'db_user_123' });
+      prisma.listing.findUnique.mockResolvedValue({
+        id: 'listing_123',
+        sellerId: 'db_user_123',
+        title: 'Old lamp',
+        description: 'Warm light',
+        status: ListingStatus.ACTIVE,
+      });
       prisma.listing.update.mockResolvedValue({
         id: 'listing_123',
         title: 'Lamp',
         description: 'Warm light',
       });
+      aiService.generateEmbedding.mockResolvedValue([0.1, 0.2]);
 
       await service.updateListing('user_123', 'listing_123', { title: 'Lamp' });
 

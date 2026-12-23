@@ -709,7 +709,7 @@ All routes are served from the backend root (`http://localhost:3000` in developm
 | `POST` | `/chat/conversation/:otherUserId` 🔒 | Open or reuse a conversation |
 | `GET` | `/chat/inbox` · `/chat/inbox/:id` 🔒 | Conversation list; history requires membership |
 | `GET` | `/chat/unread-count` 🔒 | Unread badge |
-| `POST` | `/chat/message/:conversationId/images` 🔒 | Send up to 5 images; requires membership |
+| `POST` | `/chat/message/:conversationId/images` 🔒 | Send up to 5 images, 5 MB each, image types except SVG; requires membership |
 | `GET` · `POST` | `/posts` 🔒 | Community feed and posting |
 | `POST` | `/posts/:id/like` · `/:id/comment` 🔒 | Engage with a post |
 | `GET` | `/notifications` · `/unread-count` 🔒 | Notification feed |

@@ -166,7 +166,7 @@ describe('UsersService', () => {
 describe('account and verification', () => {
   const prisma: any = {
     user: { findUnique: jest.fn(), update: jest.fn() },
-    verificationCode: { findFirst: jest.fn(), create: jest.fn() },
+    verificationCode: { findFirst: jest.fn(), create: jest.fn(), deleteMany: jest.fn() },
   };
 
   beforeEach(() => {
@@ -174,6 +174,7 @@ describe('account and verification', () => {
     prisma.user.update.mockReset();
     prisma.verificationCode.findFirst.mockReset();
     prisma.verificationCode.create.mockReset();
+    prisma.verificationCode.deleteMany.mockReset();
     resendSend.mockReset();
   });
 

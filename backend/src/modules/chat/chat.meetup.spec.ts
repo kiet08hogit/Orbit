@@ -32,7 +32,7 @@ describe('ChatService meetup detection', () => {
     await service.detectMeetupProposal('clerk-member', 'convo-1', 'meet at the library tomorrow at 3pm');
 
     expect(ChatGoogleGenerativeAI).toHaveBeenCalledWith(expect.objectContaining({
-      modelName: 'gemini-3.8-flash',
+      model: 'gemini-3.8-flash',
     }));
   });
 });
