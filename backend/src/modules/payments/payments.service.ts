@@ -149,7 +149,9 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
         let intent: any;
         try {
-            intent = await this.stripe.paymentIntents.retrieve(transaction.stripePaymentIntentId);
+            intent = await this.stripe.paymentIntents.retrieve(transaction.stripePaymentIntentId, {
+                expand: ['latest_charge'],
+            });
         } catch (error: any) {
             console.error(`Could not load PaymentIntent ${transaction.stripePaymentIntentId}: ${error.message}`);
             throw new BadGatewayException('Could not reach Stripe to release the payment.');
@@ -157,7 +159,9 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
         try {
             if (intent.status === 'succeeded') {
-                await this.stripe.refunds.create({ payment_intent: transaction.stripePaymentIntentId });
+                if (!this.intentIsFullyRefunded(intent)) {
+                    await this.stripe.refunds.create({ payment_intent: transaction.stripePaymentIntentId });
+                }
                 return { released: true, refunded: true };
             }
 
@@ -166,9 +170,30 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             }
             return { released: true, refunded: false };
         } catch (error: any) {
+            if (intent.status === 'succeeded') {
+                try {
+                    const latest = await this.stripe.paymentIntents.retrieve(transaction.stripePaymentIntentId, {
+                        expand: ['latest_charge'],
+                    });
+                    if (this.intentIsFullyRefunded(latest)) {
+                        return { released: true, refunded: true };
+                    }
+                } catch {
+                }
+            }
             console.error(`Stripe release failed for PaymentIntent ${transaction.stripePaymentIntentId}: ${error.message}`);
             throw new BadGatewayException('Could not release the payment. Please try again.');
         }
+    }
+
+    private intentIsFullyRefunded(intent: any) {
+        const charge = intent?.latest_charge && typeof intent.latest_charge === 'object'
+            ? intent.latest_charge
+            : intent?.charges?.data?.[0];
+        if (!charge) return false;
+        if (charge.refunded === true) return true;
+        const captured = charge.amount_captured ?? charge.amount;
+        return typeof captured === 'number' && captured > 0 && (charge.amount_refunded ?? 0) >= captured;
     }
 
     async createPaymentIntent(buyerClerkUserId: string, listingId: string) {
