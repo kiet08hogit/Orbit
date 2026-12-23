@@ -412,6 +412,77 @@ describe('ListingsService', () => {
       expect(prisma.listing.updateMany).not.toHaveBeenCalled();
     });
 
+    it('saves RESERVED on an active listing when no checkout is open', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'seller_db' });
+      prisma.listing.findUnique
+        .mockResolvedValueOnce({
+          id: 'listing_1',
+          sellerId: 'seller_db',
+          status: ListingStatus.ACTIVE,
+          title: 'Desk lamp',
+          description: 'Works',
+        })
+        .mockResolvedValueOnce({
+          id: 'listing_1',
+          status: ListingStatus.RESERVED,
+          title: 'Desk lamp',
+          description: 'Works',
+        });
+      prisma.transaction.findFirst.mockResolvedValueOnce(null);
+      prisma.listing.update.mockResolvedValueOnce({
+        id: 'listing_1',
+        status: ListingStatus.ACTIVE,
+        title: 'Desk lamp',
+        description: 'Works',
+      });
+
+      const result = await service.updateListing('seller_clerk', 'listing_1', {
+        status: ListingStatus.RESERVED,
+      });
+
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          id: 'listing_1',
+          sellerId: 'seller_db',
+          status: ListingStatus.ACTIVE,
+        }),
+        data: { status: ListingStatus.RESERVED },
+      });
+      expect(result).toEqual(expect.objectContaining({ status: ListingStatus.RESERVED }));
+    });
+
+    it('does not release a held checkout when the seller saves ACTIVE', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'seller_db' });
+      prisma.listing.findUnique
+        .mockResolvedValueOnce({
+          id: 'listing_1',
+          sellerId: 'seller_db',
+          status: ListingStatus.RESERVED,
+          title: 'Desk lamp',
+          description: 'Works',
+        })
+        .mockResolvedValueOnce({
+          id: 'listing_1',
+          status: ListingStatus.RESERVED,
+          title: 'Desk lamp',
+          description: 'Works',
+        });
+      prisma.transaction.findFirst.mockResolvedValueOnce({ id: 'tx_open' });
+      prisma.listing.update.mockResolvedValueOnce({
+        id: 'listing_1',
+        status: ListingStatus.RESERVED,
+        title: 'Desk lamp',
+        description: 'Works',
+      });
+
+      await service.updateListing('seller_clerk', 'listing_1', {
+        title: 'Desk lamp',
+        status: ListingStatus.ACTIVE,
+      });
+
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+    });
+
     it('does not write ACTIVE over a checkout that opened after the listing was read', async () => {
       prisma.user.findUnique.mockResolvedValueOnce({ id: 'seller_db' });
       prisma.listing.findUnique

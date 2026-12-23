@@ -269,8 +269,6 @@ export class ListingsService {
         if (!listing) throw new NotFoundException('Listing not found');
         if (listing.sellerId !== dbUser.id) throw new ForbiddenException('You can only edit your own listing');
 
-        const holdStatuses: ListingStatus[] = [ListingStatus.PENDING_PAYMENT, ListingStatus.RESERVED];
-
         let status = data.status;
         if (status) {
             const openCheckout = await this.prisma.transaction.findFirst({
@@ -279,7 +277,7 @@ export class ListingsService {
                     orderStatus: { in: [...OPEN_CHECKOUT_ORDER_STATUSES] },
                 },
             });
-            if (openCheckout || holdStatuses.includes(status)) {
+            if (openCheckout || status === ListingStatus.PENDING_PAYMENT) {
                 status = undefined;
             }
         }

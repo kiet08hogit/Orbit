@@ -223,7 +223,7 @@ export class PaymentsService {
         };
     }
 
-    async capturePaymentAndPayout(transactionId: string) {
+    async capturePaymentAndPayout(transactionId: string, meetupCode: string) {
         const transaction = await this.prisma.transaction.findUnique({
             where: { id: transactionId },
         });
@@ -231,6 +231,9 @@ export class PaymentsService {
         if (!transaction) throw new NotFoundException('Transaction not found');
         if (transaction.paymentStatus !== 'PAID_HELD') {
             throw new BadRequestException('Payment is not currently held');
+        }
+        if (transaction.orderStatus !== 'MEETING_STARTED' || transaction.meetupCode !== meetupCode) {
+            throw new BadRequestException('This reservation can no longer be verified');
         }
         if (!transaction.stripePaymentIntentId) {
             throw new BadRequestException('No Stripe PaymentIntent associated');
