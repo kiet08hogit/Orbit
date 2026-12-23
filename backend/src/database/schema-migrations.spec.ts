@@ -7,7 +7,6 @@ const TEST_DB = 'orbit_session_d_migrate_test';
 
 function localPostgresUrl(database: string): string {
   const source =
-    process.env.ORBIT_MIGRATE_ADMIN_URL ||
     process.env.DATABASE_URL ||
     'postgresql://hokiet.nguyen@127.0.0.1:5432/postgres';
   const url = new URL(source);
