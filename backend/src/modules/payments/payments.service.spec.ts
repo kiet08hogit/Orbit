@@ -91,6 +91,7 @@ describe('PaymentsService', () => {
       },
       message: {
         create: jest.fn(),
+        findFirst: jest.fn().mockResolvedValue(null),
       },
       $transaction: jest.fn((ops: unknown[]) => Promise.all(ops)),
     };
@@ -459,6 +460,7 @@ describe('PaymentsService', () => {
       });
       prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
       prisma.transaction.findFirst.mockResolvedValueOnce({ id: 'tx_paid' });
+      prisma.message.findFirst.mockResolvedValueOnce({ id: 'msg_escrow' });
 
       const result = await service.createPaymentIntent(buyer.clerkUserId, listing.id);
 
@@ -466,6 +468,47 @@ describe('PaymentsService', () => {
       expect(mockStripe.paymentIntents.create).not.toHaveBeenCalled();
       expect(notificationsService.createNotification).not.toHaveBeenCalled();
       expect(prisma.message.create).not.toHaveBeenCalled();
+    });
+
+    it('finishes reservation side effects when checkout is reloaded after the listing was reserved without the escrow message', async () => {
+      prisma.user.findUnique
+        .mockResolvedValueOnce(buyer)
+        .mockResolvedValueOnce({ id: buyer.id, name: 'Alex' });
+      prisma.listing.findUnique
+        .mockResolvedValueOnce({ ...listing, status: 'RESERVED' })
+        .mockResolvedValueOnce({ id: listing.id, status: 'RESERVED' })
+        .mockResolvedValueOnce({ id: listing.id, title: 'Desk lamp' });
+      prisma.transaction.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({
+          id: 'tx_paid',
+          buyerId: buyer.id,
+          sellerId: listing.sellerId,
+          listingId: listing.id,
+          stripePaymentIntentId: 'pi_open',
+          orderStatus: 'PAID_PENDING_MEETUP',
+          paymentStatus: 'PAID_HELD',
+        })
+        .mockResolvedValueOnce({ id: 'tx_paid' });
+      mockStripe.paymentIntents.retrieve.mockResolvedValueOnce({
+        id: 'pi_open',
+        status: 'requires_capture',
+        client_secret: 'secret_open',
+      });
+      prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv_existing' });
+
+      const result = await service.createPaymentIntent(buyer.clerkUserId, listing.id);
+
+      expect(result).toEqual({ clientSecret: 'secret_open', paymentIntentId: 'pi_open' });
+      expect(notificationsService.createNotification).toHaveBeenCalled();
+      expect(prisma.message.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          senderId: buyer.id,
+          listingId: listing.id,
+          content: 'I have reserved this item with a Protected Payment via Orbit Escrow!',
+        }),
+      });
     });
 
     it('fails checkout reload when a stale unpaid PaymentIntent cannot be cancelled', async () => {
@@ -1148,6 +1191,7 @@ describe('PaymentsService', () => {
       prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
       prisma.listing.findUnique.mockResolvedValueOnce({ id: tx.listingId, status: 'RESERVED' });
       prisma.transaction.findFirst.mockResolvedValueOnce({ id: tx.id });
+      prisma.message.findFirst.mockResolvedValueOnce({ id: 'msg_escrow' });
 
       await service.handleWebhook('sig', body);
 
@@ -1155,15 +1199,45 @@ describe('PaymentsService', () => {
       expect(prisma.message.create).not.toHaveBeenCalled();
     });
 
+    it('finishes reservation side effects when authorization is retried after the listing was reserved without the escrow message', async () => {
+      mockStripe.webhooks.constructEvent.mockReturnValueOnce({
+        type: 'payment_intent.amount_capturable_updated',
+        data: { object: { id: 'pi_1' } },
+      });
+      prisma.transaction.findUnique.mockResolvedValue({ ...tx, orderStatus: 'PAID_PENDING_MEETUP', paymentStatus: 'PAID_HELD' });
+      prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.listing.findUnique
+        .mockResolvedValueOnce({ id: tx.listingId, status: 'RESERVED' })
+        .mockResolvedValueOnce({ id: tx.listingId, title: 'Desk lamp' });
+      prisma.transaction.findFirst.mockResolvedValueOnce({ id: tx.id });
+      prisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv_existing' });
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db', name: 'Alex' });
+
+      await service.handleWebhook('sig', body);
+
+      expect(notificationsService.createNotification).toHaveBeenCalled();
+      expect(prisma.message.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          senderId: tx.buyerId,
+          listingId: tx.listingId,
+          content: 'I have reserved this item with a Protected Payment via Orbit Escrow!',
+        }),
+      });
+    });
+
     it('does not notify a reservation when the listing write did not take', async () => {
       mockStripe.webhooks.constructEvent.mockReturnValueOnce({
         type: 'payment_intent.amount_capturable_updated',
         data: { object: { id: 'pi_1' } },
       });
-      prisma.transaction.findUnique.mockResolvedValueOnce(tx);
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(tx)
+        .mockResolvedValueOnce({ ...tx, orderStatus: 'PAID_PENDING_MEETUP', paymentStatus: 'PAID_HELD' })
+        .mockResolvedValue({ ...tx, orderStatus: 'REFUNDED', paymentStatus: 'PAID_HELD' });
       prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
-      prisma.listing.findUnique.mockResolvedValueOnce({ id: tx.listingId, status: 'RESERVED' });
-      prisma.transaction.findFirst.mockResolvedValueOnce({ id: tx.id });
+      prisma.listing.findUnique.mockResolvedValue({ id: tx.listingId, status: 'RESERVED' });
+      prisma.transaction.findFirst.mockResolvedValue({ id: 'tx_later', orderStatus: 'PAID_PENDING_MEETUP' });
+      mockStripe.paymentIntents.retrieve.mockResolvedValue({ id: 'pi_1', status: 'requires_capture' });
 
       await service.handleWebhook('sig', body);
 
@@ -1445,6 +1519,7 @@ describe('PaymentsService', () => {
       prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
       prisma.listing.findUnique.mockResolvedValue({ id: staleTx.listingId, status: 'RESERVED' });
       prisma.transaction.findFirst.mockResolvedValue({ id: staleTx.id });
+      prisma.message.findFirst.mockResolvedValue({ id: 'msg_escrow' });
       mockStripe.paymentIntents.retrieve
         .mockResolvedValueOnce({ status: 'requires_payment_method' })
         .mockResolvedValueOnce({ status: 'requires_capture' });
@@ -1461,6 +1536,42 @@ describe('PaymentsService', () => {
       expect(prisma.message.create).not.toHaveBeenCalled();
     });
 
+    it('finishes reservation side effects when expiry completes a reserved listing whose escrow message never landed', async () => {
+      const staleTx = {
+        id: 'tx_old',
+        listingId: 'listing_1',
+        buyerId: 'buyer_db',
+        sellerId: 'seller_db',
+        stripePaymentIntentId: 'pi_old',
+        orderStatus: 'PENDING_PAYMENT',
+        paymentStatus: 'UNPAID',
+      };
+      prisma.transaction.findMany.mockResolvedValueOnce([staleTx]);
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(staleTx)
+        .mockResolvedValue({ ...staleTx, orderStatus: 'PAID_PENDING_MEETUP', paymentStatus: 'PAID_HELD' });
+      mockStripe.paymentIntents.retrieve.mockResolvedValue({ status: 'requires_capture' });
+      prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.listing.findUnique
+        .mockResolvedValueOnce({ id: staleTx.listingId, status: 'RESERVED' })
+        .mockResolvedValueOnce({ id: staleTx.listingId, title: 'Desk lamp' });
+      prisma.transaction.findFirst.mockResolvedValue({ id: staleTx.id });
+      prisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv_existing' });
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db', name: 'Alex' });
+
+      await service.expireAbandonedCheckouts();
+
+      expect(notificationsService.createNotification).toHaveBeenCalled();
+      expect(prisma.message.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          senderId: staleTx.buyerId,
+          listingId: staleTx.listingId,
+          content: 'I have reserved this item with a Protected Payment via Orbit Escrow!',
+        }),
+      });
+      expect(mockStripe.paymentIntents.cancel).not.toHaveBeenCalled();
+    });
+
     it('keeps a just-completed reservation when a stale expired snapshot sees the listing reserved', async () => {
       mockStripe.webhooks.constructEvent.mockReturnValueOnce({
         type: 'payment_intent.amount_capturable_updated',
@@ -1472,6 +1583,7 @@ describe('PaymentsService', () => {
       prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
       prisma.listing.findUnique.mockResolvedValue({ id: tx.listingId, status: 'RESERVED' });
       prisma.transaction.findFirst.mockResolvedValue({ id: tx.id });
+      prisma.message.findFirst.mockResolvedValue({ id: 'msg_escrow' });
 
       await service.handleWebhook('sig', body);
 
@@ -1483,6 +1595,37 @@ describe('PaymentsService', () => {
       });
       expect(notificationsService.createNotification).not.toHaveBeenCalled();
       expect(prisma.message.create).not.toHaveBeenCalled();
+    });
+
+    it('finishes reservation side effects when a held expired checkout is completed after the listing was reserved without the escrow message', async () => {
+      mockStripe.webhooks.constructEvent.mockReturnValueOnce({
+        type: 'payment_intent.amount_capturable_updated',
+        data: { object: { id: 'pi_1' } },
+      });
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce({ ...tx, orderStatus: 'EXPIRED' })
+        .mockResolvedValue({ ...tx, orderStatus: 'PAID_PENDING_MEETUP', paymentStatus: 'PAID_HELD' });
+      prisma.listing.findUnique
+        .mockResolvedValueOnce({ id: tx.listingId, status: 'RESERVED' })
+        .mockResolvedValueOnce({ id: tx.listingId, status: 'RESERVED' })
+        .mockResolvedValueOnce({ id: tx.listingId, title: 'Desk lamp' });
+      prisma.transaction.findFirst.mockResolvedValue({ id: tx.id });
+      prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv_existing' });
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db', name: 'Alex' });
+      mockStripe.paymentIntents.retrieve.mockResolvedValue({ status: 'requires_capture' });
+
+      await service.handleWebhook('sig', body);
+
+      expect(notificationsService.createNotification).toHaveBeenCalled();
+      expect(prisma.message.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          senderId: tx.buyerId,
+          listingId: tx.listingId,
+          content: 'I have reserved this item with a Protected Payment via Orbit Escrow!',
+        }),
+      });
+      expect(mockStripe.paymentIntents.cancel).not.toHaveBeenCalled();
     });
 
     it('completes the reservation if authorization lands after the unpaid read and before the expiry claim', async () => {
