@@ -17,7 +17,7 @@ brew services start redis
 /opt/homebrew/opt/redis/bin/redis-cli ping   # → PONG
 ```
 
-Postgres is **not** local — `backend/.env` points `DATABASE_URL` at the team's Amazon RDS cluster. Do not run `prisma db push` against it; the schema is shared.
+Postgres is **not** local — `backend/.env` points `DATABASE_URL` at the team's Amazon RDS cluster. Do not run `prisma db push` or `prisma migrate` against it; the schema is shared.
 
 ## Env files
 
@@ -37,7 +37,7 @@ cd backend && npm install --legacy-peer-deps
 # Frontend
 cd ../frontend && npm install
 
-# Generate Prisma client. Do NOT db push — RDS is shared.
+# Generate Prisma client. Do NOT db push or migrate — RDS is shared.
 cd ../backend && npx prisma generate
 ```
 
@@ -88,7 +88,7 @@ Frontend's `next dev` will auto-pick another port if 3001 is taken — pin it wi
 - **`npx prisma generate` fails the first time with `Cannot find module 'dotenv/config'`** if you ran it before `npm install` (it falls back to `npx prisma@7.8.0` which doesn't have the project's deps). Always install first, then `npx prisma generate` — it'll pick up the local Prisma and load `prisma.config.ts`.
 - **Frontend default port (3000) collides with the backend.** Always start the frontend with `PORT=3001`. Without it, Next.js silently picks 3002+ and `smoke.sh` misses it.
 - **`.env` contains real RDS + Clerk + Stripe + AWS credentials.** All `.env` files are gitignored (backend's `.gitignore:.env*`, frontend's `.gitignore:.env*`), but be careful not to `cat` them in shared sessions — the RDS password is in plaintext in `DATABASE_URL`.
-- **Do not run `prisma db push` or any migration command.** `DATABASE_URL` points at a shared Amazon RDS cluster used by the team. The README mentions `db push`; ignore that — `prisma generate` is all that's needed locally.
+- **Do not run `prisma db push` or `prisma migrate` against the shared database.** `DATABASE_URL` points at a shared Amazon RDS cluster used by the team. The README's local `migrate deploy` is only for a throwaway local Postgres; `prisma generate` is all that's needed for this shared-RDS run path.
 
 ## Troubleshooting
 
