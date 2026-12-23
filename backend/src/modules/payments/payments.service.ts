@@ -171,18 +171,31 @@ export class PaymentsService {
             throw new BadRequestException('Listing is no longer available');
         }
 
-        await this.prisma.transaction.create({
-            data: {
-                listingId: listing.id,
-                buyerId: buyer.id,
-                sellerId: listing.sellerId,
-                paymentMethod: 'STRIPE',
-                paymentStatus: 'UNPAID',
-                orderStatus: 'PENDING_PAYMENT',
-                stripePaymentIntentId: paymentIntent.id,
-                amount: amountCents,
+        try {
+            await this.prisma.transaction.create({
+                data: {
+                    listingId: listing.id,
+                    buyerId: buyer.id,
+                    sellerId: listing.sellerId,
+                    paymentMethod: 'STRIPE',
+                    paymentStatus: 'UNPAID',
+                    orderStatus: 'PENDING_PAYMENT',
+                    stripePaymentIntentId: paymentIntent.id,
+                    amount: amountCents,
+                }
+            });
+        } catch (error) {
+            try {
+                await this.stripe.paymentIntents.cancel(paymentIntent.id);
+            } catch (cancelError: any) {
+                console.error(`Could not cancel PaymentIntent ${paymentIntent.id} after checkout create failed: ${cancelError.message}`);
             }
-        });
+            await this.prisma.listing.updateMany({
+                where: { id: listing.id, status: 'PENDING_PAYMENT' },
+                data: { status: 'ACTIVE' }
+            });
+            throw error;
+        }
 
         return {
             clientSecret: paymentIntent.client_secret,
@@ -350,32 +363,46 @@ export class PaymentsService {
 
     private async releaseAbandonedCheckout(transaction: { id: string; listingId: string; stripePaymentIntentId: string | null }) {
         if (transaction.stripePaymentIntentId) {
-            let released = false;
+            let intent: any;
             try {
-                await this.stripe.paymentIntents.cancel(transaction.stripePaymentIntentId);
-                released = true;
-            } catch (error: any) {
-                console.error(`Could not cancel abandoned PaymentIntent ${transaction.stripePaymentIntentId}: ${error.message}`);
+                intent = await this.stripe.paymentIntents.retrieve(transaction.stripePaymentIntentId);
+            } catch (retrieveError: any) {
+                console.error(`Could not retrieve abandoned PaymentIntent ${transaction.stripePaymentIntentId}: ${retrieveError.message}`);
+                return false;
+            }
+
+            if (intent.status === 'requires_capture' || intent.status === 'succeeded' || intent.status === 'processing') {
+                return false;
+            }
+
+            if (intent.status !== 'canceled') {
                 try {
-                    const intent = await this.stripe.paymentIntents.retrieve(transaction.stripePaymentIntentId);
-                    released = intent.status === 'canceled';
-                } catch (retrieveError: any) {
-                    console.error(`Could not retrieve abandoned PaymentIntent ${transaction.stripePaymentIntentId}: ${retrieveError.message}`);
+                    await this.stripe.paymentIntents.cancel(transaction.stripePaymentIntentId);
+                } catch (error: any) {
+                    console.error(`Could not cancel abandoned PaymentIntent ${transaction.stripePaymentIntentId}: ${error.message}`);
+                    try {
+                        const current = await this.stripe.paymentIntents.retrieve(transaction.stripePaymentIntentId);
+                        if (current.status !== 'canceled') return false;
+                    } catch (retrieveError: any) {
+                        console.error(`Could not retrieve abandoned PaymentIntent ${transaction.stripePaymentIntentId}: ${retrieveError.message}`);
+                        return false;
+                    }
                 }
             }
-            if (!released) return false;
         }
 
-        const cancelled = await this.prisma.transaction.updateMany({
-            where: { id: transaction.id, orderStatus: 'PENDING_PAYMENT', paymentStatus: 'UNPAID' },
-            data: { orderStatus: 'CANCELLED', paymentStatus: 'UNPAID' }
-        });
-        if (cancelled.count !== 1) return false;
+        return this.prisma.$transaction(async (tx) => {
+            const cancelled = await tx.transaction.updateMany({
+                where: { id: transaction.id, orderStatus: 'PENDING_PAYMENT', paymentStatus: 'UNPAID' },
+                data: { orderStatus: 'CANCELLED', paymentStatus: 'UNPAID' }
+            });
+            if (cancelled.count !== 1) return false;
 
-        await this.prisma.listing.updateMany({
-            where: { id: transaction.listingId, status: 'PENDING_PAYMENT' },
-            data: { status: 'ACTIVE' }
+            await tx.listing.updateMany({
+                where: { id: transaction.listingId, status: 'PENDING_PAYMENT' },
+                data: { status: 'ACTIVE' }
+            });
+            return true;
         });
-        return true;
     }
 }

@@ -500,6 +500,21 @@ describe('TransactionsService', () => {
         .rejects.toThrow('Listing is no longer available');
       expect(prisma.transaction.create).not.toHaveBeenCalled();
     });
+
+    it('restores the listing when the direct reservation row cannot be created', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique.mockResolvedValueOnce(activeListing);
+      prisma.offer.findFirst.mockResolvedValueOnce(null);
+      prisma.transaction.create.mockRejectedValueOnce(new Error('write failed'));
+
+      await expect(service.createDirectReservation(buyer.clerkUserId, activeListing.id))
+        .rejects.toThrow('write failed');
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: { id: activeListing.id, status: 'RESERVED' },
+        data: { status: 'ACTIVE' },
+      });
+      expect(notificationsService.createNotification).not.toHaveBeenCalled();
+    });
   });
 
   describe('markAsSold', () => {
