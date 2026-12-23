@@ -142,7 +142,39 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             );
         }
 
+        await this.relistUnownedListingHolds(listingId);
+
         return { expired: stale.length };
+    }
+
+    async relistUnownedListingHolds(listingId?: string) {
+        const unowned = await this.prisma.listing.findMany({
+            where: {
+                ...(listingId ? { id: listingId } : {}),
+                status: { in: [...RELEASABLE_LISTING_STATUSES] },
+                transactions: {
+                    none: {
+                        orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
+                    },
+                },
+            },
+            select: { id: true },
+        });
+
+        for (const listing of unowned) {
+            await this.prisma.listing.updateMany({
+                where: {
+                    id: listing.id,
+                    status: { in: [...RELEASABLE_LISTING_STATUSES] },
+                    transactions: {
+                        none: {
+                            orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
+                        },
+                    },
+                },
+                data: { status: 'ACTIVE' },
+            });
+        }
     }
 
     async releaseStripePayment(transaction: { id: string; stripePaymentIntentId: string | null; paymentStatus: string }) {
@@ -222,6 +254,15 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         });
         if (!listing) throw new NotFoundException('Listing not found');
 
+        if (listing.status === 'PENDING_PAYMENT' || listing.status === 'RESERVED') {
+            await this.relistUnownedListingHolds(listing.id);
+            listing = await this.prisma.listing.findUnique({
+                where: { id: listingId },
+                include: { seller: true }
+            });
+            if (!listing) throw new NotFoundException('Listing not found');
+        }
+
         if (listing.status !== 'ACTIVE') throw new BadRequestException(`Listing is not active (Status: ${listing.status})`);
         
         if (!listing.acceptsProtectedPayment) {
@@ -240,22 +281,19 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             }
         });
 
-        const reserved = await this.prisma.listing.updateMany({
-            where: { id: listing.id, status: 'ACTIVE' },
-            data: { status: 'PENDING_PAYMENT' },
-        });
-        if (reserved.count !== 1) {
-            const raced = await this.reuseOpenPayment(buyer.id, listing.id);
-            if (raced) return raced;
-            throw new BadRequestException('Listing is not active (Status: PENDING_PAYMENT)');
-        }
-
         const finalPrice = acceptedOffer ? acceptedOffer.price : listing.price;
         const amountCents = Math.round(finalPrice * 100);
 
-        let checkout: { id: string };
-        try {
-            checkout = await this.prisma.transaction.create({
+        const checkout = await this.prisma.$transaction(async (tx) => {
+            const reserved = await tx.listing.updateMany({
+                where: { id: listing.id, status: 'ACTIVE' },
+                data: { status: 'PENDING_PAYMENT' },
+            });
+            if (reserved.count !== 1) {
+                return null;
+            }
+
+            return tx.transaction.create({
                 data: {
                     listingId: listing.id,
                     buyerId: buyer.id,
@@ -266,20 +304,11 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                     amount: amountCents,
                 }
             });
-        } catch (error) {
-            await this.prisma.listing.updateMany({
-                where: {
-                    id: listing.id,
-                    status: 'PENDING_PAYMENT',
-                    transactions: {
-                        none: {
-                            orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
-                        },
-                    },
-                },
-                data: { status: 'ACTIVE' },
-            });
-            throw error;
+        });
+        if (!checkout) {
+            const raced = await this.reuseOpenPayment(buyer.id, listing.id);
+            if (raced) return raced;
+            throw new BadRequestException('Listing is not active (Status: PENDING_PAYMENT)');
         }
 
         let paymentIntent: any;
