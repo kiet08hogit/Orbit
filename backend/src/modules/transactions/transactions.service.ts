@@ -32,13 +32,6 @@ export class TransactionsService {
         if (!listing.acceptsDirectPayment) throw new BadRequestException('This listing does not accept direct payments');
         if (listing.status !== 'ACTIVE') throw new BadRequestException(`Listing is not active (Status: ${listing.status})`);
 
-        const reserved = await this.prisma.listing.updateMany({
-            where: { id: listing.id, status: 'ACTIVE' },
-            data: { status: 'RESERVED' }
-        });
-        if (reserved.count !== 1) throw new BadRequestException('Listing is no longer available');
-
-        // Check for an accepted offer
         const acceptedOffer = await this.prisma.offer.findFirst({
             where: {
                 listingId: listing.id,
@@ -49,17 +42,32 @@ export class TransactionsService {
 
         const finalPrice = acceptedOffer ? acceptedOffer.price : listing.price;
 
-        const transaction = await this.prisma.transaction.create({
-            data: {
-                listingId: listing.id,
-                buyerId: buyer.id,
-                sellerId: listing.sellerId,
-                paymentMethod: 'DIRECT',
-                paymentStatus: 'UNPAID_EXTERNAL',
-                orderStatus: 'PENDING_MEETUP',
-                amount: Math.round(finalPrice * 100),
-            }
+        const reserved = await this.prisma.listing.updateMany({
+            where: { id: listing.id, status: 'ACTIVE' },
+            data: { status: 'RESERVED' }
         });
+        if (reserved.count !== 1) throw new BadRequestException('Listing is no longer available');
+
+        let transaction;
+        try {
+            transaction = await this.prisma.transaction.create({
+                data: {
+                    listingId: listing.id,
+                    buyerId: buyer.id,
+                    sellerId: listing.sellerId,
+                    paymentMethod: 'DIRECT',
+                    paymentStatus: 'UNPAID_EXTERNAL',
+                    orderStatus: 'PENDING_MEETUP',
+                    amount: Math.round(finalPrice * 100),
+                }
+            });
+        } catch (error) {
+            await this.prisma.listing.updateMany({
+                where: { id: listing.id, status: 'RESERVED' },
+                data: { status: 'ACTIVE' }
+            });
+            throw error;
+        }
 
         await this.notificationsService.createNotification({
             userId: listing.sellerId,
