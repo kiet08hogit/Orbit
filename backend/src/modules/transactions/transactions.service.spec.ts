@@ -968,6 +968,8 @@ describe('TransactionsService', () => {
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.transaction.findUnique
         .mockResolvedValueOnce(heldTx)
+        .mockResolvedValueOnce({ ...heldTx, orderStatus: 'REFUNDED' })
+        .mockResolvedValueOnce({ ...heldTx, orderStatus: 'REFUNDED', paymentStatus: 'UNPAID' })
         .mockResolvedValueOnce({ ...heldTx, orderStatus: 'REFUNDED', paymentStatus: 'UNPAID', meetupCode: null });
       paymentsService.releaseStripePayment.mockResolvedValueOnce({ released: true, refunded: false });
 
@@ -977,7 +979,9 @@ describe('TransactionsService', () => {
         where: { id: heldTx.id, orderStatus: { in: ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] } },
         data: { orderStatus: 'REFUNDED' },
       });
-      expect(paymentsService.releaseStripePayment).toHaveBeenCalledWith(heldTx);
+      expect(paymentsService.releaseStripePayment).toHaveBeenCalledWith(
+        expect.objectContaining({ id: heldTx.id, stripePaymentIntentId: heldTx.stripePaymentIntentId }),
+      );
       expect(prisma.transaction.update).toHaveBeenCalledWith({
         where: { id: heldTx.id },
         data: expect.objectContaining({ orderStatus: 'REFUNDED', paymentStatus: 'UNPAID', meetupCode: null }),
@@ -1003,6 +1007,7 @@ describe('TransactionsService', () => {
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.transaction.findUnique
         .mockResolvedValueOnce(directTx)
+        .mockResolvedValueOnce({ ...directTx, orderStatus: 'CANCELLED' })
         .mockResolvedValueOnce({ ...directTx, orderStatus: 'CANCELLED' });
 
       await service.cancelReservation(buyer.clerkUserId, directTx.id);
@@ -1054,7 +1059,9 @@ describe('TransactionsService', () => {
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.transaction.findUnique
         .mockResolvedValueOnce(unpaidTx)
-        .mockResolvedValueOnce({ ...unpaidTx, stripePaymentIntentId: 'pi_late' })
+        .mockResolvedValueOnce({ ...unpaidTx, orderStatus: 'CANCELLED' })
+        .mockResolvedValueOnce({ ...unpaidTx, orderStatus: 'CANCELLED', stripePaymentIntentId: 'pi_late' })
+        .mockResolvedValueOnce({ ...unpaidTx, orderStatus: 'CANCELLED', stripePaymentIntentId: 'pi_late' })
         .mockResolvedValueOnce({ ...unpaidTx, orderStatus: 'CANCELLED', stripePaymentIntentId: 'pi_late' });
 
       await service.cancelReservation(buyer.clerkUserId, unpaidTx.id);
@@ -1066,7 +1073,9 @@ describe('TransactionsService', () => {
 
     it('does not restore a paid reservation when Stripe release fails after the refund claim', async () => {
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
-      prisma.transaction.findUnique.mockResolvedValueOnce(heldTx);
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(heldTx)
+        .mockResolvedValueOnce({ ...heldTx, orderStatus: 'REFUNDED' });
       paymentsService.releaseStripePayment.mockRejectedValueOnce(new Error('stripe timeout'));
 
       await expect(service.cancelReservation(buyer.clerkUserId, heldTx.id)).rejects.toThrow('stripe timeout');
@@ -1081,7 +1090,9 @@ describe('TransactionsService', () => {
     it('does not restore PENDING_PAYMENT when Stripe release fails after the cancel claim', async () => {
       const unpaidTx = { ...heldTx, paymentStatus: 'UNPAID', orderStatus: 'PENDING_PAYMENT' };
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
-      prisma.transaction.findUnique.mockResolvedValueOnce(unpaidTx);
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(unpaidTx)
+        .mockResolvedValueOnce({ ...unpaidTx, orderStatus: 'CANCELLED' });
       paymentsService.releaseStripePayment.mockRejectedValueOnce(new Error('stripe timeout'));
 
       await expect(service.cancelReservation(buyer.clerkUserId, unpaidTx.id)).rejects.toThrow('stripe timeout');
@@ -1098,6 +1109,8 @@ describe('TransactionsService', () => {
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.transaction.findUnique
         .mockResolvedValueOnce(refundedTx)
+        .mockResolvedValueOnce(refundedTx)
+        .mockResolvedValueOnce({ ...refundedTx, paymentStatus: 'UNPAID' })
         .mockResolvedValueOnce({ ...refundedTx, meetupCode: null });
       paymentsService.releaseStripePayment.mockResolvedValueOnce({ released: true, refunded: true });
 
@@ -1129,6 +1142,8 @@ describe('TransactionsService', () => {
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.transaction.findUnique
         .mockResolvedValueOnce(cancelledTx)
+        .mockResolvedValueOnce(cancelledTx)
+        .mockResolvedValueOnce(cancelledTx)
         .mockResolvedValueOnce({ ...cancelledTx, meetupCode: null });
 
       await service.cancelReservation(buyer.clerkUserId, cancelledTx.id);
@@ -1151,6 +1166,8 @@ describe('TransactionsService', () => {
       const cancelledTx = { ...heldTx, paymentStatus: 'UNPAID', orderStatus: 'CANCELLED' };
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.transaction.findUnique
+        .mockResolvedValueOnce(cancelledTx)
+        .mockResolvedValueOnce(cancelledTx)
         .mockResolvedValueOnce(cancelledTx)
         .mockResolvedValueOnce({ ...cancelledTx, meetupCode: null });
       prisma.listing.updateMany.mockImplementation(async ({ where }: any) => (
@@ -1178,6 +1195,8 @@ describe('TransactionsService', () => {
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.transaction.findUnique
         .mockResolvedValueOnce(cancelledTx)
+        .mockResolvedValueOnce(cancelledTx)
+        .mockResolvedValueOnce(cancelledTx)
         .mockResolvedValueOnce({ ...cancelledTx, meetupCode: null });
       paymentsService.listingHeldByUnreleasedClosedCheckout.mockResolvedValueOnce(true);
 
@@ -1191,6 +1210,8 @@ describe('TransactionsService', () => {
       const cancelledTx = { ...heldTx, paymentStatus: 'UNPAID', orderStatus: 'CANCELLED' };
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.transaction.findUnique
+        .mockResolvedValueOnce(cancelledTx)
+        .mockResolvedValueOnce(cancelledTx)
         .mockResolvedValueOnce(cancelledTx)
         .mockResolvedValueOnce({ ...cancelledTx, meetupCode: null });
       prisma.listing.updateMany.mockImplementation(async ({ where }: any) => (
@@ -1211,6 +1232,42 @@ describe('TransactionsService', () => {
         },
         data: { status: 'ACTIVE' },
       });
+    });
+
+    it('refunds and clears PAID_HELD when authorization lands after cancel loaded an unpaid checkout', async () => {
+      const unpaidTx = {
+        ...heldTx,
+        paymentStatus: 'UNPAID',
+        orderStatus: 'PENDING_PAYMENT',
+      };
+      const authorizedAfterLoad = {
+        ...unpaidTx,
+        paymentStatus: 'PAID_HELD',
+        orderStatus: 'CANCELLED',
+      };
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(unpaidTx)
+        .mockResolvedValueOnce(authorizedAfterLoad)
+        .mockResolvedValueOnce(authorizedAfterLoad)
+        .mockResolvedValueOnce({ ...authorizedAfterLoad, orderStatus: 'REFUNDED', paymentStatus: 'UNPAID', meetupCode: null });
+      paymentsService.releaseStripePayment.mockResolvedValueOnce({ released: true, refunded: false });
+
+      const result = await service.cancelReservation(buyer.clerkUserId, unpaidTx.id);
+
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: unpaidTx.id, orderStatus: { in: ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] } },
+        data: { orderStatus: 'CANCELLED' },
+      });
+      expect(paymentsService.releaseStripePayment).toHaveBeenCalledWith(
+        expect.objectContaining({ id: unpaidTx.id, paymentStatus: 'PAID_HELD', stripePaymentIntentId: unpaidTx.stripePaymentIntentId }),
+      );
+      expect(prisma.transaction.update).toHaveBeenCalledWith({
+        where: { id: unpaidTx.id },
+        data: expect.objectContaining({ orderStatus: 'REFUNDED', paymentStatus: 'UNPAID', meetupCode: null }),
+      });
+      expect(result?.orderStatus).toBe('REFUNDED');
+      expect(result?.paymentStatus).toBe('UNPAID');
     });
   });
 
