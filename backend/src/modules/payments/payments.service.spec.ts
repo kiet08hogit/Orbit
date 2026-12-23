@@ -5,7 +5,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { TransactionsService } from '../transactions/transactions.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import { listingHeldByCheckout, listingWithNoOpenCheckout } from '../../common/checkout-hold';
+import { checkoutCancelWhere, listingHeldByCheckout, listingWithNoOpenCheckout, WEBHOOK_CANCELLABLE_ORDER_STATUSES } from '../../common/checkout-hold';
 
 const mockStripe = {
   accounts: {
@@ -643,7 +643,7 @@ describe('PaymentsService', () => {
       await service.handleWebhook('sig', body);
 
       expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
-        where: { id: tx.id, orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP'] }, paymentStatus: 'UNPAID' },
+        where: checkoutCancelWhere(tx.id, WEBHOOK_CANCELLABLE_ORDER_STATUSES, false),
         data: { paymentStatus: 'UNPAID', orderStatus: 'CANCELLED' },
       });
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
@@ -688,7 +688,7 @@ describe('PaymentsService', () => {
       await service.handleWebhook('sig', body);
 
       expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
-        where: { id: tx.id, orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP'] }, paymentStatus: 'UNPAID' },
+        where: checkoutCancelWhere(tx.id, WEBHOOK_CANCELLABLE_ORDER_STATUSES, false),
         data: { paymentStatus: 'UNPAID', orderStatus: 'CANCELLED' },
       });
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
@@ -711,7 +711,7 @@ describe('PaymentsService', () => {
       await service.handleWebhook('sig', body);
 
       expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
-        where: { id: tx.id, orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP'] }, paymentStatus: 'PAID_HELD' },
+        where: checkoutCancelWhere(tx.id, WEBHOOK_CANCELLABLE_ORDER_STATUSES, true),
         data: { paymentStatus: 'UNPAID', orderStatus: 'REFUNDED' },
       });
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
@@ -875,7 +875,7 @@ describe('PaymentsService', () => {
       await service.handleWebhook('sig', body);
 
       expect(prisma.transaction.updateMany).toHaveBeenLastCalledWith({
-        where: { id: tx.id, orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP'] }, paymentStatus: 'PAID_HELD' },
+        where: checkoutCancelWhere(tx.id, WEBHOOK_CANCELLABLE_ORDER_STATUSES, true),
         data: { paymentStatus: 'UNPAID', orderStatus: 'REFUNDED' },
       });
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
@@ -900,7 +900,7 @@ describe('PaymentsService', () => {
       await service.handleWebhook('sig', body);
 
       expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
-        where: { id: tx.id, orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP'] }, paymentStatus: 'PAID_HELD' },
+        where: checkoutCancelWhere(tx.id, WEBHOOK_CANCELLABLE_ORDER_STATUSES, true),
         data: { paymentStatus: 'UNPAID', orderStatus: 'REFUNDED' },
       });
     });

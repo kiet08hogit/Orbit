@@ -5,7 +5,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { TransactionsService } from '../transactions/transactions.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { OrderStatus } from '@prisma/client';
-import { listingHeldByCheckout, listingWithNoOpenCheckout } from '../../common/checkout-hold';
+import { checkoutCancelWhere, listingHeldByCheckout, listingWithNoOpenCheckout, WEBHOOK_CANCELLABLE_ORDER_STATUSES } from '../../common/checkout-hold';
 
 // Stripe v22 CJS types aren't easily importable — use require + any for the instance
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -334,20 +334,15 @@ export class PaymentsService {
             });
 
             if (transaction && (transaction.orderStatus === 'PENDING_PAYMENT' || transaction.orderStatus === 'PAID_PENDING_MEETUP')) {
-                const cancellable: OrderStatus[] = ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP'];
                 const cancelled = await this.prisma.$transaction(async (tx) => {
-                    for (let attempt = 0; attempt < 2; attempt++) {
+                    for (let attempt = 0; attempt < 3; attempt++) {
                         const current = await tx.transaction.findUnique({ where: { id: transaction.id } });
                         if (!current) return false;
                         if (current.orderStatus === 'CANCELLED' || current.orderStatus === 'REFUNDED') return false;
-                        if (!cancellable.includes(current.orderStatus)) return false;
+                        if (!WEBHOOK_CANCELLABLE_ORDER_STATUSES.includes(current.orderStatus)) return false;
                         const held = current.paymentStatus === 'PAID_HELD';
                         const released = await tx.transaction.updateMany({
-                            where: {
-                                id: transaction.id,
-                                orderStatus: { in: cancellable },
-                                paymentStatus: current.paymentStatus,
-                            },
+                            where: checkoutCancelWhere(transaction.id, WEBHOOK_CANCELLABLE_ORDER_STATUSES, held),
                             data: {
                                 paymentStatus: 'UNPAID',
                                 orderStatus: held ? 'REFUNDED' : 'CANCELLED'
