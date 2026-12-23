@@ -836,6 +836,26 @@ describe('TransactionsService', () => {
       expect(paymentsService.releaseStripePayment).not.toHaveBeenCalled();
     });
 
+    it('releases a PaymentIntent that was attached after cancel loaded a checkout with no intent id', async () => {
+      const unpaidTx = {
+        ...heldTx,
+        paymentStatus: 'UNPAID',
+        orderStatus: 'PENDING_PAYMENT',
+        stripePaymentIntentId: null,
+      };
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(unpaidTx)
+        .mockResolvedValueOnce({ ...unpaidTx, stripePaymentIntentId: 'pi_late' })
+        .mockResolvedValueOnce({ ...unpaidTx, orderStatus: 'CANCELLED', stripePaymentIntentId: 'pi_late' });
+
+      await service.cancelReservation(buyer.clerkUserId, unpaidTx.id);
+
+      expect(paymentsService.releaseStripePayment).toHaveBeenCalledWith(
+        expect.objectContaining({ id: unpaidTx.id, stripePaymentIntentId: 'pi_late' }),
+      );
+    });
+
     it('does not restore PENDING_PAYMENT when Stripe release fails after the cancel claim', async () => {
       const unpaidTx = { ...heldTx, paymentStatus: 'UNPAID', orderStatus: 'PENDING_PAYMENT' };
       prisma.user.findUnique.mockResolvedValueOnce(buyer);

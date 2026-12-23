@@ -270,10 +270,17 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 }
             });
 
-            await this.prisma.transaction.update({
-                where: { id: checkout.id },
+            const attached = await this.prisma.transaction.updateMany({
+                where: {
+                    id: checkout.id,
+                    orderStatus: 'PENDING_PAYMENT',
+                    stripePaymentIntentId: null,
+                },
                 data: { stripePaymentIntentId: paymentIntent.id },
             });
+            if (attached.count !== 1) {
+                throw new BadRequestException('Checkout is no longer open');
+            }
         } catch (error) {
             await this.prisma.transaction.updateMany({
                 where: { id: checkout.id, orderStatus: 'PENDING_PAYMENT' },
@@ -544,6 +551,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 await this.releaseUnpaidCheckout(
                     transaction,
                     event.type === 'payment_intent.canceled' ? 'EXPIRED' : 'CANCELLED',
+                    true,
                 );
             }
         }
@@ -562,11 +570,15 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             },
         });
 
-        if (!open?.stripePaymentIntentId) return null;
+        if (!open) return null;
 
         if (Date.now() - open.createdAt.getTime() >= CHECKOUT_HOLD_MS) {
             await this.releaseUnpaidCheckout(open, 'EXPIRED');
             return null;
+        }
+
+        if (!open.stripePaymentIntentId) {
+            throw new BadRequestException('Checkout is still being created');
         }
 
         const intent = await this.stripe.paymentIntents.retrieve(open.stripePaymentIntentId);
@@ -680,7 +692,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         return 'reserved';
     }
 
-    private async releaseUnpaidCheckout(transaction: { id: string; listingId: string; stripePaymentIntentId: string | null; orderStatus?: string }, orderStatus: 'CANCELLED' | 'EXPIRED') {
+    private async releaseUnpaidCheckout(transaction: { id: string; listingId: string; stripePaymentIntentId: string | null; orderStatus?: string }, orderStatus: 'CANCELLED' | 'EXPIRED', requireStripeState = false) {
         const current = await this.prisma.transaction.findUnique({
             where: { id: transaction.id },
         });
@@ -689,7 +701,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         if (current.orderStatus === 'PENDING_PAYMENT') {
             if (current.stripePaymentIntentId) {
                 const intent = await this.retrievePaymentIntent(current.stripePaymentIntentId);
-                if (!intent) return;
+                if (!intent) {
+                    if (requireStripeState) {
+                        throw new BadGatewayException('Could not reach Stripe to release the payment.');
+                    }
+                    return;
+                }
 
                 if (this.intentIsAuthorized(intent.status)) {
                     const completed = await this.completeAuthorizedCheckout(current);
@@ -735,7 +752,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
         if (claimedCheckout.stripePaymentIntentId) {
             const intent = await this.retrievePaymentIntent(claimedCheckout.stripePaymentIntentId);
-            if (!intent) return;
+            if (!intent) {
+                if (requireStripeState) {
+                    throw new BadGatewayException('Could not reach Stripe to release the payment.');
+                }
+                return;
+            }
 
             if (this.intentIsAuthorized(intent.status)) {
                 if (await this.finishLateAuthorization(claimedCheckout) === 'completed') {

@@ -197,10 +197,41 @@ describe('PaymentsService', () => {
       });
       expect(prisma.transaction.create.mock.invocationCallOrder[0])
         .toBeLessThan(mockStripe.paymentIntents.create.mock.invocationCallOrder[0]);
-      expect(prisma.transaction.update).toHaveBeenCalledWith({
-        where: { id: 'tx_new' },
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: 'tx_new', orderStatus: 'PENDING_PAYMENT', stripePaymentIntentId: null },
         data: { stripePaymentIntentId: 'pi_1' },
       });
+    });
+
+    it('does not return a client secret if cancel or expiry closed the checkout before the PaymentIntent was attached', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique.mockResolvedValue(listing);
+      prisma.offer.findFirst.mockResolvedValueOnce(null);
+      mockStripe.paymentIntents.create.mockResolvedValueOnce({ id: 'pi_1', client_secret: 'secret_1' });
+      mockStripe.paymentIntents.cancel.mockResolvedValueOnce({ id: 'pi_1', status: 'canceled' });
+      prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await expect(service.createPaymentIntent(buyer.clerkUserId, listing.id))
+        .rejects.toThrow('Checkout is no longer open');
+      expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_1');
+    });
+
+    it('does not treat a checkout that is still waiting for its PaymentIntent as an inactive listing', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique.mockResolvedValue({ ...listing, status: 'PENDING_PAYMENT' });
+      prisma.transaction.findFirst.mockResolvedValueOnce({
+        id: 'tx_open',
+        buyerId: buyer.id,
+        listingId: listing.id,
+        createdAt: new Date(),
+        stripePaymentIntentId: null,
+        orderStatus: 'PENDING_PAYMENT',
+        paymentStatus: 'UNPAID',
+      });
+
+      await expect(service.createPaymentIntent(buyer.clerkUserId, listing.id))
+        .rejects.toThrow('Checkout is still being created');
+      expect(mockStripe.paymentIntents.create).not.toHaveBeenCalled();
     });
 
     it('rolls back the checkout row and relists when PaymentIntent creation fails', async () => {
@@ -831,6 +862,38 @@ describe('PaymentsService', () => {
       expect(prisma.listing.updateMany).not.toHaveBeenCalled();
       expect(notificationsService.createNotification).not.toHaveBeenCalled();
       expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_1');
+    });
+
+    it.each(['payment_intent.payment_failed', 'payment_intent.canceled'])(
+      'fails the webhook when Stripe state cannot be read for %s',
+      async (type) => {
+        mockStripe.webhooks.constructEvent.mockReturnValueOnce({
+          type,
+          data: { object: { id: 'pi_1' } },
+        });
+        prisma.transaction.findUnique.mockResolvedValue(tx);
+        mockStripe.paymentIntents.retrieve.mockRejectedValueOnce(new Error('stripe unavailable'));
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+        await expect(service.handleWebhook('sig', body)).rejects.toThrow(BadGatewayException);
+        expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
+        expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+        consoleError.mockRestore();
+      },
+    );
+
+    it('fails the webhook when Stripe state cannot be read after an expiry or cancel claim', async () => {
+      mockStripe.webhooks.constructEvent.mockReturnValueOnce({
+        type: 'payment_intent.canceled',
+        data: { object: { id: 'pi_1' } },
+      });
+      prisma.transaction.findUnique.mockResolvedValue({ ...tx, orderStatus: 'EXPIRED' });
+      mockStripe.paymentIntents.retrieve.mockRejectedValueOnce(new Error('stripe unavailable'));
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      await expect(service.handleWebhook('sig', body)).rejects.toThrow(BadGatewayException);
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+      consoleError.mockRestore();
     });
 
     it('leaves the checkout PENDING_PAYMENT when Stripe state cannot be read during expiry', async () => {

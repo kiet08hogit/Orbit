@@ -140,8 +140,11 @@ export class TransactionsService {
 
         let refunded = claimedStatus === 'REFUNDED';
         if (transaction.paymentMethod === 'STRIPE') {
-            const release = await this.paymentsService.releaseStripePayment(transaction);
-            refunded = Boolean(release.refunded) || transaction.paymentStatus === 'PAID_HELD' || claimedStatus === 'REFUNDED';
+            const payable = transaction.stripePaymentIntentId
+                ? transaction
+                : (await this.prisma.transaction.findUnique({ where: { id: transaction.id } })) ?? transaction;
+            const release = await this.paymentsService.releaseStripePayment(payable);
+            refunded = Boolean(release.refunded) || payable.paymentStatus === 'PAID_HELD' || claimedStatus === 'REFUNDED';
         }
 
         const orderStatus = refunded ? 'REFUNDED' : 'CANCELLED';
