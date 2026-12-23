@@ -269,19 +269,25 @@ export class ListingsService {
         if (!listing) throw new NotFoundException('Listing not found');
         if (listing.sellerId !== dbUser.id) throw new ForbiddenException('You can only edit your own listing');
 
+        const holdStatuses: ListingStatus[] = [ListingStatus.PENDING_PAYMENT, ListingStatus.RESERVED];
+        const isHoldStatus = (value?: ListingStatus) => !!value && holdStatuses.includes(value);
+
         let status = data.status;
-        if (
-            status &&
-            status !== listing.status &&
-            (listing.status === ListingStatus.PENDING_PAYMENT || listing.status === ListingStatus.RESERVED)
-        ) {
-            const openCheckout = await this.prisma.transaction.findFirst({
-                where: {
-                    listingId,
-                    orderStatus: { in: [...OPEN_CHECKOUT_ORDER_STATUSES] },
-                },
-            });
-            if (openCheckout) status = listing.status;
+        if (status) {
+            const openCheckout = (isHoldStatus(listing.status) || isHoldStatus(status))
+                ? await this.prisma.transaction.findFirst({
+                    where: {
+                        listingId,
+                        orderStatus: { in: [...OPEN_CHECKOUT_ORDER_STATUSES] },
+                    },
+                })
+                : null;
+            if (isHoldStatus(listing.status) && status !== listing.status && openCheckout) {
+                status = listing.status;
+            }
+            if (isHoldStatus(status) && !openCheckout) {
+                status = undefined;
+            }
         }
 
         const updated = await this.prisma.listing.update({
@@ -291,9 +297,41 @@ export class ListingsService {
                 description: data.description,
                 price: data.price,
                 category: data.category,
-                status,
             },
         });
+
+        if (status) {
+            if (isHoldStatus(status)) {
+                await this.prisma.listing.updateMany({
+                    where: {
+                        id: listingId,
+                        sellerId: dbUser.id,
+                        status: { in: holdStatuses },
+                        transactions: {
+                            some: { orderStatus: { in: [...OPEN_CHECKOUT_ORDER_STATUSES] } },
+                        },
+                    },
+                    data: { status },
+                });
+            } else if (isHoldStatus(listing.status)) {
+                await this.prisma.listing.updateMany({
+                    where: {
+                        id: listingId,
+                        sellerId: dbUser.id,
+                        status: listing.status,
+                        transactions: {
+                            none: { orderStatus: { in: [...OPEN_CHECKOUT_ORDER_STATUSES] } },
+                        },
+                    },
+                    data: { status },
+                });
+            } else {
+                await this.prisma.listing.update({
+                    where: { id: listingId, sellerId: dbUser.id },
+                    data: { status },
+                });
+            }
+        }
 
         if (data.title || data.description) {
             try {
@@ -307,7 +345,7 @@ export class ListingsService {
         }
 
         await this.clearListingCache();
-        return updated;
+        return this.prisma.listing.findUnique({ where: { id: listingId } });
     }
 
     async findSmartListings(search: string, category?: ListingCategory, limit: number = 20) {

@@ -513,14 +513,18 @@ export class TransactionsService {
         }
 
         const cancelled = await this.prisma.$transaction(async (tx) => {
+            const current = await tx.transaction.findUnique({ where: { id: transaction.id } });
+            if (!current) return false;
+            const held = current.paymentStatus === 'PAID_HELD';
             const released = await tx.transaction.updateMany({
                 where: {
                     id: transaction.id,
-                    orderStatus: { in: ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] }
+                    orderStatus: { in: ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] },
+                    paymentStatus: current.paymentStatus,
                 },
                 data: {
-                    orderStatus: transaction.paymentStatus === 'PAID_HELD' ? 'REFUNDED' : 'CANCELLED',
-                    paymentStatus: transaction.paymentStatus === 'PAID_HELD' ? 'UNPAID' : transaction.paymentStatus,
+                    orderStatus: held ? 'REFUNDED' : 'CANCELLED',
+                    paymentStatus: held ? 'UNPAID' : current.paymentStatus,
                     meetupCode: null,
                     meetupCodeExpiresAt: null,
                 }
