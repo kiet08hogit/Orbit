@@ -108,7 +108,7 @@ export class PaymentsService {
 
         await this.expireAbandonedCheckouts(listingId);
 
-        const listing = await this.prisma.listing.findUnique({ 
+        let listing = await this.prisma.listing.findUnique({ 
             where: { id: listingId },
             include: { seller: true }
         });
@@ -122,7 +122,16 @@ export class PaymentsService {
             });
             if (open?.stripePaymentIntentId) {
                 const existing = await this.stripe.paymentIntents.retrieve(open.stripePaymentIntentId);
-                return { clientSecret: existing.client_secret, paymentIntentId: existing.id };
+                if (existing.status !== 'canceled') {
+                    return { clientSecret: existing.client_secret, paymentIntentId: existing.id };
+                }
+                const released = await this.releaseAbandonedCheckout(open);
+                if (!released) throw new BadRequestException(`Listing is not active (Status: ${listing.status})`);
+                listing = await this.prisma.listing.findUnique({
+                    where: { id: listingId },
+                    include: { seller: true }
+                });
+                if (!listing) throw new NotFoundException('Listing not found');
             }
         }
 
@@ -358,36 +367,62 @@ export class PaymentsService {
     }
 
     async releasePayment(paymentIntentId: string, paymentStatus: string) {
-        await this.stripe.paymentIntents.cancel(paymentIntentId);
+        try {
+            const intent = await this.stripe.paymentIntents.retrieve(paymentIntentId);
+            if (intent.status === 'canceled') return;
+            await this.stripe.paymentIntents.cancel(paymentIntentId);
+        } catch (error) {
+            const intent = await this.stripe.paymentIntents.retrieve(paymentIntentId);
+            if (intent.status === 'canceled') return;
+            throw error;
+        }
+    }
+
+    private isAuthorizedHold(status: string) {
+        return status === 'requires_capture' || status === 'succeeded' || status === 'processing';
     }
 
     private async releaseAbandonedCheckout(transaction: { id: string; listingId: string; stripePaymentIntentId: string | null }) {
         if (transaction.stripePaymentIntentId) {
+            const paymentIntentId = transaction.stripePaymentIntentId;
             let intent: any;
             try {
-                intent = await this.stripe.paymentIntents.retrieve(transaction.stripePaymentIntentId);
+                intent = await this.stripe.paymentIntents.retrieve(paymentIntentId);
             } catch (retrieveError: any) {
-                console.error(`Could not retrieve abandoned PaymentIntent ${transaction.stripePaymentIntentId}: ${retrieveError.message}`);
+                console.error(`Could not retrieve abandoned PaymentIntent ${paymentIntentId}: ${retrieveError.message}`);
                 return false;
             }
 
-            if (intent.status === 'requires_capture' || intent.status === 'succeeded' || intent.status === 'processing') {
+            if (this.isAuthorizedHold(intent.status)) {
                 return false;
             }
 
             if (intent.status !== 'canceled') {
                 try {
-                    await this.stripe.paymentIntents.cancel(transaction.stripePaymentIntentId);
-                } catch (error: any) {
-                    console.error(`Could not cancel abandoned PaymentIntent ${transaction.stripePaymentIntentId}: ${error.message}`);
+                    intent = await this.stripe.paymentIntents.retrieve(paymentIntentId);
+                } catch (retrieveError: any) {
+                    console.error(`Could not retrieve abandoned PaymentIntent ${paymentIntentId}: ${retrieveError.message}`);
+                    return false;
+                }
+                if (this.isAuthorizedHold(intent.status)) {
+                    return false;
+                }
+
+                if (intent.status !== 'canceled') {
                     try {
-                        const current = await this.stripe.paymentIntents.retrieve(transaction.stripePaymentIntentId);
-                        if (current.status !== 'canceled') return false;
-                    } catch (retrieveError: any) {
-                        console.error(`Could not retrieve abandoned PaymentIntent ${transaction.stripePaymentIntentId}: ${retrieveError.message}`);
-                        return false;
+                        await this.stripe.paymentIntents.cancel(paymentIntentId);
+                    } catch (error: any) {
+                        console.error(`Could not cancel abandoned PaymentIntent ${paymentIntentId}: ${error.message}`);
                     }
                 }
+
+                try {
+                    intent = await this.stripe.paymentIntents.retrieve(paymentIntentId);
+                } catch (retrieveError: any) {
+                    console.error(`Could not retrieve abandoned PaymentIntent ${paymentIntentId}: ${retrieveError.message}`);
+                    return false;
+                }
+                if (intent.status !== 'canceled') return false;
             }
         }
 
