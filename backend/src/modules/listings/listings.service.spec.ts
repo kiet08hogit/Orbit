@@ -29,6 +29,9 @@ describe('ListingsService', () => {
         update: jest.fn(),
         delete: jest.fn(),
       },
+      transaction: {
+        findFirst: jest.fn(),
+      },
       listingImage: {
         create: jest.fn(),
         findMany: jest.fn(),
@@ -271,6 +274,66 @@ describe('ListingsService', () => {
           major: true,
           isEduVerified: true,
         },
+      });
+    });
+  });
+
+  describe('updateListing', () => {
+    it('keeps a held listing status when the seller saves ACTIVE during an open checkout', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'seller_db' });
+      prisma.listing.findUnique.mockResolvedValueOnce({
+        id: 'listing_1',
+        sellerId: 'seller_db',
+        status: ListingStatus.PENDING_PAYMENT,
+        title: 'Desk lamp',
+        description: 'Works',
+      });
+      prisma.transaction.findFirst.mockResolvedValueOnce({ id: 'tx_open' });
+      prisma.listing.update.mockResolvedValueOnce({
+        id: 'listing_1',
+        status: ListingStatus.PENDING_PAYMENT,
+        title: 'Desk lamp',
+        description: 'Works',
+      });
+
+      await service.updateListing('seller_clerk', 'listing_1', {
+        title: 'Desk lamp',
+        status: ListingStatus.ACTIVE,
+      });
+
+      expect(prisma.listing.update).toHaveBeenCalledWith({
+        where: { id: 'listing_1', sellerId: 'seller_db' },
+        data: expect.objectContaining({
+          title: 'Desk lamp',
+          status: ListingStatus.PENDING_PAYMENT,
+        }),
+      });
+    });
+
+    it('lets the seller set ACTIVE when no checkout holds the listing', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'seller_db' });
+      prisma.listing.findUnique.mockResolvedValueOnce({
+        id: 'listing_1',
+        sellerId: 'seller_db',
+        status: ListingStatus.RESERVED,
+        title: 'Desk lamp',
+        description: 'Works',
+      });
+      prisma.transaction.findFirst.mockResolvedValueOnce(null);
+      prisma.listing.update.mockResolvedValueOnce({
+        id: 'listing_1',
+        status: ListingStatus.ACTIVE,
+        title: 'Desk lamp',
+        description: 'Works',
+      });
+
+      await service.updateListing('seller_clerk', 'listing_1', {
+        status: ListingStatus.ACTIVE,
+      });
+
+      expect(prisma.listing.update).toHaveBeenCalledWith({
+        where: { id: 'listing_1', sellerId: 'seller_db' },
+        data: expect.objectContaining({ status: ListingStatus.ACTIVE }),
       });
     });
   });
