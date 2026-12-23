@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, ForbiddenException, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException, InternalServerErrorException, Inject, forwardRef } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { PaymentsService } from '../payments/payments.service';
@@ -43,15 +43,6 @@ export class TransactionsService {
         if (!listing.acceptsDirectPayment) throw new BadRequestException('This listing does not accept direct payments');
         if (listing.status !== 'ACTIVE') throw new BadRequestException(`Listing is not active (Status: ${listing.status})`);
 
-        const reserved = await this.prisma.listing.updateMany({
-            where: { id: listing.id, status: 'ACTIVE' },
-            data: { status: 'RESERVED' }
-        });
-        if (reserved.count !== 1) {
-            throw new BadRequestException('Listing is not active (Status: RESERVED)');
-        }
-
-        // Check for an accepted offer
         const acceptedOffer = await this.prisma.offer.findFirst({
             where: {
                 listingId: listing.id,
@@ -59,6 +50,14 @@ export class TransactionsService {
                 status: 'ACCEPTED'
             }
         });
+
+        const reserved = await this.prisma.listing.updateMany({
+            where: { id: listing.id, status: 'ACTIVE' },
+            data: { status: 'RESERVED' }
+        });
+        if (reserved.count !== 1) {
+            throw new BadRequestException('Listing is not active (Status: RESERVED)');
+        }
 
         const finalPrice = acceptedOffer ? acceptedOffer.price : listing.price;
 
@@ -219,10 +218,16 @@ export class TransactionsService {
             }
         }
 
-        await this.prisma.listing.updateMany({
+        const sold = await this.prisma.listing.updateMany({
             where: { id: transaction.listingId, status: 'RESERVED' },
             data: { status: 'SOLD' },
         });
+        if (sold.count !== 1) {
+            const listing = await this.prisma.listing.findUnique({ where: { id: transaction.listingId } });
+            if (listing?.status !== 'SOLD') {
+                throw new InternalServerErrorException('Could not mark the listing sold. Please try again.');
+            }
+        }
 
         return { success: true };
     }
