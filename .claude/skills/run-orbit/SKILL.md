@@ -88,7 +88,7 @@ Frontend's `next dev` will auto-pick another port if 3001 is taken — pin it wi
 - **`npx prisma generate` fails the first time with `Cannot find module 'dotenv/config'`** if you ran it before `npm install` (it falls back to `npx prisma@7.8.0` which doesn't have the project's deps). Always install first, then `npx prisma generate` — it'll pick up the local Prisma and load `prisma.config.ts`.
 - **Frontend default port (3000) collides with the backend.** Always start the frontend with `PORT=3001`. Without it, Next.js silently picks 3002+ and `smoke.sh` misses it.
 - **`.env` contains real RDS + Clerk + Stripe + AWS credentials.** All `.env` files are gitignored (backend's `.gitignore:.env*`, frontend's `.gitignore:.env*`), but be careful not to `cat` them in shared sessions — the RDS password is in plaintext in `DATABASE_URL`.
-- **Do not run `prisma db push` or any migration command.** `DATABASE_URL` points at a shared Amazon RDS cluster used by the team. The README mentions `db push`; ignore that — `prisma generate` is all that's needed locally.
+- **Do not run `prisma db push` or any migration command.** `DATABASE_URL` points at a shared Amazon RDS cluster used by the team. The README mentions `migrate deploy` only for a fresh local database; ignore that here — `prisma generate` is all that's needed against the shared schema.
 
 ## Troubleshooting
 

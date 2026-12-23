@@ -419,7 +419,7 @@ sequenceDiagram
     API-->>FE: Profile
 ```
 
-Deletions flow the other way too: a Clerk `user.deleted` webhook removes the matching Postgres row.
+Deletions flow the other way too: a Clerk `user.deleted` webhook anonymizes the matching Postgres user instead of deleting the row. The handler rewrites `clerkUserId`, `email`, `name`, `username`, `bio`, `avatarUrl`, and the Stripe account fields.
 
 ### Creating a Listing
 
@@ -437,13 +437,13 @@ sequenceDiagram
     opt AI assist
         U->>FE: Upload a photo
         FE->>API: POST /listings/ai-suggest
-        API->>G: gemini-flash-latest (vision)
+        API->>G: gemini-3.8-flash (vision)
         G-->>API: title, description, price, category
         API-->>FE: Prefilled draft
     end
 
     U->>FE: Confirm details
-    FE->>API: POST /listings (multipart, up to 6 images)
+    FE->>API: POST /listings (multipart, up to 6 images, 5 MB each, image/* except SVG)
     API->>API: ValidationPipe checks CreateListingDto
     loop each image
         API->>S3: Upload object
@@ -457,7 +457,7 @@ sequenceDiagram
     API-->>FE: Created listing
 ```
 
-Embedding failures are caught and logged rather than failing the write — the listing still exists, and `POST /listings/backfill` can index anything missing a vector later.
+Embedding failures are caught and logged rather than failing the write. The listing still exists, and `POST /listings/backfill` re-embeds every listing so search uses the current `gemini-embedding-2` vectors.
 
 ### Search and Discovery
 
@@ -544,13 +544,15 @@ sequenceDiagram
     API->>API: orderStatus = MEETING_STARTED
     API-->>GW: sendMeetupCode
     GW-->>B: emit "meetup_code_created"
+    Note over S,API: Seller order views omit meetupCode
 
     Note over S,B: They meet in person on campus
 
     B->>S: Reads the code aloud
     S->>API: POST /transactions/verify-meetup-code
     alt Code matches and has not expired
-        API->>API: orderStatus = MEETUP_CONFIRMED, clear code
+        API->>API: DIRECT: MEETUP_CONFIRMED; STRIPE: capture, COMPLETED, listing SOLD
+        API->>API: Clear meetup code
         API-->>GW: sendMeetupConfirmed
         GW-->>B: emit "meetup_confirmed"
         GW-->>S: emit "meetup_confirmed"
@@ -579,22 +581,25 @@ sequenceDiagram
 
     B->>FE: Open checkout
     FE->>API: POST /payments/intent {listingId}
+    API->>DB: Expire unpaid Stripe checkouts older than 15 minutes for this listing
     API->>DB: Validate listing, seller payout account, accepted offer
     API->>St: Create PaymentIntent<br/>capture_method = manual<br/>transfer_data.destination = seller
     St-->>API: clientSecret
-    API->>DB: Listing = PENDING_PAYMENT, Transaction = PENDING_PAYMENT
+    API->>DB: Atomically set Listing = PENDING_PAYMENT and create Transaction = PENDING_PAYMENT
     API-->>FE: clientSecret
 
     FE->>St: Confirm card payment
-    St-->>API: Webhook payment_intent.succeeded
-    API->>DB: paymentStatus = PAID_HELD<br/>orderStatus = PAID_PENDING_MEETUP
+    St-->>API: Webhook payment_intent.amount_capturable_updated
+    API->>DB: Only from PENDING_PAYMENT:<br/>paymentStatus = PAID_HELD<br/>orderStatus = PAID_PENDING_MEETUP<br/>Listing = RESERVED
 
     Note over B,St: Meetup happens and the code is verified
 
-    API->>St: Capture PaymentIntent
+    API->>St: Capture PaymentIntent if the order is still MEETING_STARTED and the live meetupCode matches
     St-->>API: Captured, funds transfer to seller
     API->>DB: paymentStatus = RELEASED_TO_SELLER<br/>orderStatus = COMPLETED, Listing = SOLD
 ```
+
+The same buyer can reuse a still-open PaymentIntent. `POST /transactions/:id/cancel` lets the buyer or seller cancel an open reservation. A Stripe unpaid intent is canceled and a held intent is released. The listing returns to `ACTIVE`, and the order becomes `CANCELLED` or `REFUNDED`. There is no background sweeper; abandoned unpaid Stripe checkouts expire on the next Stripe or direct reservation for that listing.
 
 The full order state machine covers both the direct-payment path (cash in person) and the Stripe escrow path:
 
@@ -603,11 +608,15 @@ stateDiagram-v2
     [*] --> PENDING_PAYMENT: Stripe checkout started
     [*] --> PENDING_MEETUP: Direct reservation
 
-    PENDING_PAYMENT --> PAID_PENDING_MEETUP: payment_intent.succeeded
-    PENDING_PAYMENT --> CANCELLED: payment failed or canceled
+    PENDING_PAYMENT --> PAID_PENDING_MEETUP: payment_intent.amount_capturable_updated
+    PENDING_PAYMENT --> CANCELLED: payment failed, canceled, buyer or seller cancel, or 15-minute expiry
 
     PENDING_MEETUP --> MEETING_STARTED: Seller requests code
     PAID_PENDING_MEETUP --> MEETING_STARTED: Seller requests code
+    PENDING_MEETUP --> CANCELLED: Buyer or seller cancel
+    PAID_PENDING_MEETUP --> REFUNDED: Buyer or seller cancel, or payment failed or canceled
+    MEETING_STARTED --> CANCELLED: Buyer or seller cancel of an unpaid hold
+    MEETING_STARTED --> REFUNDED: Buyer or seller cancel of a held Stripe payment
 
     MEETING_STARTED --> MEETUP_CONFIRMED: Buyer's code verified
     MEETING_STARTED --> EXPIRED: Code expired after 24h
@@ -619,8 +628,6 @@ stateDiagram-v2
     COMPLETED --> [*]
     CANCELLED --> [*]
     EXPIRED --> [*]
-
-    PAID_PENDING_MEETUP --> REFUNDED: Dispute resolved
     REFUNDED --> [*]
 ```
 
@@ -672,7 +679,7 @@ All routes are served from the backend root (`http://localhost:3000` in developm
 | `GET` | `/users/:id` 🔒 | Public profile |
 | `GET` | `/users/:id/followers` · `/following` 🔒 | Follow graph |
 | `POST` | `/users/:id/follow` 🔒 | Toggle follow |
-| `POST` | `/users/verify-edu/send` · `/verify` 🔒 | Email verification codes |
+| `POST` | `/users/verify-edu/send` · `/verify` 🔒 | Send and check a 6-digit `.edu` verification code |
 | `POST` | `/webhooks/clerk` | Clerk user sync (svix-signed) |
 | `GET` | `/health` | Liveness probe |
 
@@ -687,11 +694,11 @@ All routes are served from the backend root (`http://localhost:3000` in developm
 | `GET` | `/listings/hot` 🔒 | Trending listings (cached) |
 | `GET` | `/listings/recommended` 🔒 | Personalized by swipe history |
 | `GET` | `/listings/viewed` · `/my-listings` · `/wishlist` · `/wishlist-count` 🔒 | Personal views |
-| `POST` | `/listings` 🔒 | Create with up to 6 images |
+| `POST` | `/listings` 🔒 | Create with up to 6 images, 5 MB each, image types except SVG |
 | `POST` | `/listings/ai-suggest` 🔒 | Draft listing fields from a photo |
 | `POST` | `/listings/:id/view` · `/:id/swipe` 🔒 | Record view or LIKE/SKIP |
 | `PUT` · `DELETE` | `/listings/:id` 🔒 | Update or remove (owner only) |
-| `POST` | `/listings/backfill` 🔒 | Generate embeddings for unindexed listings (admin only) |
+| `POST` | `/listings/backfill` 🔒 | Re-embed every listing with the current embedding model (admin only) |
 
 ### Chat and community
 
@@ -716,7 +723,8 @@ All routes are served from the backend root (`http://localhost:3000` in developm
 | `GET` | `/offers/me/sent` · `/me/received` 🔒 | Offer inbox |
 | `PATCH` | `/offers/:id/accept` · `/:id/reject` 🔒 | Respond to an offer |
 | `POST` | `/transactions/direct-reservation` 🔒 | Reserve for cash handoff |
-| `POST` | `/transactions/start-meetup` 🔒 | Issue a meetup code |
+| `POST` | `/transactions/:id/cancel` 🔒 | Cancel an open reservation and return the listing to active |
+| `POST` | `/transactions/start-meetup` 🔒 | Issue a meetup code to the buyer |
 | `POST` | `/transactions/verify-meetup-code` 🔒 | Confirm the handoff; rejects expired codes |
 | `POST` | `/transactions/:id/meetup/propose` · `/accept` · `/cancel` 🔒 | Schedule a meetup |
 | `GET` | `/transactions/active/seller` · `/active/buyer` · `/history` 🔒 | Order views |
@@ -777,7 +785,7 @@ cp mobile/.env.example mobile/.env
 cd backend
 npm install --legacy-peer-deps    # required: a transitive peer dep still targets Nest 10
 npx prisma generate
-npx prisma db push                # only against a local database, never shared RDS
+npx prisma migrate deploy         # fresh local database only, never shared RDS
 npm run start:dev                 # http://localhost:3000
 ```
 
@@ -887,6 +895,6 @@ flowchart LR
     Push --> M1
 ```
 
-Backend unit tests mock Prisma, Stripe, Clerk, S3, and Gemini, so CI needs no real credentials or database.
+Most backend unit tests mock Prisma, Stripe, Clerk, S3, and Gemini. The backend-test job still starts pgvector Postgres and Redis because the migration, cache, and queue tests need those services.
 
 The production target is AWS: Amplify for the web client, ECS Fargate or App Runner for the API, AWS WAF on the load balancer, RDS for Postgres, ElastiCache for Redis, and S3 for uploads. `infra/elasticache-waf.yml` is the ElastiCache replication group and the regional web ACL.
