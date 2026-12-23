@@ -344,6 +344,21 @@ describe('TransactionsService', () => {
         .rejects.toThrow(NotFoundException);
     });
 
+    it('retries Stripe capture when a completed escrow sale still has a reserved listing', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(mockSeller);
+      prisma.transaction.findUnique.mockResolvedValueOnce({
+        ...baseTx,
+        paymentMethod: 'STRIPE',
+        orderStatus: 'COMPLETED',
+        listing: { status: 'RESERVED' },
+      });
+
+      const result = await service.verifyMeetupCode(sellerClerkUserId, transactionId, baseTx.meetupCode);
+
+      expect(result.message).toBe('Meetup confirmed successfully.');
+      expect(paymentsService.capturePaymentAndPayout).toHaveBeenCalledWith(transactionId);
+    });
+
     it('captures the escrowed payment for STRIPE transactions and clears the code', async () => {
       const stripeTx = { ...baseTx, paymentMethod: 'STRIPE' };
       prisma.user.findUnique.mockResolvedValueOnce(mockSeller);
