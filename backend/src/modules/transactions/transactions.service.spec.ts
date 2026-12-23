@@ -605,7 +605,28 @@ describe('TransactionsService', () => {
         data: { orderStatus: 'COMPLETED_BY_SELLER' },
       });
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: { id: directTx.listingId, status: 'RESERVED' },
+        where: {
+          id: directTx.listingId,
+          status: 'RESERVED',
+          AND: [
+            {
+              transactions: {
+                some: {
+                  id: directTx.id,
+                  orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+                },
+              },
+            },
+            {
+              transactions: {
+                none: {
+                  id: { not: directTx.id },
+                  orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+                },
+              },
+            },
+          ],
+        },
         data: { status: 'SOLD' },
       });
     });
@@ -642,7 +663,28 @@ describe('TransactionsService', () => {
 
       await expect(service.markAsSold(seller.clerkUserId, directTx.id)).resolves.toEqual({ success: true });
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: { id: directTx.listingId, status: 'RESERVED' },
+        where: {
+          id: directTx.listingId,
+          status: 'RESERVED',
+          AND: [
+            {
+              transactions: {
+                some: {
+                  id: directTx.id,
+                  orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+                },
+              },
+            },
+            {
+              transactions: {
+                none: {
+                  id: { not: directTx.id },
+                  orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+                },
+              },
+            },
+          ],
+        },
         data: { status: 'SOLD' },
       });
     });
@@ -652,6 +694,17 @@ describe('TransactionsService', () => {
       prisma.transaction.findUnique.mockResolvedValueOnce(directTx);
       prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
       prisma.listing.findUnique.mockResolvedValueOnce({ id: directTx.listingId, status: 'RESERVED' });
+
+      await expect(service.markAsSold(seller.clerkUserId, directTx.id))
+        .rejects.toThrow('Could not mark the listing sold. Please try again.');
+    });
+
+    it('does not mark SOLD a listing a later checkout now owns', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(seller);
+      prisma.transaction.findUnique.mockResolvedValueOnce({ ...directTx, orderStatus: 'COMPLETED_BY_SELLER' });
+      prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.listing.findUnique.mockResolvedValueOnce({ id: directTx.listingId, status: 'SOLD' });
+      prisma.transaction.findFirst.mockResolvedValueOnce({ id: 'tx_later' });
 
       await expect(service.markAsSold(seller.clerkUserId, directTx.id))
         .rejects.toThrow('Could not mark the listing sold. Please try again.');

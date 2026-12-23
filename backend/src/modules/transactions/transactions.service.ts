@@ -220,13 +220,42 @@ export class TransactionsService {
             }
         }
 
+        const occupying = ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] as const;
         const sold = await this.prisma.listing.updateMany({
-            where: { id: transaction.listingId, status: 'RESERVED' },
+            where: {
+                id: transaction.listingId,
+                status: 'RESERVED',
+                AND: [
+                    {
+                        transactions: {
+                            some: {
+                                id: transaction.id,
+                                orderStatus: { in: [...occupying] },
+                            },
+                        },
+                    },
+                    {
+                        transactions: {
+                            none: {
+                                id: { not: transaction.id },
+                                orderStatus: { in: [...occupying] },
+                            },
+                        },
+                    },
+                ],
+            },
             data: { status: 'SOLD' },
         });
         if (sold.count !== 1) {
             const listing = await this.prisma.listing.findUnique({ where: { id: transaction.listingId } });
-            if (listing?.status !== 'SOLD') {
+            const owner = await this.prisma.transaction.findFirst({
+                where: {
+                    listingId: transaction.listingId,
+                    orderStatus: { in: [...occupying] },
+                },
+                orderBy: { createdAt: 'desc' },
+            });
+            if (listing?.status !== 'SOLD' || (owner && owner.id !== transaction.id)) {
                 throw new InternalServerErrorException('Could not mark the listing sold. Please try again.');
             }
         }
