@@ -1,9 +1,12 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException, Inject, forwardRef } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Cache } from 'cache-manager';
 import { PrismaService } from '../../database/prisma.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { PaymentsService } from '../payments/payments.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import * as crypto from 'crypto';
+import { checkoutCancelWhere, listingHeldByCheckout, listingWithNoOpenCheckout, LIVE_MEETUP_ORDER_STATUSES, START_MEETUP_ORDER_STATUSES, USER_CANCELLABLE_ORDER_STATUSES } from '../../common/checkout-hold';
 
 @Injectable()
 export class TransactionsService {
@@ -12,8 +15,13 @@ export class TransactionsService {
         private chatGateway: ChatGateway,
         @Inject(forwardRef(() => PaymentsService))
         private paymentsService: PaymentsService,
-        private notificationsService: NotificationsService
+        private notificationsService: NotificationsService,
+        @Inject(CACHE_MANAGER) private cache: Cache,
     ) {}
+
+    private async clearListingCache() {
+        await this.cache.clear();
+    }
 
     // Generate a secure 6-digit code
     private generateMeetupCode(): string {
@@ -24,18 +32,14 @@ export class TransactionsService {
         const buyer = await this.prisma.user.findUnique({ where: { clerkUserId: buyerClerkUserId } });
         if (!buyer) throw new NotFoundException('Buyer not found');
 
+        await this.paymentsService.expireAbandonedCheckouts(listingId);
+
         const listing = await this.prisma.listing.findUnique({ where: { id: listingId } });
         if (!listing) throw new NotFoundException('Listing not found');
         if (listing.sellerId === buyer.id) throw new BadRequestException('Cannot buy your own listing');
         if (!listing.acceptsDirectPayment) throw new BadRequestException('This listing does not accept direct payments');
         if (listing.status !== 'ACTIVE') throw new BadRequestException(`Listing is not active (Status: ${listing.status})`);
-        
-        await this.prisma.listing.update({
-            where: { id: listing.id },
-            data: { status: 'RESERVED' }
-        });
 
-        // Check for an accepted offer
         const acceptedOffer = await this.prisma.offer.findFirst({
             where: {
                 listingId: listing.id,
@@ -46,18 +50,37 @@ export class TransactionsService {
 
         const finalPrice = acceptedOffer ? acceptedOffer.price : listing.price;
 
-        const transaction = await this.prisma.transaction.create({
-            data: {
-                listingId: listing.id,
-                buyerId: buyer.id,
-                sellerId: listing.sellerId,
-                paymentMethod: 'DIRECT',
-                paymentStatus: 'UNPAID_EXTERNAL',
-                orderStatus: 'PENDING_MEETUP',
-                amount: Math.round(finalPrice * 100),
-            }
-        });
+        let transaction;
+        try {
+            transaction = await this.prisma.$transaction(async (tx) => {
+                const reserved = await tx.listing.updateMany({
+                    where: { id: listing.id, status: 'ACTIVE' },
+                    data: { status: 'RESERVED' }
+                });
+                if (reserved.count !== 1) throw new BadRequestException('Listing is no longer available');
+                return tx.transaction.create({
+                    data: {
+                        listingId: listing.id,
+                        buyerId: buyer.id,
+                        sellerId: listing.sellerId,
+                        paymentMethod: 'DIRECT',
+                        paymentStatus: 'UNPAID_EXTERNAL',
+                        orderStatus: 'PENDING_MEETUP',
+                        amount: Math.round(finalPrice * 100),
+                    }
+                });
+            });
+        } catch (error) {
+            if (error instanceof BadRequestException) throw error;
+            await this.prisma.listing.updateMany({
+                where: listingWithNoOpenCheckout(listing.id, 'RESERVED'),
+                data: { status: 'ACTIVE' }
+            });
+            await this.clearListingCache();
+            throw error;
+        }
 
+        await this.clearListingCache();
         await this.notificationsService.createNotification({
             userId: listing.sellerId,
             type: 'PURCHASE',
@@ -84,17 +107,29 @@ export class TransactionsService {
         if (transaction.sellerId !== seller.id) throw new ForbiddenException('Not your transaction');
         if (transaction.paymentMethod !== 'DIRECT') throw new BadRequestException('Can only mark direct payments as sold manually');
 
-        await this.prisma.$transaction([
-            this.prisma.transaction.update({
-                where: { id: transaction.id },
+        await this.prisma.$transaction(async (tx) => {
+            const completed = await tx.transaction.updateMany({
+                where: {
+                    id: transaction.id,
+                    sellerId: seller.id,
+                    paymentMethod: 'DIRECT',
+                    orderStatus: { in: ['PENDING_MEETUP', 'MEETING_STARTED', 'MEETUP_CONFIRMED'] }
+                },
                 data: { orderStatus: 'COMPLETED_BY_SELLER' }
-            }),
-            this.prisma.listing.update({
-                where: { id: transaction.listingId },
+            });
+            if (completed.count !== 1) {
+                throw new BadRequestException('This reservation can no longer be marked sold');
+            }
+            const sold = await tx.listing.updateMany({
+                where: listingHeldByCheckout(transaction.listingId, transaction.id, 'RESERVED'),
                 data: { status: 'SOLD' }
-            })
-        ]);
+            });
+            if (sold.count !== 1) {
+                throw new BadRequestException('Listing is no longer reserved for this checkout');
+            }
+        });
 
+        await this.clearListingCache();
         return { success: true };
     }
 
@@ -109,29 +144,26 @@ export class TransactionsService {
         const buyer = await this.prisma.user.findUnique({ where: { id: buyerId } });
         if (!buyer) throw new NotFoundException('Buyer not found');
 
-        let transaction = await this.prisma.transaction.findFirst({
+        const transaction = await this.prisma.transaction.findFirst({
             where: {
                 listingId,
                 buyerId,
                 sellerId: seller.id,
-                orderStatus: { in: ['PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] }
+                orderStatus: { in: START_MEETUP_ORDER_STATUSES }
             }
         });
 
         if (!transaction) throw new NotFoundException('No active reservation found to start meetup');
 
-        // if (transaction.meetupLastSentAt) {
-        //     const timeSinceLastSent = Date.now() - transaction.meetupLastSentAt.getTime();
-        //     if (timeSinceLastSent < 60000) { 
-        //         throw new BadRequestException('Please wait before requesting a new code.');
-        //     }
-        // }
-
         const code = this.generateMeetupCode();
         const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
 
-        transaction = await this.prisma.transaction.update({
-            where: { id: transaction.id },
+        const started = await this.prisma.transaction.updateMany({
+            where: {
+                id: transaction.id,
+                sellerId: seller.id,
+                orderStatus: { in: START_MEETUP_ORDER_STATUSES },
+            },
             data: {
                 orderStatus: 'MEETING_STARTED',
                 meetupCode: code,
@@ -140,6 +172,7 @@ export class TransactionsService {
                 meetupLastSentAt: new Date(),
             }
         });
+        if (started.count !== 1) throw new NotFoundException('No active reservation found to start meetup');
 
         this.chatGateway.sendMeetupCode(buyer.clerkUserId, {
             transactionId: transaction.id,
@@ -184,7 +217,7 @@ export class TransactionsService {
         const currentUser = await this.prisma.user.findUnique({ where: { clerkUserId: currentClerkUserId } });
         if (!currentUser) return null;
         
-        return this.prisma.transaction.findFirst({
+        const transaction = await this.prisma.transaction.findFirst({
             where: {
                 listingId,
                 OR: [
@@ -195,6 +228,13 @@ export class TransactionsService {
             },
             orderBy: { createdAt: 'desc' }
         });
+        return this.forViewer(transaction, currentUser.id);
+    }
+
+    private forViewer<T extends { buyerId: string; meetupCode?: string | null }>(transaction: T | null, viewerId: string) {
+        if (!transaction || transaction.buyerId === viewerId) return transaction;
+        const { meetupCode, ...visible } = transaction;
+        return visible;
     }
 
     async verifyMeetupCode(sellerClerkUserId: string, transactionId: string, code: string) {
@@ -224,30 +264,37 @@ export class TransactionsService {
         }
 
         if (!transaction.meetupCode || transaction.meetupCode !== code) {
-            await this.prisma.transaction.update({
-                where: { id: transaction.id },
+            const bumped = await this.prisma.transaction.updateMany({
+                where: {
+                    id: transaction.id,
+                    sellerId: seller.id,
+                    orderStatus: 'MEETING_STARTED',
+                },
                 data: { meetupVerifyAttempts: transaction.meetupVerifyAttempts + 1 }
             });
+            if (bumped.count !== 1) throw new BadRequestException('This reservation can no longer be verified');
             throw new BadRequestException('Invalid code.');
         }
 
         if (transaction.paymentMethod === 'STRIPE') {
-            await this.paymentsService.capturePaymentAndPayout(transaction.id);
-            
-            const updated = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
-            if (updated) {
-                await this.prisma.transaction.update({
-                    where: { id: updated.id },
-                    data: {
-                        meetupVerifiedAt: new Date(),
-                        meetupCode: null,
-                        meetupCodeExpiresAt: null
-                    }
-                });
-            }
+            await this.paymentsService.capturePaymentAndPayout(transaction.id, code);
+
+            await this.prisma.transaction.updateMany({
+                where: { id: transaction.id, orderStatus: 'COMPLETED' },
+                data: {
+                    meetupVerifiedAt: new Date(),
+                    meetupCode: null,
+                    meetupCodeExpiresAt: null
+                }
+            });
         } else {
-            await this.prisma.transaction.update({
-                where: { id: transaction.id },
+            const confirmed = await this.prisma.transaction.updateMany({
+                where: {
+                    id: transaction.id,
+                    sellerId: seller.id,
+                    orderStatus: 'MEETING_STARTED',
+                    meetupCode: code,
+                },
                 data: {
                     orderStatus: 'MEETUP_CONFIRMED',
                     meetupVerifiedAt: new Date(),
@@ -255,6 +302,7 @@ export class TransactionsService {
                     meetupCodeExpiresAt: null
                 }
             });
+            if (confirmed.count !== 1) throw new BadRequestException('This reservation can no longer be verified');
         }
 
         this.chatGateway.sendMeetupConfirmed(transaction.buyer.clerkUserId, seller.clerkUserId, {
@@ -284,7 +332,7 @@ export class TransactionsService {
                 buyer: true
             },
             orderBy: { createdAt: 'desc' }
-        });
+        }).then((rows) => rows.map((row) => this.forViewer(row, seller.id)));
     }
 
     async getActiveBuyerTransactions(clerkUserId: string) {
@@ -318,15 +366,25 @@ export class TransactionsService {
         });
         if (!transaction) throw new NotFoundException('Transaction not found');
         if (transaction.sellerId !== seller.id) throw new ForbiddenException('Only the seller can propose a meetup.');
+        if (!LIVE_MEETUP_ORDER_STATUSES.includes(transaction.orderStatus)) {
+            throw new BadRequestException('This reservation is no longer active');
+        }
 
-        const updated = await this.prisma.transaction.update({
-            where: { id: transaction.id },
+        const proposed = await this.prisma.transaction.updateMany({
+            where: {
+                id: transaction.id,
+                sellerId: seller.id,
+                orderStatus: { in: LIVE_MEETUP_ORDER_STATUSES },
+            },
             data: {
                 meetupLocation: location,
                 meetupTime: time,
                 meetupStatus: 'PROPOSED'
             }
         });
+        if (proposed.count !== 1) throw new BadRequestException('This reservation is no longer active');
+        const updated = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
+        if (!updated) throw new NotFoundException('Transaction not found');
 
         this.chatGateway.sendMeetupUpdate(transaction.buyer.clerkUserId, {
             type: 'PROPOSED',
@@ -335,7 +393,7 @@ export class TransactionsService {
             time
         });
 
-        return updated;
+        return this.forViewer(updated, seller.id);
     }
 
     async acceptMeetup(buyerClerkUserId: string, transactionId: string) {
@@ -349,11 +407,22 @@ export class TransactionsService {
         if (!transaction) throw new NotFoundException('Transaction not found');
         if (transaction.buyerId !== buyer.id) throw new ForbiddenException('Only the buyer can accept the meetup.');
         if (transaction.meetupStatus !== 'PROPOSED') throw new BadRequestException('No proposed meetup to accept.');
+        if (!LIVE_MEETUP_ORDER_STATUSES.includes(transaction.orderStatus)) {
+            throw new BadRequestException('This reservation is no longer active');
+        }
 
-        const updated = await this.prisma.transaction.update({
-            where: { id: transaction.id },
+        const accepted = await this.prisma.transaction.updateMany({
+            where: {
+                id: transaction.id,
+                buyerId: buyer.id,
+                meetupStatus: 'PROPOSED',
+                orderStatus: { in: LIVE_MEETUP_ORDER_STATUSES },
+            },
             data: { meetupStatus: 'ACCEPTED' }
         });
+        if (accepted.count !== 1) throw new BadRequestException('This reservation is no longer active');
+        const updated = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
+        if (!updated) throw new NotFoundException('Transaction not found');
 
         this.chatGateway.sendMeetupUpdate(transaction.seller.clerkUserId, {
             type: 'ACCEPTED',
@@ -375,15 +444,24 @@ export class TransactionsService {
         if (transaction.buyerId !== user.id && transaction.sellerId !== user.id) {
             throw new ForbiddenException('You are not part of this transaction.');
         }
+        if (!LIVE_MEETUP_ORDER_STATUSES.includes(transaction.orderStatus)) {
+            throw new BadRequestException('This reservation is no longer active');
+        }
 
-        const updated = await this.prisma.transaction.update({
-            where: { id: transaction.id },
+        const cancelledMeetup = await this.prisma.transaction.updateMany({
+            where: {
+                id: transaction.id,
+                orderStatus: { in: LIVE_MEETUP_ORDER_STATUSES },
+            },
             data: {
                 meetupLocation: null,
                 meetupTime: null,
                 meetupStatus: 'CANCELLED'
             }
         });
+        if (cancelledMeetup.count !== 1) throw new BadRequestException('This reservation is no longer active');
+        const updated = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
+        if (!updated) throw new NotFoundException('Transaction not found');
 
         const otherUserClerkId = transaction.buyerId === user.id ? transaction.seller.clerkUserId : transaction.buyer.clerkUserId;
         this.chatGateway.sendMeetupUpdate(otherUserClerkId, {
@@ -391,7 +469,7 @@ export class TransactionsService {
             transactionId: transaction.id
         });
 
-        return updated;
+        return this.forViewer(updated, user.id);
     }
     async getMyOffers(clerkUserId: string) {
         const user = await this.prisma.user.findUnique({ where: { clerkUserId } });
@@ -415,10 +493,11 @@ export class TransactionsService {
             orderBy: { updatedAt: 'desc' }
         });
 
+        const visible = activeTransactions.map((row) => this.forViewer(row, user.id));
         return {
-            my_offers: activeTransactions.filter(t => t.buyerId === user.id),
-            received_offers: activeTransactions.filter(t => t.sellerId === user.id),
-            meetups: activeTransactions.filter(t => t.meetupStatus !== 'NONE' || t.orderStatus === 'PAID_PENDING_MEETUP' || t.orderStatus === 'MEETING_STARTED' || t.orderStatus === 'PENDING_MEETUP')
+            my_offers: visible.filter(t => t.buyerId === user.id),
+            received_offers: visible.filter(t => t.sellerId === user.id),
+            meetups: visible.filter(t => t.meetupStatus !== 'NONE' || t.orderStatus === 'PAID_PENDING_MEETUP' || t.orderStatus === 'MEETING_STARTED' || t.orderStatus === 'PENDING_MEETUP')
         };
     }
 
@@ -433,7 +512,7 @@ export class TransactionsService {
                     { sellerId: user.id }
                 ],
                 orderStatus: {
-                    in: ['COMPLETED', 'CANCELLED', 'EXPIRED', 'DECLINED', 'PAID_PENDING_MEETUP', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER']
+                    in: ['COMPLETED', 'CANCELLED', 'REFUNDED', 'EXPIRED', 'DECLINED', 'PAID_PENDING_MEETUP', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER']
                 }
             },
             include: {
@@ -444,10 +523,68 @@ export class TransactionsService {
             orderBy: { updatedAt: 'desc' }
         });
 
+        const visible = historyTransactions.map((row) => this.forViewer(row, user.id));
         return {
-            buying: historyTransactions.filter(t => t.buyerId === user.id),
-            selling: historyTransactions.filter(t => t.sellerId === user.id)
+            buying: visible.filter(t => t.buyerId === user.id),
+            selling: visible.filter(t => t.sellerId === user.id)
         };
+    }
+
+    async cancelReservation(clerkUserId: string, transactionId: string) {
+        const user = await this.prisma.user.findUnique({ where: { clerkUserId } });
+        if (!user) throw new NotFoundException('User not found');
+
+        const transaction = await this.prisma.transaction.findUnique({ where: { id: transactionId } });
+        if (!transaction) throw new NotFoundException('Transaction not found');
+        if (transaction.buyerId !== user.id && transaction.sellerId !== user.id) {
+            throw new ForbiddenException('You are not part of this transaction.');
+        }
+        if (transaction.orderStatus === 'CANCELLED' || transaction.orderStatus === 'REFUNDED') {
+            return { success: true };
+        }
+        if (!['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'].includes(transaction.orderStatus)) {
+            throw new BadRequestException('This reservation can no longer be cancelled');
+        }
+
+        if (transaction.paymentMethod === 'STRIPE' && transaction.stripePaymentIntentId) {
+            await this.paymentsService.releasePayment(transaction.stripePaymentIntentId, transaction.paymentStatus);
+        }
+
+        const cancelled = await this.prisma.$transaction(async (tx) => {
+            for (let attempt = 0; attempt < 3; attempt++) {
+                const current = await tx.transaction.findUnique({ where: { id: transaction.id } });
+                if (!current) return false;
+                if (current.orderStatus === 'CANCELLED' || current.orderStatus === 'REFUNDED') return false;
+                if (!USER_CANCELLABLE_ORDER_STATUSES.includes(current.orderStatus)) return false;
+                const held = current.paymentStatus === 'PAID_HELD';
+                const released = await tx.transaction.updateMany({
+                    where: checkoutCancelWhere(transaction.id, USER_CANCELLABLE_ORDER_STATUSES, held),
+                    data: {
+                        orderStatus: held ? 'REFUNDED' : 'CANCELLED',
+                        ...(held ? { paymentStatus: 'UNPAID' as const } : {}),
+                        meetupCode: null,
+                        meetupCodeExpiresAt: null,
+                    }
+                });
+                if (released.count !== 1) continue;
+                await tx.listing.updateMany({
+                    where: listingWithNoOpenCheckout(transaction.listingId, ['PENDING_PAYMENT', 'RESERVED']),
+                    data: { status: 'ACTIVE' }
+                });
+                return true;
+            }
+            return false;
+        });
+        if (!cancelled) {
+            const current = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
+            if (current?.orderStatus === 'CANCELLED' || current?.orderStatus === 'REFUNDED') {
+                return { success: true };
+            }
+            throw new BadRequestException('This reservation can no longer be cancelled');
+        }
+
+        await this.clearListingCache();
+        return { success: true };
     }
 
 }

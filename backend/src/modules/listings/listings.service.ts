@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, Inject } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
 import { PrismaService } from '../../database/prisma.service';
@@ -8,6 +8,21 @@ import { StorageService } from '../storage/storage.service';
 import { AiService } from '../ai/ai.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { Prisma } from '@prisma/client';
+import { OPEN_CHECKOUT_ORDER_STATUSES } from '../../common/checkout-hold';
+
+const publicSeller = {
+    select: {
+        id: true,
+        clerkUserId: true,
+        name: true,
+        username: true,
+        email: true,
+        avatarUrl: true,
+        university: true,
+        major: true,
+        isEduVerified: true,
+    },
+};
 
 @Injectable()
 export class ListingsService {
@@ -16,11 +31,12 @@ export class ListingsService {
         private storageService: StorageService,
         private aiService: AiService,
         private chatGateway: ChatGateway,
-        @Inject(CACHE_MANAGER) private cacheManager: Cache,
+        @Inject(CACHE_MANAGER) private cache: Cache,
     ) { }
 
     private async clearListingCache() {
-        await this.cacheManager.clear();
+        await this.cache.clear();
+
     }
 
     async suggestListingDetails(file: any) {
@@ -114,7 +130,7 @@ export class ListingsService {
             where: { id },
             include: {
                 images: true,
-                seller: true,
+                seller: publicSeller,
             },
         });
     }
@@ -230,6 +246,10 @@ export class ListingsService {
         const dbUser = await this.prisma.user.findUnique({ where: { clerkUserId } });
         if (!dbUser) throw new NotFoundException('User not found');
 
+        const listing = await this.prisma.listing.findUnique({ where: { id: listingId } });
+        if (!listing) throw new NotFoundException('Listing not found');
+        if (listing.sellerId !== dbUser.id) throw new ForbiddenException('You can only delete your own listing');
+
         const images = await this.prisma.listingImage.findMany({
             where: { listingId },
             select: { url: true }
@@ -246,6 +266,23 @@ export class ListingsService {
         const dbUser = await this.prisma.user.findUnique({ where: { clerkUserId } });
         if (!dbUser) throw new NotFoundException('User not found');
 
+        const listing = await this.prisma.listing.findUnique({ where: { id: listingId } });
+        if (!listing) throw new NotFoundException('Listing not found');
+        if (listing.sellerId !== dbUser.id) throw new ForbiddenException('You can only edit your own listing');
+
+        let status = data.status;
+        if (status) {
+            const openCheckout = await this.prisma.transaction.findFirst({
+                where: {
+                    listingId,
+                    orderStatus: { in: [...OPEN_CHECKOUT_ORDER_STATUSES] },
+                },
+            });
+            if (openCheckout || status === ListingStatus.PENDING_PAYMENT || listing.status === ListingStatus.PENDING_PAYMENT) {
+                status = undefined;
+            }
+        }
+
         const updated = await this.prisma.listing.update({
             where: { id: listingId, sellerId: dbUser.id },
             data: {
@@ -253,9 +290,22 @@ export class ListingsService {
                 description: data.description,
                 price: data.price,
                 category: data.category,
-                status: data.status,
             },
         });
+
+        if (status) {
+            await this.prisma.listing.updateMany({
+                where: {
+                    id: listingId,
+                    sellerId: dbUser.id,
+                    status: listing.status,
+                    transactions: {
+                        none: { orderStatus: { in: [...OPEN_CHECKOUT_ORDER_STATUSES] } },
+                    },
+                },
+                data: { status },
+            });
+        }
 
         if (data.title || data.description) {
             try {
@@ -269,7 +319,7 @@ export class ListingsService {
         }
 
         await this.clearListingCache();
-        return updated;
+        return this.prisma.listing.findUnique({ where: { id: listingId } });
     }
 
     async findSmartListings(search: string, category?: ListingCategory, limit: number = 20) {

@@ -7,6 +7,8 @@ import { ClerkAuthGuard } from '../../common/guards/clerk-auth.guard';
 import { AdminGuard } from '../../common/guards/admin.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import {CreateListingDto} from './create-listing.dto';
+import { UpdateListingDto } from './update-listing.dto';
+import { imageUploadOptions } from '../../common/config/image-upload';
 import { AuthUser } from '../../common/types/auth-user.type';
 import { InteractionType, ListingCategory } from '@prisma/client';
 
@@ -17,7 +19,7 @@ export class ListingsController {
     @Post('ai-suggest')
     @UseGuards(ClerkAuthGuard)
     @Throttle({ default: { ttl: 60000, limit: 10 } }) // Each call is a paid Gemini vision request
-    @UseInterceptors(FilesInterceptor('image', 1))
+    @UseInterceptors(FilesInterceptor('image', 1, imageUploadOptions))
     async suggestListingDetails(@UploadedFiles() files: any[]) {
         if (!files || files.length === 0) {
             throw new BadRequestException('Image required');
@@ -27,7 +29,7 @@ export class ListingsController {
 
     @Post()
     @UseGuards(ClerkAuthGuard)
-    @UseInterceptors(FilesInterceptor('images', 6))
+    @UseInterceptors(FilesInterceptor('images', 6, imageUploadOptions))
     async createListing(@CurrentUser() clerkUser: AuthUser, @Body() createListingDto: CreateListingDto, @UploadedFiles() files: any[])
      {
         return this.listingsService.create(clerkUser.clerkUserId, clerkUser.email, createListingDto, files);
@@ -130,7 +132,7 @@ export class ListingsController {
     }
     @Put(':id')
     @UseGuards(ClerkAuthGuard)
-    async updateListing(@CurrentUser() clerkUser: AuthUser, @Param('id') id: string, @Body() updateListingDto: CreateListingDto) {
+    async updateListing(@CurrentUser() clerkUser: AuthUser, @Param('id') id: string, @Body() updateListingDto: UpdateListingDto) {
         return this.listingsService.updateListing(clerkUser.clerkUserId, id, updateListingDto);
     }
 }

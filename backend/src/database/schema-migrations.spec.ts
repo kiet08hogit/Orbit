@@ -3,22 +3,34 @@ import * as path from 'path';
 import { Client } from 'pg';
 
 const BACKEND_ROOT = path.join(__dirname, '../..');
-const TEST_DB = 'orbit_session_d_migrate_test';
+const TEST_DB = 'orbit_backend_fixes_migrate_test';
+const LOCAL_ADMIN_URL = 'postgresql://hokiet.nguyen@127.0.0.1:5432/postgres';
 
-function localPostgresUrl(database: string): string {
-  const source =
-    process.env.DATABASE_URL ||
-    'postgresql://hokiet.nguyen@127.0.0.1:5432/postgres';
-  const url = new URL(source);
-  if (url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') {
-    throw new Error(`schema migration tests only run against local Postgres, got ${url.hostname}`);
-  }
-  url.pathname = `/${database}`;
-  return url.toString();
+function withDatabase(url: string, database: string): string {
+  const parsed = new URL(url);
+  parsed.pathname = `/${database}`;
+  return parsed.toString();
 }
 
-const ADMIN_URL = localPostgresUrl('postgres');
-const TEST_URL = localPostgresUrl(TEST_DB);
+function assertLocalAdminHost(url: string) {
+  const hostname = new URL(url).hostname.replace(/^\[|\]$/g, '');
+  if (hostname !== 'localhost' && hostname !== '127.0.0.1' && hostname !== '::1') {
+    throw new Error(`MIGRATE_TEST_ADMIN_URL must point at a local Postgres host, got ${hostname}`);
+  }
+}
+
+function resolveMigrateUrls(): { adminUrl: string; testUrl: string } {
+  // Never derive this from DATABASE_URL. Local .env points at shared RDS,
+  // and some shells export a dummy localhost URL that must not be migrated.
+  const adminUrl = process.env.MIGRATE_TEST_ADMIN_URL?.trim() || LOCAL_ADMIN_URL;
+  assertLocalAdminHost(adminUrl);
+  return {
+    adminUrl: withDatabase(adminUrl, 'postgres'),
+    testUrl: withDatabase(adminUrl, TEST_DB),
+  };
+}
+
+const { adminUrl: ADMIN_URL, testUrl: TEST_URL } = resolveMigrateUrls();
 
 const SCHEMA_TABLES = [
   'User',
@@ -112,6 +124,7 @@ describe('schema migrations', () => {
       ]),
     );
   });
+
 
   it('leaves no remaining schema drift after migrate deploy', () => {
     const result = spawnSync(

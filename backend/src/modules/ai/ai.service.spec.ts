@@ -31,14 +31,17 @@ describe('AiService', () => {
     service = module.get(AiService);
   });
 
-  it('embeds with gemini-embedding-2', async () => {
+  it('embeds with gemini-embedding-2 at 768 dimensions', async () => {
     embedContent.mockResolvedValue({ embedding: { values: [0.1, 0.2] } });
 
     await expect(service.generateEmbedding('desk lamp')).resolves.toEqual([0.1, 0.2]);
     expect(getGenerativeModel).toHaveBeenCalledWith({ model: 'gemini-embedding-2' });
+    expect(embedContent).toHaveBeenCalledWith(expect.objectContaining({
+      outputDimensionality: 768,
+    }));
   });
 
-  it('suggests a listing with a current Flash model and ListingCategory values', async () => {
+  it('suggests a listing with gemini-3.8-flash and current ListingCategory values', async () => {
     generateContent.mockResolvedValue({
       response: Promise.resolve({
         text: () => JSON.stringify({

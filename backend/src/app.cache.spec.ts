@@ -7,7 +7,7 @@ import { redisCacheOptions } from './app.module';
 import { redisUrl, readRedisSettingsFrom } from './common/config/redis';
 
 describe('Redis cache', () => {
-  it('stores Nest cache entries in Redis through @keyv/redis', async () => {
+  it('stores Nest cache entries in Redis and expires them', async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [
         ConfigModule.forRoot({ isGlobal: true }),
@@ -20,8 +20,8 @@ describe('Redis cache', () => {
     }).compile();
 
     const cache = moduleRef.get<Cache>(CACHE_MANAGER);
-    const key = `/listings/all?session-c=${Date.now()}`;
-    await cache.set(key, [{ id: 'listing-1' }], 5000);
+    const key = `/listings/all?backend-fixes=${Date.now()}`;
+    await cache.set(key, [{ id: 'listing-1' }], 1500);
     await expect(cache.get(key)).resolves.toEqual([{ id: 'listing-1' }]);
 
     const settings = readRedisSettingsFrom((name) => process.env[name]);
@@ -29,12 +29,15 @@ describe('Redis cache', () => {
     await redis.connect();
     const keys = await redis.keys('*');
     const stored = keys.some((redisKey) => redisKey.includes(key));
-    await redis.del(keys.filter((redisKey) => redisKey.includes('session-c=')));
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    const expired = await cache.get(key);
+    await redis.del(keys.filter((redisKey) => redisKey.includes('backend-fixes=')));
     await redis.quit();
     await moduleRef.close();
 
     expect(stored).toBe(true);
-  });
+    expect(expired).toBeUndefined();
+  }, 10000);
 
   it('clears listing cache entries without deleting unrelated Redis keys', async () => {
     const moduleRef = await Test.createTestingModule({

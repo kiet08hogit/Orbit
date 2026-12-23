@@ -54,8 +54,9 @@ export class PostsService {
       });
 
       if (post.isAnonymous) {
+        const { authorId, ...anonymousPost } = post;
         return {
-          ...post,
+          ...anonymousPost,
           author: { name: "Anonymous Student", username: "anonymous", avatarUrl: null }
         };
       }
@@ -88,8 +89,9 @@ export class PostsService {
 
     return posts.map(post => {
       if (post.isAnonymous) {
+        const { authorId, ...anonymousPost } = post;
         return {
-          ...post,
+          ...anonymousPost,
           author: { name: "Anonymous Student", username: "anonymous", avatarUrl: null }
         };
       }

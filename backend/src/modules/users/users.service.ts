@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException, BadRequestException } from '@nes
 import { PrismaService } from '../../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Resend } from 'resend';
+import * as crypto from 'crypto';
 import { UpdateUserDto } from './dto/update-user.dto';
 
 @Injectable()
@@ -285,7 +286,7 @@ export class UsersService {
         }
 
         // Generate 6-digit code
-        const code = Math.floor(100000 + Math.random() * 900000).toString();
+        const code = crypto.randomInt(100000, 1000000).toString();
         
         await this.prisma.verificationCode.create({
             data: {
@@ -327,6 +328,10 @@ export class UsersService {
     }
 
     async verifyEduCode(clerkUserId: string, code: string) {
+        if (!code || !/^\d{6}$/.test(code)) {
+            throw new BadRequestException('Code must be exactly 6 digits.');
+        }
+
         const user = await this.prisma.user.findUnique({ where: { clerkUserId } });
         if (!user) throw new NotFoundException('User not found');
 

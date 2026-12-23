@@ -1,9 +1,9 @@
 import { Queue, Worker } from 'bullmq';
 
-const QUEUE_NAME = `orbit-session-d-upload-${process.pid}`;
+const QUEUE_NAME = `orbit-backend-fixes-upload-${process.pid}`;
 const connection = {
-  host: process.env.REDIS_HOST || '127.0.0.1',
-  port: Number(process.env.REDIS_PORT || 6379),
+  host: process.env.REDIS_HOST?.trim() || '127.0.0.1',
+  port: Number(process.env.REDIS_PORT) || 6379,
 };
 
 describe('upload queue', () => {
