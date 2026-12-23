@@ -551,6 +551,39 @@ describe('TransactionsService', () => {
       expect(prisma.listing.updateMany).not.toHaveBeenCalled();
       expect(prisma.transaction.create).not.toHaveBeenCalled();
     });
+
+    it('creates the reservation row immediately after claiming the listing', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique.mockResolvedValueOnce(activeListing);
+      prisma.offer.findFirst.mockResolvedValueOnce(null);
+      prisma.transaction.create.mockResolvedValueOnce({ id: 'tx_1' });
+
+      await service.createDirectReservation(buyer.clerkUserId, activeListing.id);
+
+      expect(prisma.listing.updateMany.mock.invocationCallOrder[0])
+        .toBeLessThan(prisma.transaction.create.mock.invocationCallOrder[0]);
+    });
+
+    it('relists only when no occupying reservation remains after a failed create', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique.mockResolvedValueOnce(activeListing);
+      prisma.offer.findFirst.mockResolvedValueOnce(null);
+      prisma.transaction.create.mockRejectedValueOnce(new Error('insert failed'));
+
+      await expect(service.createDirectReservation(buyer.clerkUserId, activeListing.id)).rejects.toThrow('insert failed');
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: activeListing.id,
+          status: 'RESERVED',
+          transactions: {
+            none: {
+              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+            },
+          },
+        },
+        data: { status: 'ACTIVE' },
+      });
+    });
   });
 
   describe('markAsSold', () => {
@@ -748,7 +781,7 @@ describe('TransactionsService', () => {
           transactions: {
             none: {
               id: { not: heldTx.id },
-              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED'] },
+              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
             },
           },
         },
@@ -834,7 +867,34 @@ describe('TransactionsService', () => {
           transactions: {
             none: {
               id: { not: cancelledTx.id },
-              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED'] },
+              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+            },
+          },
+        },
+        data: { status: 'ACTIVE' },
+      });
+    });
+
+    it('does not relist when a later completed sale still occupies the listing', async () => {
+      const cancelledTx = { ...heldTx, paymentStatus: 'UNPAID', orderStatus: 'CANCELLED' };
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(cancelledTx)
+        .mockResolvedValueOnce({ ...cancelledTx, meetupCode: null });
+      prisma.listing.updateMany.mockImplementation(async ({ where }: any) => (
+        where.transactions?.none?.orderStatus?.in?.includes('COMPLETED') ? { count: 0 } : { count: 1 }
+      ));
+
+      await service.cancelReservation(buyer.clerkUserId, cancelledTx.id);
+
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: cancelledTx.listingId,
+          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
+          transactions: {
+            none: {
+              id: { not: cancelledTx.id },
+              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
             },
           },
         },
@@ -861,7 +921,7 @@ describe('TransactionsService', () => {
           transactions: {
             none: {
               id: { not: cancelledTx.id },
-              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED'] },
+              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
             },
           },
         },

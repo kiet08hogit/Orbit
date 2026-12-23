@@ -14,7 +14,7 @@ const REUSABLE_INTENT_STATUSES = new Set([
     'requires_confirmation',
     'requires_action',
 ]);
-const ACTIVE_HOLD_ORDER_STATUSES = ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED'] as const;
+const OCCUPYING_ORDER_STATUSES = ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] as const;
 
 @Injectable()
 export class PaymentsService implements OnModuleInit, OnModuleDestroy {
@@ -225,6 +225,35 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         const finalPrice = acceptedOffer ? acceptedOffer.price : listing.price;
         const amountCents = Math.round(finalPrice * 100);
 
+        let checkout: { id: string };
+        try {
+            checkout = await this.prisma.transaction.create({
+                data: {
+                    listingId: listing.id,
+                    buyerId: buyer.id,
+                    sellerId: listing.sellerId,
+                    paymentMethod: 'STRIPE',
+                    paymentStatus: 'UNPAID',
+                    orderStatus: 'PENDING_PAYMENT',
+                    amount: amountCents,
+                }
+            });
+        } catch (error) {
+            await this.prisma.listing.updateMany({
+                where: {
+                    id: listing.id,
+                    status: 'PENDING_PAYMENT',
+                    transactions: {
+                        none: {
+                            orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
+                        },
+                    },
+                },
+                data: { status: 'ACTIVE' },
+            });
+            throw error;
+        }
+
         let paymentIntent: any;
         try {
             paymentIntent = await this.stripe.paymentIntents.create({
@@ -241,29 +270,22 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 }
             });
 
-            await this.prisma.transaction.create({
-                data: {
-                    listingId: listing.id,
-                    buyerId: buyer.id,
-                    sellerId: listing.sellerId,
-                    paymentMethod: 'STRIPE',
-                    paymentStatus: 'UNPAID',
-                    orderStatus: 'PENDING_PAYMENT',
-                    stripePaymentIntentId: paymentIntent.id,
-                    amount: amountCents,
-                }
+            await this.prisma.transaction.update({
+                where: { id: checkout.id },
+                data: { stripePaymentIntentId: paymentIntent.id },
             });
         } catch (error) {
-            await this.prisma.listing.updateMany({
-                where: {
-                    id: listing.id,
-                    status: 'PENDING_PAYMENT',
-                    transactions: {
-                        none: {
-                            orderStatus: { in: [...ACTIVE_HOLD_ORDER_STATUSES] },
-                        },
-                    },
+            await this.prisma.transaction.updateMany({
+                where: { id: checkout.id, orderStatus: 'PENDING_PAYMENT' },
+                data: {
+                    paymentStatus: 'UNPAID',
+                    orderStatus: 'CANCELLED',
+                    meetupCode: null,
+                    meetupCodeExpiresAt: null,
                 },
+            });
+            await this.prisma.listing.updateMany({
+                where: this.listingReleaseWhere(listing.id, checkout.id),
                 data: { status: 'ACTIVE' },
             });
             if (paymentIntent?.id) {
@@ -414,20 +436,27 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         }
     }
 
-    private async checkoutStillHoldsListing(listingId: string, transactionId: string) {
+    private async checkoutStillHoldsListing(listingId: string, transactionId: string, orderStatus: string) {
         const listing = await this.prisma.listing.findUnique({ where: { id: listingId } });
         if (listing?.status !== 'PENDING_PAYMENT' && listing?.status !== 'RESERVED') {
             return false;
         }
+        if (orderStatus === 'EXPIRED' && listing.status === 'RESERVED') {
+            return false;
+        }
 
-        const otherHold = await this.prisma.transaction.findFirst({
+        const owner = await this.prisma.transaction.findFirst({
             where: {
                 listingId,
-                id: { not: transactionId },
-                orderStatus: { in: [...ACTIVE_HOLD_ORDER_STATUSES] },
+                orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
             },
+            orderBy: { createdAt: 'desc' },
         });
-        return !otherHold;
+        if (owner) {
+            return owner.id === transactionId;
+        }
+
+        return orderStatus === 'EXPIRED' && listing.status === 'PENDING_PAYMENT';
     }
 
     private async completeHeldAuthorization(transaction: {
@@ -460,7 +489,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         stripePaymentIntentId: string | null;
         paymentStatus: string;
     }): Promise<'completed' | 'released'> {
-        if (transaction.orderStatus === 'EXPIRED' && await this.checkoutStillHoldsListing(transaction.listingId, transaction.id)) {
+        if (transaction.orderStatus === 'EXPIRED' && await this.checkoutStillHoldsListing(transaction.listingId, transaction.id, transaction.orderStatus)) {
             await this.completeHeldAuthorization(transaction);
             return 'completed';
         }
@@ -558,7 +587,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             transactions: {
                 none: {
                     id: { not: transactionId },
-                    orderStatus: { in: [...ACTIVE_HOLD_ORDER_STATUSES] },
+                    orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
                 },
             },
         };
