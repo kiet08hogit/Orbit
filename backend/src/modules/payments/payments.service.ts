@@ -17,6 +17,7 @@ const REUSABLE_INTENT_STATUSES = new Set([
 const OCCUPYING_ORDER_STATUSES = ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] as const;
 const CLOSED_CHECKOUT_STATUSES = ['CANCELLED', 'EXPIRED', 'REFUNDED'] as const;
 const RELEASABLE_LISTING_STATUSES = ['PENDING_PAYMENT', 'RESERVED'] as const;
+const ESCROW_RESERVATION_MESSAGE = 'I have reserved this item with a Protected Payment via Orbit Escrow!';
 
 @Injectable()
 export class PaymentsService implements OnModuleInit, OnModuleDestroy {
@@ -790,6 +791,22 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         return this.checkoutPaymentResponse(intent);
     }
 
+    private async reservationEscrowMessageExists(transaction: {
+        listingId: string;
+        buyerId: string;
+        createdAt?: Date;
+    }) {
+        const existing = await this.prisma.message.findFirst({
+            where: {
+                listingId: transaction.listingId,
+                senderId: transaction.buyerId,
+                content: ESCROW_RESERVATION_MESSAGE,
+                ...(transaction.createdAt ? { createdAt: { gte: transaction.createdAt } } : {}),
+            },
+        });
+        return Boolean(existing);
+    }
+
     private listingReleaseWhere(listingId: string) {
         return {
             id: listingId,
@@ -844,11 +861,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             const current = await this.prisma.transaction.findUnique({
                 where: { id: transaction.id },
             }) ?? transaction;
-            if (await this.listingReservedForSale(current.listingId, current.id, current.orderStatus)) {
+            if (!await this.listingReservedForSale(current.listingId, current.id, current.orderStatus)) {
+                await this.releaseLostAuthorization(current);
+                return 'lost';
+            }
+            if (await this.reservationEscrowMessageExists(current)) {
                 return 'reserved';
             }
-            await this.releaseLostAuthorization(current);
-            return 'lost';
         }
 
         let conversation = await this.prisma.conversation.findFirst({
@@ -890,7 +909,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
         await this.prisma.message.create({
             data: {
-                content: 'I have reserved this item with a Protected Payment via Orbit Escrow!',
+                content: ESCROW_RESERVATION_MESSAGE,
                 senderId: transaction.buyerId,
                 conversationId: conversation.id,
                 listingId: transaction.listingId
