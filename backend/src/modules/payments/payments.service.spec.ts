@@ -245,22 +245,129 @@ describe('PaymentsService', () => {
       expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_1');
     });
 
-    it('does not treat a checkout that is still waiting for its PaymentIntent as an inactive listing', async () => {
+    it('finishes PaymentIntent creation when checkout is reloaded before the intent was attached', async () => {
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.listing.findUnique.mockResolvedValue({ ...listing, status: 'PENDING_PAYMENT' });
       prisma.transaction.findFirst.mockResolvedValueOnce({
         id: 'tx_open',
         buyerId: buyer.id,
+        sellerId: listing.sellerId,
         listingId: listing.id,
+        amount: 2550,
         createdAt: new Date(),
         stripePaymentIntentId: null,
         orderStatus: 'PENDING_PAYMENT',
         paymentStatus: 'UNPAID',
       });
+      mockStripe.paymentIntents.create.mockResolvedValueOnce({ id: 'pi_reload', client_secret: 'secret_reload' });
+
+      const result = await service.createPaymentIntent(buyer.clerkUserId, listing.id);
+
+      expect(result).toEqual({ clientSecret: 'secret_reload', paymentIntentId: 'pi_reload' });
+      expect(mockStripe.paymentIntents.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          amount: 2550,
+          capture_method: 'manual',
+          transfer_data: { destination: 'acct_seller' },
+        }),
+      );
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: 'tx_open', orderStatus: 'PENDING_PAYMENT', stripePaymentIntentId: null },
+        data: { stripePaymentIntentId: 'pi_reload' },
+      });
+      expect(prisma.transaction.create).not.toHaveBeenCalled();
+    });
+
+    it('finishes PaymentIntent creation after a lost listing claim finds the occupying unpaid checkout', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique.mockResolvedValue(listing);
+      prisma.offer.findFirst.mockResolvedValueOnce(null);
+      prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.transaction.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({
+          id: 'tx_open',
+          buyerId: buyer.id,
+          sellerId: listing.sellerId,
+          listingId: listing.id,
+          amount: 2550,
+          createdAt: new Date(),
+          stripePaymentIntentId: null,
+          orderStatus: 'PENDING_PAYMENT',
+          paymentStatus: 'UNPAID',
+        });
+      mockStripe.paymentIntents.create.mockResolvedValueOnce({ id: 'pi_raced', client_secret: 'secret_raced' });
+
+      const result = await service.createPaymentIntent(buyer.clerkUserId, listing.id);
+
+      expect(result).toEqual({ clientSecret: 'secret_raced', paymentIntentId: 'pi_raced' });
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: 'tx_open', orderStatus: 'PENDING_PAYMENT', stripePaymentIntentId: null },
+        data: { stripePaymentIntentId: 'pi_raced' },
+      });
+    });
+
+    it('cancels a raced PaymentIntent and reuses the occupying checkout when attach misses', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique.mockResolvedValue({ ...listing, status: 'PENDING_PAYMENT' });
+      prisma.transaction.findFirst.mockResolvedValueOnce({
+        id: 'tx_open',
+        buyerId: buyer.id,
+        sellerId: listing.sellerId,
+        listingId: listing.id,
+        amount: 2550,
+        createdAt: new Date(),
+        stripePaymentIntentId: null,
+        orderStatus: 'PENDING_PAYMENT',
+        paymentStatus: 'UNPAID',
+      });
+      mockStripe.paymentIntents.create.mockResolvedValueOnce({ id: 'pi_loser', client_secret: 'secret_loser' });
+      mockStripe.paymentIntents.cancel.mockResolvedValueOnce({ id: 'pi_loser', status: 'canceled' });
+      prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.transaction.findUnique.mockResolvedValueOnce({
+        id: 'tx_open',
+        orderStatus: 'PENDING_PAYMENT',
+        stripePaymentIntentId: 'pi_winner',
+      });
+      mockStripe.paymentIntents.retrieve.mockResolvedValueOnce({
+        id: 'pi_winner',
+        status: 'requires_payment_method',
+        client_secret: 'secret_winner',
+      });
+
+      const result = await service.createPaymentIntent(buyer.clerkUserId, listing.id);
+
+      expect(result).toEqual({ clientSecret: 'secret_winner', paymentIntentId: 'pi_winner' });
+      expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_loser');
+    });
+
+    it('does not return a client secret when a reload finds the unpaid checkout already closed', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique.mockResolvedValue({ ...listing, status: 'PENDING_PAYMENT' });
+      prisma.transaction.findFirst.mockResolvedValueOnce({
+        id: 'tx_open',
+        buyerId: buyer.id,
+        sellerId: listing.sellerId,
+        listingId: listing.id,
+        amount: 2550,
+        createdAt: new Date(),
+        stripePaymentIntentId: null,
+        orderStatus: 'PENDING_PAYMENT',
+        paymentStatus: 'UNPAID',
+      });
+      mockStripe.paymentIntents.create.mockResolvedValueOnce({ id: 'pi_closed', client_secret: 'secret_closed' });
+      mockStripe.paymentIntents.cancel.mockResolvedValueOnce({ id: 'pi_closed', status: 'canceled' });
+      prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.transaction.findUnique.mockResolvedValueOnce({
+        id: 'tx_open',
+        orderStatus: 'EXPIRED',
+        stripePaymentIntentId: null,
+      });
 
       await expect(service.createPaymentIntent(buyer.clerkUserId, listing.id))
-        .rejects.toThrow('Checkout is still being created');
-      expect(mockStripe.paymentIntents.create).not.toHaveBeenCalled();
+        .rejects.toThrow('Listing is not active');
+      expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_closed');
     });
 
     it('rolls back the checkout row and relists when PaymentIntent creation fails', async () => {
@@ -271,7 +378,7 @@ describe('PaymentsService', () => {
 
       await expect(service.createPaymentIntent(buyer.clerkUserId, listing.id)).rejects.toThrow('stripe unavailable');
       expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
-        where: { id: 'tx_new', orderStatus: 'PENDING_PAYMENT' },
+        where: { id: 'tx_new', orderStatus: 'PENDING_PAYMENT', stripePaymentIntentId: null },
         data: expect.objectContaining({ orderStatus: 'CANCELLED', paymentStatus: 'UNPAID' }),
       });
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
@@ -1196,6 +1303,36 @@ describe('PaymentsService', () => {
       });
     });
 
+    it('completes the reservation when payment_intent.canceled races with a newly authorized hold', async () => {
+      mockStripe.webhooks.constructEvent.mockReturnValueOnce({
+        type: 'payment_intent.canceled',
+        data: { object: { id: 'pi_1' } },
+      });
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(tx)
+        .mockResolvedValueOnce(tx)
+        .mockResolvedValueOnce({ ...tx, orderStatus: 'EXPIRED' })
+        .mockResolvedValue({ ...tx, orderStatus: 'EXPIRED' });
+      let retrieveCount = 0;
+      mockStripe.paymentIntents.retrieve.mockImplementation(async () => {
+        retrieveCount += 1;
+        return retrieveCount <= 3
+          ? { status: 'requires_confirmation' }
+          : { status: 'requires_capture' };
+      });
+      prisma.listing.findUnique.mockResolvedValue({ id: tx.listingId, status: 'PENDING_PAYMENT', title: 'Desk lamp' });
+      prisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv_existing' });
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db', name: 'Alex' });
+
+      await service.handleWebhook('sig', body);
+
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: tx.id, orderStatus: 'EXPIRED' },
+        data: { paymentStatus: 'PAID_HELD', orderStatus: 'PAID_PENDING_MEETUP' },
+      });
+      expect(mockStripe.paymentIntents.cancel).not.toHaveBeenCalled();
+    });
+
     it('expires the checkout and relists the item when Stripe cancels the PaymentIntent', async () => {
       mockStripe.webhooks.constructEvent.mockReturnValueOnce({
         type: 'payment_intent.canceled',
@@ -1804,6 +1941,46 @@ describe('PaymentsService', () => {
         }),
       });
       expect(mockStripe.paymentIntents.cancel).not.toHaveBeenCalled();
+    });
+
+    it('completes the reservation if authorization lands after the post-claim unpaid read and before cancel', async () => {
+      const staleTx = {
+        id: 'tx_old',
+        listingId: 'listing_1',
+        buyerId: 'buyer_db',
+        sellerId: 'seller_db',
+        stripePaymentIntentId: 'pi_old',
+        orderStatus: 'PENDING_PAYMENT',
+        paymentStatus: 'UNPAID',
+      };
+      prisma.transaction.findMany.mockResolvedValueOnce([staleTx]);
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(staleTx)
+        .mockResolvedValueOnce({ ...staleTx, orderStatus: 'EXPIRED' })
+        .mockResolvedValue({ ...staleTx, orderStatus: 'EXPIRED' });
+      let retrieveCount = 0;
+      mockStripe.paymentIntents.retrieve.mockImplementation(async () => {
+        retrieveCount += 1;
+        return retrieveCount <= 3
+          ? { status: 'requires_payment_method' }
+          : { status: 'requires_capture' };
+      });
+      prisma.listing.findUnique.mockResolvedValue({ id: staleTx.listingId, status: 'PENDING_PAYMENT', title: 'Desk lamp' });
+      prisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv_existing' });
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db', name: 'Alex' });
+
+      await service.expireAbandonedCheckouts();
+
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: staleTx.id, orderStatus: 'EXPIRED' },
+        data: { paymentStatus: 'PAID_HELD', orderStatus: 'PAID_PENDING_MEETUP' },
+      });
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: listingOwnedWhere(staleTx.listingId, staleTx.id, 'PENDING_PAYMENT'),
+        data: { status: 'RESERVED' },
+      });
+      expect(mockStripe.paymentIntents.cancel).not.toHaveBeenCalled();
+      expect(mockStripe.refunds.create).not.toHaveBeenCalled();
     });
 
     it('completes the reservation if authorization lands after the unpaid read and before the expiry claim', async () => {
