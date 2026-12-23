@@ -37,10 +37,15 @@ export class TransactionsService {
 
         await this.paymentsService.expireAbandonedCheckouts(listingId);
 
-        const listing = await this.prisma.listing.findUnique({ where: { id: listingId } });
+        let listing = await this.prisma.listing.findUnique({ where: { id: listingId } });
         if (!listing) throw new NotFoundException('Listing not found');
         if (listing.sellerId === buyer.id) throw new BadRequestException('Cannot buy your own listing');
         if (!listing.acceptsDirectPayment) throw new BadRequestException('This listing does not accept direct payments');
+        if (listing.status === 'PENDING_PAYMENT' || listing.status === 'RESERVED') {
+            await this.paymentsService.relistUnownedListingHolds(listing.id);
+            listing = await this.prisma.listing.findUnique({ where: { id: listingId } });
+            if (!listing) throw new NotFoundException('Listing not found');
+        }
         if (listing.status !== 'ACTIVE') throw new BadRequestException(`Listing is not active (Status: ${listing.status})`);
 
         const acceptedOffer = await this.prisma.offer.findFirst({
@@ -51,19 +56,18 @@ export class TransactionsService {
             }
         });
 
-        const reserved = await this.prisma.listing.updateMany({
-            where: { id: listing.id, status: 'ACTIVE' },
-            data: { status: 'RESERVED' }
-        });
-        if (reserved.count !== 1) {
-            throw new BadRequestException('Listing is not active (Status: RESERVED)');
-        }
-
         const finalPrice = acceptedOffer ? acceptedOffer.price : listing.price;
 
-        let transaction;
-        try {
-            transaction = await this.prisma.transaction.create({
+        const transaction = await this.prisma.$transaction(async (tx) => {
+            const reserved = await tx.listing.updateMany({
+                where: { id: listing.id, status: 'ACTIVE' },
+                data: { status: 'RESERVED' }
+            });
+            if (reserved.count !== 1) {
+                return null;
+            }
+
+            return tx.transaction.create({
                 data: {
                     listingId: listing.id,
                     buyerId: buyer.id,
@@ -74,20 +78,9 @@ export class TransactionsService {
                     amount: Math.round(finalPrice * 100),
                 }
             });
-        } catch (error) {
-            await this.prisma.listing.updateMany({
-                where: {
-                    id: listing.id,
-                    status: 'RESERVED',
-                    transactions: {
-                        none: {
-                            orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
-                        },
-                    },
-                },
-                data: { status: 'ACTIVE' },
-            });
-            throw error;
+        });
+        if (!transaction) {
+            throw new BadRequestException('Listing is not active (Status: RESERVED)');
         }
 
         await this.notificationsService.createNotification({

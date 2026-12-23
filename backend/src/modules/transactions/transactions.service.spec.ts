@@ -21,13 +21,14 @@ describe('TransactionsService', () => {
       },
       listing: {
         findUnique: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
         update: jest.fn(),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       offer: {
         findFirst: jest.fn(),
       },
-      $transaction: jest.fn((ops: unknown[]) => Promise.all(ops)),
+      $transaction: jest.fn(async (arg: any) => (typeof arg === 'function' ? arg(mockPrisma) : Promise.all(arg))),
       transaction: {
         findFirst: jest.fn(),
         findUnique: jest.fn(),
@@ -54,6 +55,7 @@ describe('TransactionsService', () => {
       createConnectAccount: jest.fn(),
       capturePaymentAndPayout: jest.fn(),
       expireAbandonedCheckouts: jest.fn().mockResolvedValue({ expired: 0 }),
+      relistUnownedListingHolds: jest.fn().mockResolvedValue(undefined),
       releaseStripePayment: jest.fn().mockResolvedValue({ released: true, refunded: false }),
     };
 
@@ -637,25 +639,44 @@ describe('TransactionsService', () => {
         .toBeLessThan(prisma.transaction.create.mock.invocationCallOrder[0]);
     });
 
-    it('relists only when no occupying reservation remains after a failed create', async () => {
+    it('does not notify the seller when creating the reservation row fails', async () => {
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.listing.findUnique.mockResolvedValueOnce(activeListing);
       prisma.offer.findFirst.mockResolvedValueOnce(null);
       prisma.transaction.create.mockRejectedValueOnce(new Error('insert failed'));
 
       await expect(service.createDirectReservation(buyer.clerkUserId, activeListing.id)).rejects.toThrow('insert failed');
-      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: {
-          id: activeListing.id,
-          status: 'RESERVED',
-          transactions: {
-            none: {
-              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
-            },
-          },
-        },
-        data: { status: 'ACTIVE' },
-      });
+      expect(prisma.$transaction).toHaveBeenCalled();
+      expect(notificationsService.createNotification).not.toHaveBeenCalled();
+    });
+
+    it('relists a RESERVED listing that has no occupying checkout and reserves it', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique
+        .mockResolvedValueOnce({ ...activeListing, status: 'RESERVED' })
+        .mockResolvedValueOnce(activeListing);
+      prisma.offer.findFirst.mockResolvedValueOnce(null);
+      prisma.transaction.create.mockResolvedValueOnce({ id: 'tx_1' });
+
+      const result = await service.createDirectReservation(buyer.clerkUserId, activeListing.id);
+
+      expect(result).toEqual({ id: 'tx_1' });
+      expect(paymentsService.relistUnownedListingHolds).toHaveBeenCalledWith(activeListing.id);
+      expect(prisma.$transaction).toHaveBeenCalled();
+      expect(prisma.transaction.create).toHaveBeenCalled();
+    });
+
+    it('claims the listing and creates the reservation in one database transaction', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique.mockResolvedValueOnce(activeListing);
+      prisma.offer.findFirst.mockResolvedValueOnce(null);
+      prisma.transaction.create.mockResolvedValueOnce({ id: 'tx_1' });
+
+      await service.createDirectReservation(buyer.clerkUserId, activeListing.id);
+
+      expect(prisma.$transaction).toHaveBeenCalled();
+      expect(prisma.listing.updateMany.mock.invocationCallOrder[0])
+        .toBeLessThan(prisma.transaction.create.mock.invocationCallOrder[0]);
     });
   });
 

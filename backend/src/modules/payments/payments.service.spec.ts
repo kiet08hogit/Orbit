@@ -71,6 +71,7 @@ describe('PaymentsService', () => {
       },
       listing: {
         findUnique: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
         update: jest.fn(),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
@@ -93,7 +94,7 @@ describe('PaymentsService', () => {
         create: jest.fn(),
         findFirst: jest.fn().mockResolvedValue(null),
       },
-      $transaction: jest.fn((ops: unknown[]) => Promise.all(ops)),
+      $transaction: jest.fn(async (arg: any) => (typeof arg === 'function' ? arg(mockPrisma) : Promise.all(arg))),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -644,6 +645,50 @@ describe('PaymentsService', () => {
       expect(result).toEqual({ clientSecret: 'secret_1', paymentIntentId: 'pi_1' });
       expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_open');
       expect(mockStripe.paymentIntents.create).toHaveBeenCalled();
+    });
+
+    it('relists a PENDING_PAYMENT listing that has no occupying checkout and starts a new hold', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique
+        .mockResolvedValueOnce({ ...listing, status: 'PENDING_PAYMENT' })
+        .mockResolvedValueOnce({ ...listing, status: 'PENDING_PAYMENT' })
+        .mockResolvedValueOnce(listing);
+      prisma.listing.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: listing.id }]);
+      prisma.offer.findFirst.mockResolvedValueOnce(null);
+      mockStripe.paymentIntents.create.mockResolvedValueOnce({ id: 'pi_1', client_secret: 'secret_1' });
+
+      const result = await service.createPaymentIntent(buyer.clerkUserId, listing.id);
+
+      expect(result).toEqual({ clientSecret: 'secret_1', paymentIntentId: 'pi_1' });
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: listing.id,
+          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
+          transactions: {
+            none: {
+              orderStatus: { in: OCCUPYING_ORDER_STATUSES },
+            },
+          },
+        },
+        data: { status: 'ACTIVE' },
+      });
+      expect(prisma.$transaction).toHaveBeenCalled();
+      expect(prisma.transaction.create).toHaveBeenCalled();
+    });
+
+    it('claims the listing and creates the checkout in one database transaction', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique.mockResolvedValue(listing);
+      prisma.offer.findFirst.mockResolvedValueOnce(null);
+      mockStripe.paymentIntents.create.mockResolvedValueOnce({ id: 'pi_1', client_secret: 'secret_1' });
+
+      await service.createPaymentIntent(buyer.clerkUserId, listing.id);
+
+      expect(prisma.$transaction).toHaveBeenCalled();
+      expect(prisma.listing.updateMany.mock.invocationCallOrder[0])
+        .toBeLessThan(prisma.transaction.create.mock.invocationCallOrder[0]);
     });
   });
 
@@ -2005,6 +2050,67 @@ describe('PaymentsService', () => {
           transactions: {
             none: {
               orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+            },
+          },
+        },
+        data: { status: 'ACTIVE' },
+      });
+    });
+
+    it('relists a PENDING_PAYMENT listing that has no occupying checkout', async () => {
+      prisma.listing.findMany.mockResolvedValueOnce([{ id: 'listing_1' }]);
+
+      await service.expireAbandonedCheckouts();
+
+      expect(prisma.listing.findMany).toHaveBeenCalledWith({
+        where: {
+          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
+          transactions: {
+            none: {
+              orderStatus: { in: OCCUPYING_ORDER_STATUSES },
+            },
+          },
+        },
+        select: { id: true },
+      });
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'listing_1',
+          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
+          transactions: {
+            none: {
+              orderStatus: { in: OCCUPYING_ORDER_STATUSES },
+            },
+          },
+        },
+        data: { status: 'ACTIVE' },
+      });
+    });
+
+    it('relists a RESERVED listing that has no occupying checkout', async () => {
+      prisma.listing.findMany.mockResolvedValueOnce([{ id: 'listing_direct' }]);
+
+      await service.expireAbandonedCheckouts('listing_direct');
+
+      expect(prisma.listing.findMany).toHaveBeenCalledWith({
+        where: {
+          id: 'listing_direct',
+          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
+          transactions: {
+            none: {
+              orderStatus: { in: OCCUPYING_ORDER_STATUSES },
+            },
+          },
+        },
+        select: { id: true },
+      });
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'listing_direct',
+          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
+          transactions: {
+            none: {
+              orderStatus: { in: OCCUPYING_ORDER_STATUSES },
             },
           },
         },
