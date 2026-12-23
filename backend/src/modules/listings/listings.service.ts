@@ -277,7 +277,7 @@ export class ListingsService {
                     orderStatus: { in: [...OPEN_CHECKOUT_ORDER_STATUSES] },
                 },
             });
-            if (openCheckout || status === ListingStatus.PENDING_PAYMENT) {
+            if (openCheckout || status === ListingStatus.PENDING_PAYMENT || listing.status === ListingStatus.PENDING_PAYMENT) {
                 status = undefined;
             }
         }

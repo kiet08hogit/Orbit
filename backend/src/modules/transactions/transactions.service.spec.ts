@@ -478,6 +478,7 @@ describe('TransactionsService', () => {
 
       expect(result).toEqual({ id: 'tx_1' });
       expect(paymentsService.expireAbandonedCheckouts).toHaveBeenCalledWith(activeListing.id);
+      expect(prisma.$transaction).toHaveBeenCalled();
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
         where: { id: activeListing.id, status: 'ACTIVE' },
         data: { status: 'RESERVED' },
@@ -567,6 +568,22 @@ describe('TransactionsService', () => {
         data: { status: 'ACTIVE' },
       });
       expect(notificationsService.createNotification).not.toHaveBeenCalled();
+    });
+
+    it('holds the listing and creates the reservation in one database transaction', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique.mockResolvedValueOnce(activeListing);
+      prisma.offer.findFirst.mockResolvedValueOnce(null);
+      prisma.transaction.create.mockResolvedValueOnce({ id: 'tx_1' });
+
+      await service.createDirectReservation(buyer.clerkUserId, activeListing.id);
+
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: { id: activeListing.id, status: 'ACTIVE' },
+        data: { status: 'RESERVED' },
+      });
+      expect(prisma.transaction.create).toHaveBeenCalled();
     });
   });
 

@@ -196,6 +196,7 @@ describe('PaymentsService', () => {
           transfer_data: { destination: 'acct_seller' },
         }),
       );
+      expect(prisma.$transaction).toHaveBeenCalled();
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
         where: { id: listing.id, status: 'ACTIVE' },
         data: { status: 'PENDING_PAYMENT' },
@@ -490,6 +491,22 @@ describe('PaymentsService', () => {
         where: listingWithNoOpenCheckout(listing.id, 'PENDING_PAYMENT'),
         data: { status: 'ACTIVE' },
       });
+    });
+
+    it('holds the listing and creates the checkout in one database transaction', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique.mockResolvedValueOnce(listing);
+      prisma.offer.findFirst.mockResolvedValueOnce(null);
+      mockStripe.paymentIntents.create.mockResolvedValueOnce({ id: 'pi_1', client_secret: 'secret_1' });
+
+      await service.createPaymentIntent(buyer.clerkUserId, listing.id);
+
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: { id: listing.id, status: 'ACTIVE' },
+        data: { status: 'PENDING_PAYMENT' },
+      });
+      expect(prisma.transaction.create).toHaveBeenCalled();
     });
   });
 

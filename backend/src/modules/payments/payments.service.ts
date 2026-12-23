@@ -180,29 +180,33 @@ export class PaymentsService {
             }
         });
 
-        const reserved = await this.prisma.listing.updateMany({
-            where: { id: listing.id, status: 'ACTIVE' },
-            data: { status: 'PENDING_PAYMENT' }
-        });
-        if (reserved.count !== 1) {
-            await this.stripe.paymentIntents.cancel(paymentIntent.id);
-            throw new BadRequestException('Listing is no longer available');
-        }
-
         try {
-            await this.prisma.transaction.create({
-                data: {
-                    listingId: listing.id,
-                    buyerId: buyer.id,
-                    sellerId: listing.sellerId,
-                    paymentMethod: 'STRIPE',
-                    paymentStatus: 'UNPAID',
-                    orderStatus: 'PENDING_PAYMENT',
-                    stripePaymentIntentId: paymentIntent.id,
-                    amount: amountCents,
-                }
+            const reserved = await this.prisma.$transaction(async (tx) => {
+                const held = await tx.listing.updateMany({
+                    where: { id: listing.id, status: 'ACTIVE' },
+                    data: { status: 'PENDING_PAYMENT' }
+                });
+                if (held.count !== 1) return false;
+                await tx.transaction.create({
+                    data: {
+                        listingId: listing.id,
+                        buyerId: buyer.id,
+                        sellerId: listing.sellerId,
+                        paymentMethod: 'STRIPE',
+                        paymentStatus: 'UNPAID',
+                        orderStatus: 'PENDING_PAYMENT',
+                        stripePaymentIntentId: paymentIntent.id,
+                        amount: amountCents,
+                    }
+                });
+                return true;
             });
+            if (!reserved) {
+                await this.stripe.paymentIntents.cancel(paymentIntent.id);
+                throw new BadRequestException('Listing is no longer available');
+            }
         } catch (error) {
+            if (error instanceof BadRequestException) throw error;
             try {
                 await this.stripe.paymentIntents.cancel(paymentIntent.id);
             } catch (cancelError: any) {
