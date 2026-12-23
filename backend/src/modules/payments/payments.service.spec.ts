@@ -422,16 +422,17 @@ describe('PaymentsService', () => {
       expect(mockStripe.paymentIntents.cancel).not.toHaveBeenCalled();
     });
 
-    it('leaves a created PaymentIntent in place when attach throws and the checkout cannot be re-read', async () => {
+    it('cancels a created PaymentIntent when attach throws and the checkout cannot be re-read', async () => {
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.listing.findUnique.mockResolvedValue(listing);
       prisma.offer.findFirst.mockResolvedValueOnce(null);
       mockStripe.paymentIntents.create.mockResolvedValueOnce({ id: 'pi_live', client_secret: 'secret_live' });
+      mockStripe.paymentIntents.cancel.mockResolvedValueOnce({ id: 'pi_live', status: 'canceled' });
       prisma.transaction.updateMany.mockRejectedValueOnce(new Error('database blip'));
       prisma.transaction.findUnique.mockRejectedValueOnce(new Error('database unavailable'));
 
       await expect(service.createPaymentIntent(buyer.clerkUserId, listing.id)).rejects.toThrow('database blip');
-      expect(mockStripe.paymentIntents.cancel).not.toHaveBeenCalled();
+      expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_live');
     });
 
     it('closes a canceled unpaid PaymentIntent on reload and starts a new checkout', async () => {
@@ -514,6 +515,30 @@ describe('PaymentsService', () => {
         orderStatus: 'PENDING_PAYMENT',
         stripePaymentIntentId: null,
       });
+
+      await expect(service.createPaymentIntent(buyer.clerkUserId, listing.id)).rejects.toThrow('database blip');
+      expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_reload');
+      expect(prisma.transaction.create).not.toHaveBeenCalled();
+    });
+
+    it('cancels a created PaymentIntent when a checkout reload attach cannot re-read the row', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique.mockResolvedValue({ ...listing, status: 'PENDING_PAYMENT' });
+      prisma.transaction.findFirst.mockResolvedValueOnce({
+        id: 'tx_open',
+        buyerId: buyer.id,
+        sellerId: listing.sellerId,
+        listingId: listing.id,
+        amount: 2550,
+        createdAt: new Date(),
+        stripePaymentIntentId: null,
+        orderStatus: 'PENDING_PAYMENT',
+        paymentStatus: 'UNPAID',
+      });
+      mockStripe.paymentIntents.create.mockResolvedValueOnce({ id: 'pi_reload', client_secret: 'secret_reload' });
+      mockStripe.paymentIntents.cancel.mockResolvedValueOnce({ id: 'pi_reload', status: 'canceled' });
+      prisma.transaction.updateMany.mockRejectedValueOnce(new Error('database blip'));
+      prisma.transaction.findUnique.mockRejectedValueOnce(new Error('database unavailable'));
 
       await expect(service.createPaymentIntent(buyer.clerkUserId, listing.id)).rejects.toThrow('database blip');
       expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_reload');
@@ -682,7 +707,8 @@ describe('PaymentsService', () => {
 
         const result = await service.createPaymentIntent(buyer.clerkUserId, listing.id);
 
-        expect(result).toEqual({ clientSecret: 'secret_open', paymentIntentId: 'pi_open' });
+        expect(result).toEqual({ paymentIntentId: 'pi_open' });
+        expect(result).not.toHaveProperty('clientSecret');
         expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
           where: { id: openTx.id, orderStatus: 'PENDING_PAYMENT' },
           data: { paymentStatus: 'PAID_HELD', orderStatus: 'PAID_PENDING_MEETUP' },
@@ -695,7 +721,7 @@ describe('PaymentsService', () => {
       },
     );
 
-    it('returns the existing PaymentIntent when checkout is reloaded after authorization already completed', async () => {
+    it('does not return a client secret when checkout is reloaded after authorization already completed', async () => {
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.listing.findUnique
         .mockResolvedValueOnce({ ...listing, status: 'RESERVED' })
@@ -722,7 +748,8 @@ describe('PaymentsService', () => {
 
       const result = await service.createPaymentIntent(buyer.clerkUserId, listing.id);
 
-      expect(result).toEqual({ clientSecret: 'secret_open', paymentIntentId: 'pi_open' });
+      expect(result).toEqual({ paymentIntentId: 'pi_open' });
+      expect(result).not.toHaveProperty('clientSecret');
       expect(mockStripe.paymentIntents.create).not.toHaveBeenCalled();
       expect(notificationsService.createNotification).not.toHaveBeenCalled();
       expect(prisma.message.create).not.toHaveBeenCalled();
@@ -755,7 +782,8 @@ describe('PaymentsService', () => {
 
       const result = await service.createPaymentIntent(buyer.clerkUserId, listing.id);
 
-      expect(result).toEqual({ clientSecret: 'secret_open', paymentIntentId: 'pi_open' });
+      expect(result).toEqual({ paymentIntentId: 'pi_open' });
+      expect(result).not.toHaveProperty('clientSecret');
       expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
         where: listingOwnedWhere(listing.id, 'tx_paid', 'PENDING_PAYMENT'),
@@ -796,7 +824,8 @@ describe('PaymentsService', () => {
 
       const result = await service.createPaymentIntent(buyer.clerkUserId, listing.id);
 
-      expect(result).toEqual({ clientSecret: 'secret_open', paymentIntentId: 'pi_open' });
+      expect(result).toEqual({ paymentIntentId: 'pi_open' });
+      expect(result).not.toHaveProperty('clientSecret');
       expect(notificationsService.createNotification).toHaveBeenCalled();
       expect(prisma.message.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
@@ -1720,7 +1749,13 @@ describe('PaymentsService', () => {
 
       await service.handleWebhook('sig', body);
 
-      expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: tx.id, paymentStatus: 'PAID_HELD' },
+        data: { paymentStatus: 'UNPAID' },
+      });
+      expect(prisma.transaction.updateMany).not.toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ orderStatus: 'PAID_PENDING_MEETUP' }) }),
+      );
       expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_1');
     });
 
@@ -1735,7 +1770,10 @@ describe('PaymentsService', () => {
 
       await service.handleWebhook('sig', body);
 
-      expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: tx.id, paymentStatus: 'PAID_HELD' },
+        data: { paymentStatus: 'UNPAID' },
+      });
       expect(prisma.listing.updateMany).not.toHaveBeenCalled();
       expect(notificationsService.createNotification).not.toHaveBeenCalled();
       expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_1');
@@ -2188,7 +2226,10 @@ describe('PaymentsService', () => {
 
       await service.handleWebhook('sig', body);
 
-      expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: tx.id, paymentStatus: 'PAID_HELD' },
+        data: { paymentStatus: 'UNPAID' },
+      });
       expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_1');
     });
 
@@ -2204,7 +2245,10 @@ describe('PaymentsService', () => {
 
       await service.handleWebhook('sig', body);
 
-      expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: tx.id, paymentStatus: 'PAID_HELD' },
+        data: { paymentStatus: 'UNPAID' },
+      });
       expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_1');
     });
 
@@ -2316,7 +2360,10 @@ describe('PaymentsService', () => {
 
       await service.handleWebhook('sig', body);
 
-      expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: tx.id, paymentStatus: 'PAID_HELD' },
+        data: { paymentStatus: 'UNPAID' },
+      });
       expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_1');
     });
 

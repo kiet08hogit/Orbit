@@ -146,6 +146,9 @@ export class TransactionsService {
             where: { id: transaction.id },
             data: {
                 orderStatus,
+                ...(transaction.paymentMethod === 'STRIPE' && (refunded || transaction.paymentStatus === 'PAID_HELD')
+                    ? { paymentStatus: 'UNPAID' }
+                    : {}),
                 meetupCode: null,
                 meetupCodeExpiresAt: null,
                 meetupLocation: null,
