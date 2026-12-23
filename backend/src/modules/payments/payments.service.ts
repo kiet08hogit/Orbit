@@ -14,6 +14,7 @@ const REUSABLE_INTENT_STATUSES = new Set([
     'requires_confirmation',
     'requires_action',
 ]);
+const ACTIVE_HOLD_ORDER_STATUSES = ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED'] as const;
 
 @Injectable()
 export class PaymentsService implements OnModuleInit, OnModuleDestroy {
@@ -249,7 +250,15 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             });
         } catch (error) {
             await this.prisma.listing.updateMany({
-                where: { id: listing.id, status: 'PENDING_PAYMENT' },
+                where: {
+                    id: listing.id,
+                    status: 'PENDING_PAYMENT',
+                    transactions: {
+                        none: {
+                            orderStatus: { in: [...ACTIVE_HOLD_ORDER_STATUSES] },
+                        },
+                    },
+                },
                 data: { status: 'ACTIVE' },
             });
             if (paymentIntent?.id) {
@@ -391,83 +400,11 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             });
 
             if (transaction && (transaction.orderStatus === 'PENDING_PAYMENT' || transaction.orderStatus === 'PAID_PENDING_MEETUP')) {
-                let reserved = transaction.orderStatus === 'PAID_PENDING_MEETUP';
-                if (transaction.orderStatus === 'PENDING_PAYMENT') {
-                    const claimed = await this.prisma.transaction.updateMany({
-                        where: { id: transaction.id, orderStatus: 'PENDING_PAYMENT' },
-                        data: {
-                            paymentStatus: 'PAID_HELD',
-                            orderStatus: 'PAID_PENDING_MEETUP'
-                        }
+                const completed = await this.completeAuthorizedCheckout(transaction);
+                if (completed === 'late') {
+                    await this.releaseStripePayment(transaction).catch((error) => {
+                        console.error(`Could not release late PaymentIntent ${paymentIntent.id}: ${error.message}`);
                     });
-                    reserved = claimed.count === 1;
-                    if (!reserved) {
-                        const current = await this.prisma.transaction.findUnique({
-                            where: { id: transaction.id }
-                        });
-                        if (current?.orderStatus === 'CANCELLED' || current?.orderStatus === 'EXPIRED') {
-                            await this.releaseStripePayment(current).catch((error) => {
-                                console.error(`Could not release late PaymentIntent ${paymentIntent.id}: ${error.message}`);
-                            });
-                        } else if (current?.orderStatus === 'PAID_PENDING_MEETUP') {
-                            reserved = true;
-                        }
-                    }
-                }
-
-                if (reserved) {
-                    const listed = await this.prisma.listing.updateMany({
-                        where: { id: transaction.listingId, status: 'PENDING_PAYMENT' },
-                        data: { status: 'RESERVED' }
-                    });
-
-                    if (listed.count === 1) {
-                        let conversation = await this.prisma.conversation.findFirst({
-                            where: {
-                                AND: [
-                                    { members: { some: { userId: transaction.buyerId } } },
-                                    { members: { some: { userId: transaction.sellerId } } }
-                                ]
-                            }
-                        });
-
-                        const buyer = await this.prisma.user.findUnique({ where: { id: transaction.buyerId } });
-                        const listing = await this.prisma.listing.findUnique({ where: { id: transaction.listingId } });
-
-                        if (buyer && listing) {
-                            await this.notificationsService.createNotification({
-                                userId: transaction.sellerId,
-                                type: 'PURCHASE',
-                                title: 'New Reservation',
-                                content: `${buyer.name || buyer.username || 'A student'} paid and reserved your item: ${listing.title}`,
-                                actorId: buyer.id,
-                                listingId: listing.id,
-                                linkUrl: `/purchase-history`
-                            });
-                        }
-
-                        if (!conversation) {
-                            conversation = await this.prisma.conversation.create({
-                                data: {
-                                    members: {
-                                        create: [
-                                            { userId: transaction.buyerId },
-                                            { userId: transaction.sellerId }
-                                        ]
-                                    }
-                                }
-                            });
-                        }
-
-                        await this.prisma.message.create({
-                            data: {
-                                content: 'I have reserved this item with a Protected Payment via Orbit Escrow!',
-                                senderId: transaction.buyerId,
-                                conversationId: conversation.id,
-                                listingId: transaction.listingId
-                            }
-                        });
-                    }
                 }
             } else if (transaction && (transaction.orderStatus === 'CANCELLED' || transaction.orderStatus === 'EXPIRED')) {
                 // A late authorization after the checkout was cancelled must not reopen the sale.
@@ -521,6 +458,106 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         };
     }
 
+    private listingReleaseWhere(listingId: string, transactionId: string) {
+        return {
+            id: listingId,
+            status: 'PENDING_PAYMENT' as const,
+            transactions: {
+                none: {
+                    id: { not: transactionId },
+                    orderStatus: { in: [...ACTIVE_HOLD_ORDER_STATUSES] },
+                },
+            },
+        };
+    }
+
+    private async completeAuthorizedCheckout(transaction: {
+        id: string;
+        listingId: string;
+        buyerId: string;
+        sellerId: string;
+        orderStatus: string;
+    }): Promise<'reserved' | 'late' | 'ignored'> {
+        let reserved = transaction.orderStatus === 'PAID_PENDING_MEETUP';
+        if (transaction.orderStatus === 'PENDING_PAYMENT') {
+            const claimed = await this.prisma.transaction.updateMany({
+                where: { id: transaction.id, orderStatus: 'PENDING_PAYMENT' },
+                data: {
+                    paymentStatus: 'PAID_HELD',
+                    orderStatus: 'PAID_PENDING_MEETUP'
+                }
+            });
+            reserved = claimed.count === 1;
+            if (!reserved) {
+                const current = await this.prisma.transaction.findUnique({
+                    where: { id: transaction.id }
+                });
+                if (current?.orderStatus === 'CANCELLED' || current?.orderStatus === 'EXPIRED') {
+                    return 'late';
+                } else if (current?.orderStatus === 'PAID_PENDING_MEETUP') {
+                    reserved = true;
+                }
+            }
+        }
+
+        if (!reserved) return 'ignored';
+
+        const listed = await this.prisma.listing.updateMany({
+            where: { id: transaction.listingId, status: 'PENDING_PAYMENT' },
+            data: { status: 'RESERVED' }
+        });
+
+        if (listed.count === 1) {
+            let conversation = await this.prisma.conversation.findFirst({
+                where: {
+                    AND: [
+                        { members: { some: { userId: transaction.buyerId } } },
+                        { members: { some: { userId: transaction.sellerId } } }
+                    ]
+                }
+            });
+
+            const buyer = await this.prisma.user.findUnique({ where: { id: transaction.buyerId } });
+            const listing = await this.prisma.listing.findUnique({ where: { id: transaction.listingId } });
+
+            if (buyer && listing) {
+                await this.notificationsService.createNotification({
+                    userId: transaction.sellerId,
+                    type: 'PURCHASE',
+                    title: 'New Reservation',
+                    content: `${buyer.name || buyer.username || 'A student'} paid and reserved your item: ${listing.title}`,
+                    actorId: buyer.id,
+                    listingId: listing.id,
+                    linkUrl: `/purchase-history`
+                });
+            }
+
+            if (!conversation) {
+                conversation = await this.prisma.conversation.create({
+                    data: {
+                        members: {
+                            create: [
+                                { userId: transaction.buyerId },
+                                { userId: transaction.sellerId }
+                            ]
+                        }
+                    }
+                });
+            }
+
+            await this.prisma.message.create({
+                data: {
+                    content: 'I have reserved this item with a Protected Payment via Orbit Escrow!',
+                    senderId: transaction.buyerId,
+                    conversationId: conversation.id,
+                    listingId: transaction.listingId
+                }
+            });
+        }
+
+        return 'reserved';
+    }
+
     private async releaseUnpaidCheckout(transaction: { id: string; listingId: string; stripePaymentIntentId: string | null; orderStatus?: string }, orderStatus: 'CANCELLED' | 'EXPIRED') {
         const current = await this.prisma.transaction.findUnique({
             where: { id: transaction.id },
@@ -528,6 +565,30 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         if (!current) return;
 
         if (current.orderStatus === 'PENDING_PAYMENT') {
+            if (current.stripePaymentIntentId) {
+                let intent: any;
+                try {
+                    intent = await this.stripe.paymentIntents.retrieve(current.stripePaymentIntentId);
+                } catch (error: any) {
+                    console.error(`Could not cancel abandoned PaymentIntent ${current.stripePaymentIntentId}: ${error.message}`);
+                    return;
+                }
+
+                if (intent.status === 'succeeded' || intent.status === 'requires_capture') {
+                    const completed = await this.completeAuthorizedCheckout(current);
+                    if (completed === 'late') {
+                        await this.releaseStripePayment(current).catch((error) => {
+                            console.error(`Could not release late PaymentIntent ${current.stripePaymentIntentId}: ${error.message}`);
+                        });
+                        await this.prisma.listing.updateMany({
+                            where: this.listingReleaseWhere(current.listingId, current.id),
+                            data: { status: 'ACTIVE' },
+                        });
+                    }
+                    return;
+                }
+            }
+
             const claimed = await this.prisma.transaction.updateMany({
                 where: { id: current.id, orderStatus: 'PENDING_PAYMENT' },
                 data: {
@@ -571,7 +632,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         }
 
         await this.prisma.listing.updateMany({
-            where: { id: current.listingId, status: 'PENDING_PAYMENT' },
+            where: this.listingReleaseWhere(current.listingId, current.id),
             data: { status: 'ACTIVE' },
         });
     }

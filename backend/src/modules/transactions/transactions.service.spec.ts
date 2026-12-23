@@ -684,7 +684,16 @@ describe('TransactionsService', () => {
         data: expect.objectContaining({ orderStatus: 'REFUNDED', meetupCode: null }),
       });
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: { id: heldTx.listingId, status: { in: ['PENDING_PAYMENT', 'RESERVED'] } },
+        where: {
+          id: heldTx.listingId,
+          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
+          transactions: {
+            none: {
+              id: { not: heldTx.id },
+              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED'] },
+            },
+          },
+        },
         data: { status: 'ACTIVE' },
       });
       expect(result?.orderStatus).toBe('REFUNDED');
@@ -761,7 +770,43 @@ describe('TransactionsService', () => {
       await service.cancelReservation(buyer.clerkUserId, cancelledTx.id);
 
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: { id: cancelledTx.listingId, status: { in: ['PENDING_PAYMENT', 'RESERVED'] } },
+        where: {
+          id: cancelledTx.listingId,
+          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
+          transactions: {
+            none: {
+              id: { not: cancelledTx.id },
+              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED'] },
+            },
+          },
+        },
+        data: { status: 'ACTIVE' },
+      });
+    });
+
+    it('does not relist when a later checkout already holds the listing', async () => {
+      const cancelledTx = { ...heldTx, paymentStatus: 'UNPAID', orderStatus: 'CANCELLED' };
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(cancelledTx)
+        .mockResolvedValueOnce({ ...cancelledTx, meetupCode: null });
+      prisma.listing.updateMany.mockImplementation(async ({ where }: any) => (
+        where.transactions?.none ? { count: 0 } : { count: 1 }
+      ));
+
+      await service.cancelReservation(buyer.clerkUserId, cancelledTx.id);
+
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: cancelledTx.listingId,
+          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
+          transactions: {
+            none: {
+              id: { not: cancelledTx.id },
+              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED'] },
+            },
+          },
+        },
         data: { status: 'ACTIVE' },
       });
     });
