@@ -247,6 +247,9 @@ export class TransactionsService {
             data: { status: 'SOLD' },
         });
         if (sold.count !== 1) {
+            const current = await this.prisma.transaction.findUnique({
+                where: { id: transaction.id },
+            });
             const listing = await this.prisma.listing.findUnique({ where: { id: transaction.listingId } });
             const owner = await this.prisma.transaction.findFirst({
                 where: {
@@ -255,7 +258,11 @@ export class TransactionsService {
                 },
                 orderBy: { createdAt: 'desc' },
             });
-            if (listing?.status !== 'SOLD' || (owner && owner.id !== transaction.id)) {
+            if (
+                current?.orderStatus !== 'COMPLETED_BY_SELLER'
+                || listing?.status !== 'SOLD'
+                || owner?.id !== transaction.id
+            ) {
                 throw new InternalServerErrorException('Could not mark the listing sold. Please try again.');
             }
         }
@@ -389,6 +396,10 @@ export class TransactionsService {
         if (transaction.orderStatus === 'COMPLETED' || transaction.orderStatus === 'MEETUP_CONFIRMED' || transaction.orderStatus === 'COMPLETED_BY_SELLER') {
             if (transaction.paymentMethod === 'STRIPE' && transaction.orderStatus === 'COMPLETED' && (transaction.listing?.status === 'RESERVED' || transaction.listing?.status === 'PENDING_PAYMENT')) {
                 await this.paymentsService.capturePaymentAndPayout(transaction.id);
+                const claimed = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
+                if (claimed?.orderStatus !== 'COMPLETED' || claimed.paymentStatus !== 'RELEASED_TO_SELLER') {
+                    throw new BadRequestException('Payment is not currently held');
+                }
                 await this.prisma.transaction.update({
                     where: { id: transaction.id },
                     data: {
