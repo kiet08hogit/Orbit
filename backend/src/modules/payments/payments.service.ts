@@ -15,6 +15,8 @@ const REUSABLE_INTENT_STATUSES = new Set([
     'requires_action',
 ]);
 const OCCUPYING_ORDER_STATUSES = ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] as const;
+const CLOSED_CHECKOUT_STATUSES = ['CANCELLED', 'EXPIRED', 'REFUNDED'] as const;
+const RELEASABLE_LISTING_STATUSES = ['PENDING_PAYMENT', 'RESERVED'] as const;
 
 @Injectable()
 export class PaymentsService implements OnModuleInit, OnModuleDestroy {
@@ -127,15 +129,15 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         const incomplete = await this.prisma.transaction.findMany({
             where: {
                 paymentMethod: 'STRIPE',
-                orderStatus: { in: ['EXPIRED', 'CANCELLED'] },
-                listing: { status: 'PENDING_PAYMENT' },
+                orderStatus: { in: [...CLOSED_CHECKOUT_STATUSES] },
+                listing: { status: { in: [...RELEASABLE_LISTING_STATUSES] } },
                 ...(listingId ? { listingId } : {}),
             },
         });
         for (const transaction of incomplete) {
             await this.releaseUnpaidCheckout(
                 transaction,
-                transaction.orderStatus === 'CANCELLED' ? 'CANCELLED' : 'EXPIRED',
+                transaction.orderStatus === 'EXPIRED' ? 'EXPIRED' : 'CANCELLED',
             );
         }
 
@@ -563,7 +565,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                         await this.finishLateAuthorization(current);
                     }
                 }
-            } else if (transaction && (transaction.orderStatus === 'CANCELLED' || transaction.orderStatus === 'EXPIRED')) {
+            } else if (transaction && this.checkoutIsClosed(transaction.orderStatus)) {
                 await this.finishLateAuthorization(transaction);
             }
         } else if (event.type === 'payment_intent.payment_failed' || event.type === 'payment_intent.canceled') {
@@ -572,7 +574,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 where: { stripePaymentIntentId: paymentIntent.id }
             });
 
-            if (transaction && (transaction.orderStatus === 'PENDING_PAYMENT' || transaction.orderStatus === 'CANCELLED' || transaction.orderStatus === 'EXPIRED')) {
+            if (transaction && (transaction.orderStatus === 'PENDING_PAYMENT' || this.checkoutIsClosed(transaction.orderStatus))) {
                 await this.releaseUnpaidCheckout(
                     transaction,
                     event.type === 'payment_intent.canceled' ? 'EXPIRED' : 'CANCELLED',
@@ -582,6 +584,17 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         }
 
         return { received: true };
+    }
+
+    private checkoutIsClosed(orderStatus: string) {
+        return (CLOSED_CHECKOUT_STATUSES as readonly string[]).includes(orderStatus);
+    }
+
+    private checkoutPaymentResponse(intent: { client_secret?: string | null; id: string }) {
+        return {
+            clientSecret: intent.client_secret,
+            paymentIntentId: intent.id,
+        };
     }
 
     private async reuseOpenPayment(buyerId: string, listingId: string) {
@@ -595,32 +608,70 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             },
         });
 
-        if (!open) return null;
+        if (open) {
+            if (Date.now() - open.createdAt.getTime() >= CHECKOUT_HOLD_MS) {
+                await this.releaseUnpaidCheckout(open, 'EXPIRED');
+                const current = await this.prisma.transaction.findUnique({
+                    where: { id: open.id },
+                });
+                if (current?.orderStatus === 'PAID_PENDING_MEETUP' && current.stripePaymentIntentId) {
+                    const intent = await this.stripe.paymentIntents.retrieve(current.stripePaymentIntentId);
+                    return this.checkoutPaymentResponse(intent);
+                }
+                return null;
+            }
 
-        if (Date.now() - open.createdAt.getTime() >= CHECKOUT_HOLD_MS) {
-            await this.releaseUnpaidCheckout(open, 'EXPIRED');
-            return null;
+            if (!open.stripePaymentIntentId) {
+                throw new BadRequestException('Checkout is still being created');
+            }
+
+            const intent = await this.stripe.paymentIntents.retrieve(open.stripePaymentIntentId);
+            if (this.intentIsAuthorized(intent.status)) {
+                const completed = await this.completeAuthorizedCheckout(open);
+                if (completed === 'reserved') {
+                    return this.checkoutPaymentResponse(intent);
+                }
+                if (completed === 'late') {
+                    const current = await this.prisma.transaction.findUnique({
+                        where: { id: open.id },
+                    });
+                    if (current) {
+                        await this.finishLateAuthorization(current);
+                    }
+                }
+                return null;
+            }
+
+            if (!REUSABLE_INTENT_STATUSES.has(intent.status) || !intent.client_secret) {
+                return null;
+            }
+
+            return this.checkoutPaymentResponse(intent);
         }
 
-        if (!open.stripePaymentIntentId) {
-            throw new BadRequestException('Checkout is still being created');
-        }
+        const paid = await this.prisma.transaction.findFirst({
+            where: {
+                listingId,
+                buyerId,
+                paymentMethod: 'STRIPE',
+                orderStatus: 'PAID_PENDING_MEETUP',
+                paymentStatus: 'PAID_HELD',
+            },
+        });
+        if (!paid?.stripePaymentIntentId) return null;
 
-        const intent = await this.stripe.paymentIntents.retrieve(open.stripePaymentIntentId);
-        if (!REUSABLE_INTENT_STATUSES.has(intent.status) || !intent.client_secret) {
-            return null;
-        }
+        const intent = await this.stripe.paymentIntents.retrieve(paid.stripePaymentIntentId);
+        if (!this.intentIsAuthorized(intent.status)) return null;
 
-        return {
-            clientSecret: intent.client_secret,
-            paymentIntentId: intent.id,
-        };
+        const completed = await this.completeAuthorizedCheckout(paid);
+        if (completed !== 'reserved') return null;
+        return this.checkoutPaymentResponse(intent);
     }
 
     private listingReleaseWhere(listingId: string, transactionId: string) {
         return {
             id: listingId,
-            status: 'PENDING_PAYMENT' as const,
+            status: { in: [...RELEASABLE_LISTING_STATUSES] },
             transactions: {
                 none: {
                     id: { not: transactionId },
@@ -651,7 +702,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 const current = await this.prisma.transaction.findUnique({
                     where: { id: transaction.id }
                 });
-                if (current?.orderStatus === 'CANCELLED' || current?.orderStatus === 'EXPIRED') {
+                if (current && this.checkoutIsClosed(current.orderStatus)) {
                     return 'late';
                 } else if (current?.orderStatus === 'PAID_PENDING_MEETUP') {
                     reserved = true;
@@ -763,11 +814,11 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 const raced = await this.prisma.transaction.findUnique({
                     where: { id: current.id },
                 });
-                if (raced?.orderStatus !== 'EXPIRED' && raced?.orderStatus !== 'CANCELLED') {
+                if (!raced || !this.checkoutIsClosed(raced.orderStatus)) {
                     return;
                 }
             }
-        } else if (current.orderStatus !== 'EXPIRED' && current.orderStatus !== 'CANCELLED') {
+        } else if (!this.checkoutIsClosed(current.orderStatus)) {
             return;
         }
 

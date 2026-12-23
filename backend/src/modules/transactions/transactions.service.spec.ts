@@ -856,6 +856,20 @@ describe('TransactionsService', () => {
       );
     });
 
+    it('does not restore a paid reservation when Stripe release fails after the refund claim', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.transaction.findUnique.mockResolvedValueOnce(heldTx);
+      paymentsService.releaseStripePayment.mockRejectedValueOnce(new Error('stripe timeout'));
+
+      await expect(service.cancelReservation(buyer.clerkUserId, heldTx.id)).rejects.toThrow('stripe timeout');
+      expect(prisma.transaction.updateMany).toHaveBeenCalledTimes(1);
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: heldTx.id, orderStatus: { in: ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] } },
+        data: { orderStatus: 'REFUNDED' },
+      });
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+    });
+
     it('does not restore PENDING_PAYMENT when Stripe release fails after the cancel claim', async () => {
       const unpaidTx = { ...heldTx, paymentStatus: 'UNPAID', orderStatus: 'PENDING_PAYMENT' };
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
