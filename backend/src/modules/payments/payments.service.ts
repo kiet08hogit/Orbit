@@ -571,13 +571,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             await this.prisma.transaction.updateMany({
                 where: {
                     id: current.id,
-                    orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP'] },
+                    orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] },
                 },
                 data: {
-                    paymentStatus: current.orderStatus === 'PAID_PENDING_MEETUP' || current.paymentStatus === 'PAID_HELD'
+                    paymentStatus: this.checkoutAuthorizationInProgress(current.orderStatus) || current.paymentStatus === 'PAID_HELD'
                         ? 'PAID_HELD'
                         : 'UNPAID',
-                    orderStatus: current.orderStatus === 'PAID_PENDING_MEETUP' || current.paymentStatus === 'PAID_HELD'
+                    orderStatus: this.checkoutAuthorizationInProgress(current.orderStatus) || current.paymentStatus === 'PAID_HELD'
                         ? 'REFUNDED'
                         : 'CANCELLED',
                     meetupCode: null,
@@ -670,7 +670,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 where: { stripePaymentIntentId: paymentIntent.id }
             });
 
-            if (transaction && (transaction.orderStatus === 'PENDING_PAYMENT' || transaction.orderStatus === 'PAID_PENDING_MEETUP')) {
+            if (transaction && (transaction.orderStatus === 'PENDING_PAYMENT' || this.checkoutAuthorizationInProgress(transaction.orderStatus))) {
                 const completed = await this.completeAuthorizedCheckout(transaction);
                 if (completed === 'late' || completed === 'lost') {
                     const current = await this.prisma.transaction.findUnique({
@@ -705,6 +705,10 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         return (CLOSED_CHECKOUT_STATUSES as readonly string[]).includes(orderStatus);
     }
 
+    private checkoutAuthorizationInProgress(orderStatus: string) {
+        return orderStatus === 'PAID_PENDING_MEETUP' || orderStatus === 'MEETING_STARTED';
+    }
+
     private checkoutPaymentResponse(intent: { client_secret?: string | null; id: string }) {
         return {
             clientSecret: intent.client_secret,
@@ -729,7 +733,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 const current = await this.prisma.transaction.findUnique({
                     where: { id: open.id },
                 });
-                if (current?.orderStatus === 'PAID_PENDING_MEETUP' && current.stripePaymentIntentId) {
+                if (current && this.checkoutAuthorizationInProgress(current.orderStatus) && current.stripePaymentIntentId) {
                     const intent = await this.stripe.paymentIntents.retrieve(current.stripePaymentIntentId);
                     return this.checkoutPaymentResponse(intent);
                 }
@@ -769,7 +773,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 listingId,
                 buyerId,
                 paymentMethod: 'STRIPE',
-                orderStatus: 'PAID_PENDING_MEETUP',
+                orderStatus: { in: ['PAID_PENDING_MEETUP', 'MEETING_STARTED'] },
                 paymentStatus: 'PAID_HELD',
             },
         });
@@ -828,7 +832,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         stripePaymentIntentId?: string | null;
         paymentStatus?: string;
     }): Promise<'reserved' | 'late' | 'ignored' | 'lost'> {
-        let reserved = transaction.orderStatus === 'PAID_PENDING_MEETUP';
+        let reserved = this.checkoutAuthorizationInProgress(transaction.orderStatus);
         if (transaction.orderStatus === 'PENDING_PAYMENT') {
             const claimed = await this.prisma.transaction.updateMany({
                 where: { id: transaction.id, orderStatus: 'PENDING_PAYMENT' },
@@ -844,7 +848,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 });
                 if (current && this.checkoutIsClosed(current.orderStatus)) {
                     return 'late';
-                } else if (current?.orderStatus === 'PAID_PENDING_MEETUP') {
+                } else if (current && this.checkoutAuthorizationInProgress(current.orderStatus)) {
                     reserved = true;
                 }
             }

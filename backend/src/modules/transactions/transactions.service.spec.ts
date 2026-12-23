@@ -161,6 +161,39 @@ describe('TransactionsService', () => {
         .rejects.toThrow('No active reservation found to start meetup');
     });
 
+    it('starts meetup from a paid reservation even when the listing is still pending payment', async () => {
+      prisma.user.findUnique
+        .mockResolvedValueOnce({ id: 'seller_db_id' })
+        .mockResolvedValueOnce({ id: 'buyer_456', clerkUserId: 'buyer_clerk' });
+      prisma.listing.findUnique.mockResolvedValueOnce({ id: 'listing_abc', sellerId: 'seller_db_id', status: 'PENDING_PAYMENT' });
+      prisma.transaction.findFirst.mockResolvedValueOnce({
+        id: 'tx_789',
+        listingId: 'listing_abc',
+        buyerId: 'buyer_456',
+        sellerId: 'seller_db_id',
+        orderStatus: 'PAID_PENDING_MEETUP',
+      });
+      prisma.transaction.findUnique.mockResolvedValueOnce({
+        id: 'tx_789',
+        listingId: 'listing_abc',
+        orderStatus: 'MEETING_STARTED',
+      });
+
+      const result = await service.startMeetup('seller_123', 'listing_abc', 'buyer_456');
+
+      expect(result.message).toBe('Verification code sent to the buyer in the app.');
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            id: 'tx_789',
+            orderStatus: { in: ['PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] },
+          },
+          data: expect.objectContaining({ orderStatus: 'MEETING_STARTED' }),
+        }),
+      );
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+    });
+
     it('generates a six-digit code that expires in the future', async () => {
       prisma.user.findUnique
         .mockResolvedValueOnce({ id: 'seller_db_id' })
