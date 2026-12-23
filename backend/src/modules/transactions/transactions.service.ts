@@ -351,7 +351,7 @@ export class TransactionsService {
         if (transaction.sellerId !== seller.id) throw new ForbiddenException('Not your transaction');
         
         if (transaction.orderStatus === 'COMPLETED' || transaction.orderStatus === 'MEETUP_CONFIRMED' || transaction.orderStatus === 'COMPLETED_BY_SELLER') {
-            if (transaction.paymentMethod === 'STRIPE' && transaction.orderStatus === 'COMPLETED' && transaction.listing?.status === 'RESERVED') {
+            if (transaction.paymentMethod === 'STRIPE' && transaction.orderStatus === 'COMPLETED' && (transaction.listing?.status === 'RESERVED' || transaction.listing?.status === 'PENDING_PAYMENT')) {
                 await this.paymentsService.capturePaymentAndPayout(transaction.id);
                 await this.prisma.transaction.update({
                     where: { id: transaction.id },
