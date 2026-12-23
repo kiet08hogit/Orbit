@@ -548,6 +548,20 @@ describe('TransactionsService', () => {
 
       await expect(service.markAsSold(seller.clerkUserId, 'missing')).rejects.toThrow(NotFoundException);
     });
+
+    it('marks the listing SOLD when mark-as-sold is retried after the order claim', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(seller);
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce({ ...directTx, orderStatus: 'COMPLETED_BY_SELLER' })
+        .mockResolvedValueOnce({ ...directTx, orderStatus: 'COMPLETED_BY_SELLER' });
+      prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await expect(service.markAsSold(seller.clerkUserId, directTx.id)).resolves.toEqual({ success: true });
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: { id: directTx.listingId, status: 'RESERVED' },
+        data: { status: 'SOLD' },
+      });
+    });
   });
 
   describe('getActiveSellerTransactions', () => {
@@ -705,6 +719,36 @@ describe('TransactionsService', () => {
       await expect(service.cancelReservation(buyer.clerkUserId, heldTx.id))
         .rejects.toThrow('This reservation can no longer be cancelled.');
       expect(paymentsService.releaseStripePayment).not.toHaveBeenCalled();
+    });
+
+    it('does not restore PENDING_PAYMENT when Stripe release fails after the cancel claim', async () => {
+      const unpaidTx = { ...heldTx, paymentStatus: 'UNPAID', orderStatus: 'PENDING_PAYMENT' };
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.transaction.findUnique.mockResolvedValueOnce(unpaidTx);
+      paymentsService.releaseStripePayment.mockRejectedValueOnce(new Error('stripe timeout'));
+
+      await expect(service.cancelReservation(buyer.clerkUserId, unpaidTx.id)).rejects.toThrow('stripe timeout');
+      expect(prisma.transaction.updateMany).toHaveBeenCalledTimes(1);
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: unpaidTx.id, orderStatus: { in: ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] } },
+        data: { orderStatus: 'CANCELLED' },
+      });
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('relists the item when cancel is retried after the order claim', async () => {
+      const cancelledTx = { ...heldTx, paymentStatus: 'UNPAID', orderStatus: 'CANCELLED' };
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(cancelledTx)
+        .mockResolvedValueOnce({ ...cancelledTx, meetupCode: null });
+
+      await service.cancelReservation(buyer.clerkUserId, cancelledTx.id);
+
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: { id: cancelledTx.listingId, status: { in: ['PENDING_PAYMENT', 'RESERVED'] } },
+        data: { status: 'ACTIVE' },
+      });
     });
   });
 
