@@ -407,7 +407,7 @@ export class ListingsService {
 
     async backfillEmbeddings() {
         const listings = await this.prisma.$queryRaw<{id: string, title: string, description: string}[]>`
-            SELECT id, title, description FROM "Listing" WHERE embedding IS NULL
+            SELECT id, title, description FROM "Listing"
         `;
 
         let updated = 0;

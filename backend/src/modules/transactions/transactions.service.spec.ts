@@ -5,6 +5,7 @@ import { ChatGateway } from '../chat/chat.gateway';
 import { PaymentsService } from '../payments/payments.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
 
 describe('TransactionsService', () => {
   let service: TransactionsService;
@@ -12,6 +13,7 @@ describe('TransactionsService', () => {
   let chatGateway: any;
   let paymentsService: any;
   let notificationsService: any;
+  let cache: { clear: jest.Mock };
 
   beforeEach(async () => {
     // Mock the Prisma Service
@@ -27,13 +29,17 @@ describe('TransactionsService', () => {
       offer: {
         findFirst: jest.fn(),
       },
-      $transaction: jest.fn((ops: unknown[]) => Promise.all(ops)),
+      $transaction: jest.fn(async (arg: unknown) => {
+        if (typeof arg === 'function') return (arg as (tx: typeof mockPrisma) => unknown)(mockPrisma);
+        return Promise.all(arg as unknown[]);
+      }),
       transaction: {
         findFirst: jest.fn(),
         findUnique: jest.fn(),
         findMany: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
     };
 
@@ -64,6 +70,8 @@ describe('TransactionsService', () => {
       markAsRead: jest.fn(),
     };
 
+    cache = { clear: jest.fn() };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TransactionsService,
@@ -71,6 +79,7 @@ describe('TransactionsService', () => {
         { provide: ChatGateway, useValue: mockChatGateway },
         { provide: PaymentsService, useValue: mockPaymentsService },
         { provide: NotificationsService, useValue: mockNotificationsService },
+        { provide: CACHE_MANAGER, useValue: cache },
       ],
     }).compile();
 
@@ -527,12 +536,17 @@ describe('TransactionsService', () => {
 
       await expect(service.markAsSold(seller.clerkUserId, directTx.id)).resolves.toEqual({ success: true });
 
-      expect(prisma.transaction.update).toHaveBeenCalledWith({
-        where: { id: directTx.id },
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: directTx.id,
+          sellerId: seller.id,
+          paymentMethod: 'DIRECT',
+          orderStatus: { in: ['PENDING_MEETUP', 'MEETING_STARTED', 'MEETUP_CONFIRMED'] },
+        },
         data: { orderStatus: 'COMPLETED_BY_SELLER' },
       });
-      expect(prisma.listing.update).toHaveBeenCalledWith({
-        where: { id: directTx.listingId },
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: { id: directTx.listingId, status: 'RESERVED' },
         data: { status: 'SOLD' },
       });
       expect(prisma.$transaction).toHaveBeenCalled();
@@ -695,12 +709,15 @@ describe('TransactionsService', () => {
       await expect(service.cancelReservation('buyer_clerk', 'tx_1')).resolves.toEqual({ success: true });
 
       expect(paymentsService.releasePayment).toHaveBeenCalledWith('pi_1', 'PAID_HELD');
-      expect(prisma.transaction.update).toHaveBeenCalledWith({
-        where: { id: 'tx_1' },
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'tx_1',
+          orderStatus: { in: ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] },
+        },
         data: expect.objectContaining({ orderStatus: 'REFUNDED', paymentStatus: 'UNPAID' }),
       });
-      expect(prisma.listing.update).toHaveBeenCalledWith({
-        where: { id: 'listing_1' },
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: { id: 'listing_1', status: { in: ['PENDING_PAYMENT', 'RESERVED'] } },
         data: { status: 'ACTIVE' },
       });
     });
@@ -721,10 +738,32 @@ describe('TransactionsService', () => {
       await service.cancelReservation('buyer_clerk', 'tx_1');
 
       expect(paymentsService.releasePayment).toHaveBeenCalledWith('pi_1', 'UNPAID');
-      expect(prisma.transaction.update).toHaveBeenCalledWith({
-        where: { id: 'tx_1' },
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'tx_1',
+          orderStatus: { in: ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] },
+        },
         data: expect.objectContaining({ orderStatus: 'CANCELLED' }),
       });
+    });
+
+    it('does not relist when the order is no longer cancellable', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db' });
+      prisma.transaction.findUnique.mockResolvedValueOnce({
+        id: 'tx_1',
+        buyerId: 'buyer_db',
+        sellerId: 'seller_db',
+        listingId: 'listing_1',
+        paymentMethod: 'STRIPE',
+        paymentStatus: 'UNPAID',
+        stripePaymentIntentId: 'pi_1',
+        orderStatus: 'PENDING_PAYMENT',
+      });
+      prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await expect(service.cancelReservation('buyer_clerk', 'tx_1'))
+        .rejects.toThrow('This reservation can no longer be cancelled');
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
     });
   });
 });

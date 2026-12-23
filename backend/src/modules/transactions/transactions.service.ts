@@ -1,4 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException, Inject, forwardRef } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Cache } from 'cache-manager';
 import { PrismaService } from '../../database/prisma.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { PaymentsService } from '../payments/payments.service';
@@ -12,8 +14,13 @@ export class TransactionsService {
         private chatGateway: ChatGateway,
         @Inject(forwardRef(() => PaymentsService))
         private paymentsService: PaymentsService,
-        private notificationsService: NotificationsService
+        private notificationsService: NotificationsService,
+        @Inject(CACHE_MANAGER) private cache: Cache,
     ) {}
+
+    private async clearListingCache() {
+        await this.cache.clear();
+    }
 
     // Generate a secure 6-digit code
     private generateMeetupCode(): string {
@@ -66,9 +73,11 @@ export class TransactionsService {
                 where: { id: listing.id, status: 'RESERVED' },
                 data: { status: 'ACTIVE' }
             });
+            await this.clearListingCache();
             throw error;
         }
 
+        await this.clearListingCache();
         await this.notificationsService.createNotification({
             userId: listing.sellerId,
             type: 'PURCHASE',
@@ -95,17 +104,26 @@ export class TransactionsService {
         if (transaction.sellerId !== seller.id) throw new ForbiddenException('Not your transaction');
         if (transaction.paymentMethod !== 'DIRECT') throw new BadRequestException('Can only mark direct payments as sold manually');
 
-        await this.prisma.$transaction([
-            this.prisma.transaction.update({
-                where: { id: transaction.id },
+        await this.prisma.$transaction(async (tx) => {
+            const completed = await tx.transaction.updateMany({
+                where: {
+                    id: transaction.id,
+                    sellerId: seller.id,
+                    paymentMethod: 'DIRECT',
+                    orderStatus: { in: ['PENDING_MEETUP', 'MEETING_STARTED', 'MEETUP_CONFIRMED'] }
+                },
                 data: { orderStatus: 'COMPLETED_BY_SELLER' }
-            }),
-            this.prisma.listing.update({
-                where: { id: transaction.listingId },
+            });
+            if (completed.count !== 1) {
+                throw new BadRequestException('This reservation can no longer be marked sold');
+            }
+            await tx.listing.updateMany({
+                where: { id: transaction.listingId, status: 'RESERVED' },
                 data: { status: 'SOLD' }
-            })
-        ]);
+            });
+        });
 
+        await this.clearListingCache();
         return { success: true };
     }
 
@@ -487,22 +505,32 @@ export class TransactionsService {
             await this.paymentsService.releasePayment(transaction.stripePaymentIntentId, transaction.paymentStatus);
         }
 
-        await this.prisma.$transaction([
-            this.prisma.transaction.update({
-                where: { id: transaction.id },
+        const cancelled = await this.prisma.$transaction(async (tx) => {
+            const released = await tx.transaction.updateMany({
+                where: {
+                    id: transaction.id,
+                    orderStatus: { in: ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] }
+                },
                 data: {
                     orderStatus: transaction.paymentStatus === 'PAID_HELD' ? 'REFUNDED' : 'CANCELLED',
                     paymentStatus: transaction.paymentStatus === 'PAID_HELD' ? 'UNPAID' : transaction.paymentStatus,
                     meetupCode: null,
                     meetupCodeExpiresAt: null,
                 }
-            }),
-            this.prisma.listing.update({
-                where: { id: transaction.listingId },
+            });
+            if (released.count !== 1) return false;
+            await tx.listing.updateMany({
+                where: {
+                    id: transaction.listingId,
+                    status: { in: ['PENDING_PAYMENT', 'RESERVED'] }
+                },
                 data: { status: 'ACTIVE' }
-            })
-        ]);
+            });
+            return true;
+        });
+        if (!cancelled) throw new BadRequestException('This reservation can no longer be cancelled');
 
+        await this.clearListingCache();
         return { success: true };
     }
 

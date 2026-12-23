@@ -31,7 +31,7 @@ import { bullRedisConnection, readRedisSettingsFrom, redisUrl } from './common/c
 export function redisCacheOptions(configService: ConfigService) {
     const redis = readRedisSettingsFrom((key) => configService.get(key));
     return {
-        stores: [createKeyv(redisUrl(redis))],
+        stores: [createKeyv(redisUrl(redis), { namespace: 'listings' })],
         ttl: 60000,
     };
 }

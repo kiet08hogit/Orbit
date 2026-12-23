@@ -38,4 +38,41 @@ describe('Redis cache', () => {
     expect(stored).toBe(true);
     expect(expired).toBeUndefined();
   }, 10000);
+
+  it('does not delete throttle keys when the listing cache is cleared', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        ConfigModule.forRoot({ isGlobal: true }),
+        CacheModule.registerAsync({
+          imports: [ConfigModule],
+          inject: [ConfigService],
+          useFactory: (configService: ConfigService) => redisCacheOptions(configService),
+        }),
+      ],
+    }).compile();
+
+    const cache = moduleRef.get<Cache>(CACHE_MANAGER);
+    const listingKey = `/listings/all?backend-fixes-clear=${Date.now()}`;
+    const throttleKey = `{backend-fixes-clear:default}:hits`;
+    await cache.set(listingKey, [{ id: 'listing-1' }], 60000);
+
+    const settings = readRedisSettingsFrom((name) => process.env[name]);
+    const redis = createClient({ url: redisUrl(settings) });
+    await redis.connect();
+    await redis.set(throttleKey, '4');
+    await cache.clear();
+
+    const listingCached = await cache.get(listingKey);
+    const throttleHits = await redis.get(throttleKey);
+    const keys = await redis.keys('*');
+    await redis.del([
+      throttleKey,
+      ...keys.filter((redisKey) => redisKey.includes('backend-fixes-clear=')),
+    ]);
+    await redis.quit();
+    await moduleRef.close();
+
+    expect(listingCached).toBeUndefined();
+    expect(throttleHits).toBe('4');
+  }, 10000);
 });

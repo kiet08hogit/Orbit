@@ -1,4 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException, BadGatewayException, InternalServerErrorException, Inject, forwardRef } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Cache } from 'cache-manager';
 import { PrismaService } from '../../database/prisma.service';
 import { TransactionsService } from '../transactions/transactions.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -15,11 +17,16 @@ export class PaymentsService {
         private prisma: PrismaService,
         @Inject(forwardRef(() => TransactionsService))
         private transactionsService: TransactionsService,
-        private notificationsService: NotificationsService
+        private notificationsService: NotificationsService,
+        @Inject(CACHE_MANAGER) private cache: Cache,
     ) {
         this.stripe = new Stripe(process.env.STRIPE_SECRET_KEY || 'sk_test_placeholder', {
             apiVersion: '2026-05-27.dahlia',
         });
+    }
+
+    private async clearListingCache() {
+        await this.cache.clear();
     }
 
     async createStripeConnectAccount(clerkUserId: string) {
@@ -203,9 +210,11 @@ export class PaymentsService {
                 where: { id: listing.id, status: 'PENDING_PAYMENT' },
                 data: { status: 'ACTIVE' }
             });
+            await this.clearListingCache();
             throw error;
         }
 
+        await this.clearListingCache();
         return {
             clientSecret: paymentIntent.client_secret,
             paymentIntentId: paymentIntent.id
@@ -235,24 +244,28 @@ export class PaymentsService {
         }
 
         try {
-            await this.prisma.$transaction([
-                this.prisma.transaction.update({
-                    where: { id: transaction.id },
+            await this.prisma.$transaction(async (tx) => {
+                const completed = await tx.transaction.updateMany({
+                    where: { id: transaction.id, paymentStatus: 'PAID_HELD' },
                     data: {
                         paymentStatus: 'RELEASED_TO_SELLER',
                         orderStatus: 'COMPLETED'
                     }
-                }),
-                this.prisma.listing.update({
-                    where: { id: transaction.listingId },
+                });
+                if (completed.count !== 1) {
+                    throw new BadRequestException('Payment is not currently held');
+                }
+                await tx.listing.updateMany({
+                    where: { id: transaction.listingId, status: 'RESERVED' },
                     data: { status: 'SOLD' }
-                })
-            ]);
+                });
+            });
         } catch (error: any) {
             console.error(`Stripe capture succeeded for PaymentIntent ${captured.id} (transaction ${transaction.id}) but the database update failed: ${error.message}`);
             throw error;
         }
 
+        await this.clearListingCache();
         return { success: true, paymentIntent: captured };
     }
 
@@ -280,19 +293,23 @@ export class PaymentsService {
             });
 
             if (transaction && transaction.orderStatus === 'PENDING_PAYMENT') {
-                await this.prisma.$transaction([
-                    this.prisma.transaction.update({
-                        where: { id: transaction.id },
+                const reserved = await this.prisma.$transaction(async (tx) => {
+                    const held = await tx.transaction.updateMany({
+                        where: { id: transaction.id, orderStatus: 'PENDING_PAYMENT' },
                         data: {
                             paymentStatus: 'PAID_HELD',
                             orderStatus: 'PAID_PENDING_MEETUP'
                         }
-                    }),
-                    this.prisma.listing.update({
-                        where: { id: transaction.listingId },
+                    });
+                    if (held.count !== 1) return false;
+                    await tx.listing.updateMany({
+                        where: { id: transaction.listingId, status: 'PENDING_PAYMENT' },
                         data: { status: 'RESERVED' }
-                    })
-                ]);
+                    });
+                    return true;
+                });
+                if (!reserved) return { received: true };
+                await this.clearListingCache();
 
                 let conversation = await this.prisma.conversation.findFirst({
                     where: {
@@ -347,19 +364,28 @@ export class PaymentsService {
             });
 
             if (transaction && (transaction.orderStatus === 'PENDING_PAYMENT' || transaction.orderStatus === 'PAID_PENDING_MEETUP')) {
-                await this.prisma.$transaction([
-                    this.prisma.transaction.update({
-                        where: { id: transaction.id },
+                const cancelled = await this.prisma.$transaction(async (tx) => {
+                    const released = await tx.transaction.updateMany({
+                        where: {
+                            id: transaction.id,
+                            orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP'] }
+                        },
                         data: {
                             paymentStatus: 'UNPAID',
                             orderStatus: 'CANCELLED'
                         }
-                    }),
-                    this.prisma.listing.update({
-                        where: { id: transaction.listingId },
+                    });
+                    if (released.count !== 1) return false;
+                    await tx.listing.updateMany({
+                        where: {
+                            id: transaction.listingId,
+                            status: { in: ['PENDING_PAYMENT', 'RESERVED'] }
+                        },
                         data: { status: 'ACTIVE' }
-                    })
-                ]);
+                    });
+                    return true;
+                });
+                if (cancelled) await this.clearListingCache();
             }
         }
 
@@ -438,6 +464,9 @@ export class PaymentsService {
                 data: { status: 'ACTIVE' }
             });
             return true;
+        }).then(async (released) => {
+            if (released) await this.clearListingCache();
+            return released;
         });
     }
 }

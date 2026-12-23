@@ -4,6 +4,7 @@ import { PaymentsService } from './payments.service';
 import { PrismaService } from '../../database/prisma.service';
 import { TransactionsService } from '../transactions/transactions.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
 
 const mockStripe = {
   accounts: {
@@ -34,6 +35,7 @@ describe('PaymentsService', () => {
   let service: PaymentsService;
   let prisma: any;
   let notificationsService: any;
+  let cache: { clear: jest.Mock };
   const originalWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
 
   beforeEach(async () => {
@@ -71,12 +73,15 @@ describe('PaymentsService', () => {
       }),
     };
 
+    cache = { clear: jest.fn() };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PaymentsService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: TransactionsService, useValue: {} },
         { provide: NotificationsService, useValue: { createNotification: jest.fn() } },
+        { provide: CACHE_MANAGER, useValue: cache },
       ],
     }).compile();
 
@@ -372,12 +377,25 @@ describe('PaymentsService', () => {
         .mockResolvedValueOnce({ id: 'pi_old', status: 'requires_payment_method' })
         .mockResolvedValueOnce({ id: 'pi_old', status: 'requires_capture' });
       prisma.listing.findUnique.mockResolvedValueOnce({ ...listing, status: 'PENDING_PAYMENT' });
+      prisma.transaction.findFirst.mockResolvedValueOnce({
+        id: 'tx_old',
+        stripePaymentIntentId: 'pi_old',
+        createdAt: new Date(),
+      });
+      mockStripe.paymentIntents.retrieve.mockResolvedValueOnce({
+        id: 'pi_old',
+        status: 'requires_capture',
+        client_secret: 'secret_old',
+      });
 
-      await expect(service.createPaymentIntent(buyer.clerkUserId, listing.id))
-        .rejects.toThrow('Listing is not active (Status: PENDING_PAYMENT)');
+      await expect(service.createPaymentIntent(buyer.clerkUserId, listing.id)).resolves.toEqual({
+        clientSecret: 'secret_old',
+        paymentIntentId: 'pi_old',
+      });
       expect(mockStripe.paymentIntents.cancel).not.toHaveBeenCalled();
       expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
       expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+      expect(mockStripe.paymentIntents.create).not.toHaveBeenCalled();
     });
 
     it('cancels a canceled same-buyer checkout and starts a new PaymentIntent', async () => {
@@ -481,12 +499,12 @@ describe('PaymentsService', () => {
 
       expect(result.success).toBe(true);
       expect(mockStripe.paymentIntents.capture).toHaveBeenCalledWith('pi_1');
-      expect(prisma.transaction.update).toHaveBeenCalledWith({
-        where: { id: heldTx.id },
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: heldTx.id, paymentStatus: 'PAID_HELD' },
         data: { paymentStatus: 'RELEASED_TO_SELLER', orderStatus: 'COMPLETED' },
       });
-      expect(prisma.listing.update).toHaveBeenCalledWith({
-        where: { id: heldTx.listingId },
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: { id: heldTx.listingId, status: 'RESERVED' },
         data: { status: 'SOLD' },
       });
     });
@@ -514,8 +532,8 @@ describe('PaymentsService', () => {
       mockStripe.paymentIntents.capture.mockRejectedValueOnce(new Error('card_declined'));
 
       await expect(service.capturePaymentAndPayout(heldTx.id)).rejects.toBeInstanceOf(BadGatewayException);
-      expect(prisma.transaction.update).not.toHaveBeenCalled();
-      expect(prisma.listing.update).not.toHaveBeenCalled();
+      expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
     });
 
     it('does not report a failed capture when the database update fails after Stripe captured', async () => {
@@ -572,12 +590,12 @@ describe('PaymentsService', () => {
       await service.handleWebhook('sig', body);
 
       expect(prisma.transaction.findUnique).toHaveBeenCalledWith({ where: { stripePaymentIntentId: 'pi_1' } });
-      expect(prisma.transaction.update).toHaveBeenCalledWith({
-        where: { id: tx.id },
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: tx.id, orderStatus: 'PENDING_PAYMENT' },
         data: { paymentStatus: 'PAID_HELD', orderStatus: 'PAID_PENDING_MEETUP' },
       });
-      expect(prisma.listing.update).toHaveBeenCalledWith({
-        where: { id: tx.listingId },
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: { id: tx.listingId, status: 'PENDING_PAYMENT' },
         data: { status: 'RESERVED' },
       });
       expect(notificationsService.createNotification).toHaveBeenCalledWith(
@@ -615,12 +633,12 @@ describe('PaymentsService', () => {
 
       await service.handleWebhook('sig', body);
 
-      expect(prisma.transaction.update).toHaveBeenCalledWith({
-        where: { id: tx.id },
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: tx.id, orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP'] } },
         data: { paymentStatus: 'UNPAID', orderStatus: 'CANCELLED' },
       });
-      expect(prisma.listing.update).toHaveBeenCalledWith({
-        where: { id: tx.listingId },
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: { id: tx.listingId, status: { in: ['PENDING_PAYMENT', 'RESERVED'] } },
         data: { status: 'ACTIVE' },
       });
     });
@@ -633,7 +651,7 @@ describe('PaymentsService', () => {
       prisma.transaction.findUnique.mockResolvedValueOnce(null);
 
       await expect(service.handleWebhook('sig', body)).resolves.toEqual({ received: true });
-      expect(prisma.transaction.update).not.toHaveBeenCalled();
+      expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
     });
 
     it('does not reopen a sale that already left pending payment', async () => {
@@ -645,8 +663,8 @@ describe('PaymentsService', () => {
 
       await service.handleWebhook('sig', body);
 
-      expect(prisma.transaction.update).not.toHaveBeenCalled();
-      expect(prisma.listing.update).not.toHaveBeenCalled();
+      expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
     });
 
     it('cancels a pending checkout when Stripe reports the PaymentIntent canceled', async () => {
@@ -658,12 +676,12 @@ describe('PaymentsService', () => {
 
       await service.handleWebhook('sig', body);
 
-      expect(prisma.transaction.update).toHaveBeenCalledWith({
-        where: { id: tx.id },
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: tx.id, orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP'] } },
         data: { paymentStatus: 'UNPAID', orderStatus: 'CANCELLED' },
       });
-      expect(prisma.listing.update).toHaveBeenCalledWith({
-        where: { id: tx.listingId },
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: { id: tx.listingId, status: { in: ['PENDING_PAYMENT', 'RESERVED'] } },
         data: { status: 'ACTIVE' },
       });
     });
@@ -677,8 +695,22 @@ describe('PaymentsService', () => {
 
       await service.handleWebhook('sig', body);
 
-      expect(prisma.transaction.update).not.toHaveBeenCalled();
-      expect(prisma.listing.update).not.toHaveBeenCalled();
+      expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('does not reserve a listing after the checkout was already cancelled', async () => {
+      mockStripe.webhooks.constructEvent.mockReturnValueOnce({
+        type: 'payment_intent.amount_capturable_updated',
+        data: { object: { id: 'pi_1' } },
+      });
+      prisma.transaction.findUnique.mockResolvedValueOnce(tx);
+      prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await service.handleWebhook('sig', body);
+
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+      expect(notificationsService.createNotification).not.toHaveBeenCalled();
     });
 
     it('rejects unsigned events when no webhook secret is configured', async () => {
@@ -689,7 +721,7 @@ describe('PaymentsService', () => {
       }));
 
       await expect(service.handleWebhook('', forged)).rejects.toThrow();
-      expect(prisma.transaction.update).not.toHaveBeenCalled();
+      expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
     });
   });
 
