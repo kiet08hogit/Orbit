@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException, InternalServerErrorException, Inject, forwardRef } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { ChatGateway } from '../chat/chat.gateway';
-import { OCCUPYING_ORDER_STATUSES, PaymentsService } from '../payments/payments.service';
+import { CLOSED_CHECKOUT_STATUSES, OCCUPYING_ORDER_STATUSES, PaymentsService } from '../payments/payments.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import * as crypto from 'crypto';
 
@@ -171,11 +171,22 @@ export class TransactionsService {
                 where: {
                     id: transaction.listingId,
                     status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-                    transactions: {
-                        none: {
-                            orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
+                    AND: [
+                        {
+                            transactions: {
+                                none: {
+                                    orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
+                                },
+                            },
                         },
-                    },
+                        {
+                            transactions: {
+                                some: {
+                                    orderStatus: { in: [...CLOSED_CHECKOUT_STATUSES] },
+                                },
+                            },
+                        },
+                    ],
                 },
                 data: { status: 'ACTIVE' }
             });
