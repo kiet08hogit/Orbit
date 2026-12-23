@@ -359,6 +359,32 @@ describe('TransactionsService', () => {
       expect(paymentsService.capturePaymentAndPayout).toHaveBeenCalledWith(transactionId);
     });
 
+    it('retries Stripe capture when a completed escrow sale still has a pending listing', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(mockSeller);
+      prisma.transaction.findUnique.mockResolvedValueOnce({
+        ...baseTx,
+        paymentMethod: 'STRIPE',
+        orderStatus: 'COMPLETED',
+        listing: { status: 'PENDING_PAYMENT' },
+      });
+
+      const result = await service.verifyMeetupCode(sellerClerkUserId, transactionId, baseTx.meetupCode);
+
+      expect(result.message).toBe('Meetup confirmed successfully.');
+      expect(paymentsService.capturePaymentAndPayout).toHaveBeenCalledWith(transactionId);
+    });
+
+    it('does not confirm the meetup if marking the listing sold fails after capture', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(mockSeller);
+      prisma.transaction.findUnique.mockResolvedValueOnce({ ...baseTx, paymentMethod: 'STRIPE' });
+      paymentsService.capturePaymentAndPayout.mockRejectedValueOnce(new Error('Could not mark the listing sold. Please try again.'));
+
+      await expect(service.verifyMeetupCode(sellerClerkUserId, transactionId, baseTx.meetupCode))
+        .rejects.toThrow('Could not mark the listing sold. Please try again.');
+      expect(prisma.transaction.update).not.toHaveBeenCalled();
+      expect(chatGateway.sendMeetupConfirmed).not.toHaveBeenCalled();
+    });
+
     it('captures the escrowed payment for STRIPE transactions and clears the code', async () => {
       const stripeTx = { ...baseTx, paymentMethod: 'STRIPE' };
       prisma.user.findUnique.mockResolvedValueOnce(mockSeller);
