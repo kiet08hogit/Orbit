@@ -153,18 +153,20 @@ export class TransactionsService {
                 meetupStatus: 'CANCELLED',
             }
         });
-        const listed = await this.prisma.listing.updateMany({
-            where: {
-                id: transaction.listingId,
-                status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-                transactions: {
-                    none: {
-                        orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+        const listed = await this.paymentsService.listingHeldByUnreleasedClosedCheckout(transaction.listingId, transaction.id)
+            ? { count: 0 }
+            : await this.prisma.listing.updateMany({
+                where: {
+                    id: transaction.listingId,
+                    status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
+                    transactions: {
+                        none: {
+                            orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+                        },
                     },
                 },
-            },
-            data: { status: 'ACTIVE' }
-        });
+                data: { status: 'ACTIVE' }
+            });
         const updated = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
 
         if (!alreadyReleased || listed.count === 1) {
