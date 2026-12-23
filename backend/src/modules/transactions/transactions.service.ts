@@ -207,7 +207,7 @@ export class TransactionsService {
             where: {
                 id: transaction.id,
                 paymentMethod: 'DIRECT',
-                orderStatus: { in: ['PENDING_MEETUP', 'MEETING_STARTED'] },
+                orderStatus: { in: ['PENDING_MEETUP', 'MEETING_STARTED', 'MEETUP_CONFIRMED'] },
             },
             data: { orderStatus: 'COMPLETED_BY_SELLER' },
         });

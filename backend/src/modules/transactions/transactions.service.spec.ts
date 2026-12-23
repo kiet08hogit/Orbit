@@ -600,7 +600,48 @@ describe('TransactionsService', () => {
         where: {
           id: directTx.id,
           paymentMethod: 'DIRECT',
-          orderStatus: { in: ['PENDING_MEETUP', 'MEETING_STARTED'] },
+          orderStatus: { in: ['PENDING_MEETUP', 'MEETING_STARTED', 'MEETUP_CONFIRMED'] },
+        },
+        data: { orderStatus: 'COMPLETED_BY_SELLER' },
+      });
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: directTx.listingId,
+          status: 'RESERVED',
+          AND: [
+            {
+              transactions: {
+                some: {
+                  id: directTx.id,
+                  orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+                },
+              },
+            },
+            {
+              transactions: {
+                none: {
+                  id: { not: directTx.id },
+                  orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+                },
+              },
+            },
+          ],
+        },
+        data: { status: 'SOLD' },
+      });
+    });
+
+    it('completes a DIRECT sale after meetup confirmation', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(seller);
+      prisma.transaction.findUnique.mockResolvedValueOnce({ ...directTx, orderStatus: 'MEETUP_CONFIRMED' });
+
+      await expect(service.markAsSold(seller.clerkUserId, directTx.id)).resolves.toEqual({ success: true });
+
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: directTx.id,
+          paymentMethod: 'DIRECT',
+          orderStatus: { in: ['PENDING_MEETUP', 'MEETING_STARTED', 'MEETUP_CONFIRMED'] },
         },
         data: { orderStatus: 'COMPLETED_BY_SELLER' },
       });
