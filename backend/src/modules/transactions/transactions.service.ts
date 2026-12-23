@@ -131,13 +131,22 @@ export class TransactionsService {
             }
         }
 
-        let refunded = claimedStatus === 'REFUNDED';
-        if (transaction.paymentMethod === 'STRIPE') {
-            const payable = transaction.stripePaymentIntentId
-                ? transaction
-                : (await this.prisma.transaction.findUnique({ where: { id: transaction.id } })) ?? transaction;
+        let checkout = await this.prisma.transaction.findUnique({ where: { id: transaction.id } }) ?? transaction;
+
+        let refunded = checkout.orderStatus === 'REFUNDED'
+            || checkout.paymentStatus === 'PAID_HELD'
+            || claimedStatus === 'REFUNDED';
+        if (checkout.paymentMethod === 'STRIPE') {
+            const payable = checkout.stripePaymentIntentId
+                ? checkout
+                : (await this.prisma.transaction.findUnique({ where: { id: transaction.id } })) ?? checkout;
             const release = await this.paymentsService.releaseStripePayment(payable);
-            refunded = Boolean(release.refunded) || payable.paymentStatus === 'PAID_HELD' || claimedStatus === 'REFUNDED';
+            checkout = await this.prisma.transaction.findUnique({ where: { id: transaction.id } }) ?? payable;
+            refunded = Boolean(release.refunded)
+                || refunded
+                || payable.paymentStatus === 'PAID_HELD'
+                || checkout.paymentStatus === 'PAID_HELD'
+                || checkout.orderStatus === 'REFUNDED';
         }
 
         const orderStatus = refunded ? 'REFUNDED' : 'CANCELLED';
@@ -146,7 +155,7 @@ export class TransactionsService {
             where: { id: transaction.id },
             data: {
                 orderStatus,
-                ...(transaction.paymentMethod === 'STRIPE' && (refunded || transaction.paymentStatus === 'PAID_HELD')
+                ...(checkout.paymentMethod === 'STRIPE' && (refunded || checkout.paymentStatus === 'PAID_HELD')
                     ? { paymentStatus: 'UNPAID' }
                     : {}),
                 meetupCode: null,
