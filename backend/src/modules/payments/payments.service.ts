@@ -14,7 +14,7 @@ const REUSABLE_INTENT_STATUSES = new Set([
     'requires_confirmation',
     'requires_action',
 ]);
-const OCCUPYING_ORDER_STATUSES = ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] as const;
+export const OCCUPYING_ORDER_STATUSES = ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] as const;
 const CLOSED_CHECKOUT_STATUSES = ['CANCELLED', 'EXPIRED', 'REFUNDED'] as const;
 const RELEASABLE_LISTING_STATUSES = ['PENDING_PAYMENT', 'RESERVED'] as const;
 const ESCROW_RESERVATION_MESSAGE = 'I have reserved this item with a Protected Payment via Orbit Escrow!';
@@ -786,12 +786,6 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         };
     }
 
-    private paidCheckoutResponse(intent: { id: string }) {
-        return {
-            paymentIntentId: intent.id,
-        };
-    }
-
     private async reuseOpenPayment(buyerId: string, listingId: string) {
         const open = await this.prisma.transaction.findFirst({
             where: {
@@ -813,7 +807,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                     const intent = await this.stripe.paymentIntents.retrieve(current.stripePaymentIntentId);
                     const completed = await this.completeAuthorizedCheckout(current);
                     if (completed === 'reserved') {
-                        return this.paidCheckoutResponse(intent);
+                        return this.checkoutPaymentResponse(intent);
                     }
                     if (completed === 'late' || completed === 'lost') {
                         const raced = await this.prisma.transaction.findUnique({
@@ -860,7 +854,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             if (this.intentIsAuthorized(intent.status)) {
                 const completed = await this.completeAuthorizedCheckout(open);
                 if (completed === 'reserved') {
-                    return this.paidCheckoutResponse(intent);
+                    return this.checkoutPaymentResponse(intent);
                 }
                 if (completed === 'late' || completed === 'lost') {
                     const current = await this.prisma.transaction.findUnique({
@@ -913,7 +907,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             }
         }
         if (completed !== 'reserved') return null;
-        return this.paidCheckoutResponse(intent);
+        return this.checkoutPaymentResponse(intent);
     }
 
     private async reservationEscrowMessageExists(transaction: {
@@ -1152,7 +1146,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             if (this.intentIsAuthorized(intent.status)) {
                 const completed = await this.completeAuthorizedCheckout(checkout);
                 if (completed === 'reserved') {
-                    return this.paidCheckoutResponse(intent);
+                    return this.checkoutPaymentResponse(intent);
                 }
                 throw new BadRequestException('Checkout is no longer open');
             }
@@ -1236,7 +1230,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                     stripePaymentIntentId: current.stripePaymentIntentId,
                 });
                 if (completed === 'reserved') {
-                    return this.paidCheckoutResponse(intent);
+                    return this.checkoutPaymentResponse(intent);
                 }
                 throw new BadRequestException('Checkout is no longer open');
             }
