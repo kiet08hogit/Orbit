@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException, InternalServerErrorException, Inject, forwardRef } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { ChatGateway } from '../chat/chat.gateway';
-import { PaymentsService } from '../payments/payments.service';
+import { OCCUPYING_ORDER_STATUSES, PaymentsService } from '../payments/payments.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import * as crypto from 'crypto';
 
@@ -164,7 +164,7 @@ export class TransactionsService {
                     status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
                     transactions: {
                         none: {
-                            orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+                            orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
                         },
                     },
                 },
@@ -218,7 +218,6 @@ export class TransactionsService {
             }
         }
 
-        const occupying = ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] as const;
         const sold = await this.prisma.listing.updateMany({
             where: {
                 id: transaction.listingId,
@@ -228,7 +227,7 @@ export class TransactionsService {
                         transactions: {
                             some: {
                                 id: transaction.id,
-                                orderStatus: { in: [...occupying] },
+                                orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
                             },
                         },
                     },
@@ -236,7 +235,7 @@ export class TransactionsService {
                         transactions: {
                             none: {
                                 id: { not: transaction.id },
-                                orderStatus: { in: [...occupying] },
+                                orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
                             },
                         },
                     },
@@ -252,7 +251,7 @@ export class TransactionsService {
             const owner = await this.prisma.transaction.findFirst({
                 where: {
                     listingId: transaction.listingId,
-                    orderStatus: { in: [...occupying] },
+                    orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
                 },
                 orderBy: { createdAt: 'desc' },
             });

@@ -707,8 +707,7 @@ describe('PaymentsService', () => {
 
         const result = await service.createPaymentIntent(buyer.clerkUserId, listing.id);
 
-        expect(result).toEqual({ paymentIntentId: 'pi_open' });
-        expect(result).not.toHaveProperty('clientSecret');
+        expect(result).toEqual({ clientSecret: 'secret_open', paymentIntentId: 'pi_open' });
         expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
           where: { id: openTx.id, orderStatus: 'PENDING_PAYMENT' },
           data: { paymentStatus: 'PAID_HELD', orderStatus: 'PAID_PENDING_MEETUP' },
@@ -721,7 +720,7 @@ describe('PaymentsService', () => {
       },
     );
 
-    it('does not return a client secret when checkout is reloaded after authorization already completed', async () => {
+    it('returns the client secret when checkout is reloaded after authorization already completed', async () => {
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.listing.findUnique
         .mockResolvedValueOnce({ ...listing, status: 'RESERVED' })
@@ -748,8 +747,7 @@ describe('PaymentsService', () => {
 
       const result = await service.createPaymentIntent(buyer.clerkUserId, listing.id);
 
-      expect(result).toEqual({ paymentIntentId: 'pi_open' });
-      expect(result).not.toHaveProperty('clientSecret');
+      expect(result).toEqual({ clientSecret: 'secret_open', paymentIntentId: 'pi_open' });
       expect(mockStripe.paymentIntents.create).not.toHaveBeenCalled();
       expect(notificationsService.createNotification).not.toHaveBeenCalled();
       expect(prisma.message.create).not.toHaveBeenCalled();
@@ -782,8 +780,7 @@ describe('PaymentsService', () => {
 
       const result = await service.createPaymentIntent(buyer.clerkUserId, listing.id);
 
-      expect(result).toEqual({ paymentIntentId: 'pi_open' });
-      expect(result).not.toHaveProperty('clientSecret');
+      expect(result).toEqual({ clientSecret: 'secret_open', paymentIntentId: 'pi_open' });
       expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
         where: listingOwnedWhere(listing.id, 'tx_paid', 'PENDING_PAYMENT'),
@@ -824,8 +821,7 @@ describe('PaymentsService', () => {
 
       const result = await service.createPaymentIntent(buyer.clerkUserId, listing.id);
 
-      expect(result).toEqual({ paymentIntentId: 'pi_open' });
-      expect(result).not.toHaveProperty('clientSecret');
+      expect(result).toEqual({ clientSecret: 'secret_open', paymentIntentId: 'pi_open' });
       expect(notificationsService.createNotification).toHaveBeenCalled();
       expect(prisma.message.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
