@@ -274,11 +274,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             throw new BadRequestException('No Stripe PaymentIntent associated');
         }
         if (transaction.paymentStatus === 'RELEASED_TO_SELLER' && transaction.orderStatus === 'COMPLETED') {
-            await this.prisma.listing.updateMany({
-                where: { id: transaction.listingId, status: 'RESERVED' },
-                data: { status: 'SOLD' },
-            });
-            return { success: true };
+            return this.finishClaimedCapture(transaction);
         }
         if (transaction.paymentStatus !== 'PAID_HELD') {
             throw new BadRequestException('Payment is not currently held');
@@ -300,11 +296,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 where: { id: transaction.id },
             });
             if (current?.paymentStatus === 'RELEASED_TO_SELLER' && current.orderStatus === 'COMPLETED') {
-                await this.prisma.listing.updateMany({
-                    where: { id: transaction.listingId, status: 'RESERVED' },
-                    data: { status: 'SOLD' },
-                });
-                return { success: true };
+                return this.finishClaimedCapture(current);
             }
             throw new BadRequestException('Payment is not currently held');
         }
@@ -338,6 +330,39 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             console.error(`Stripe capture succeeded for PaymentIntent ${captured.id} (transaction ${transaction.id}) but the database update failed: ${error.message}`);
             throw error;
         }
+
+        return { success: true, paymentIntent: captured };
+    }
+
+    private async finishClaimedCapture(transaction: { id: string; listingId: string; stripePaymentIntentId: string | null }) {
+        if (!transaction.stripePaymentIntentId) {
+            throw new BadRequestException('No Stripe PaymentIntent associated');
+        }
+
+        let intent: any;
+        try {
+            intent = await this.stripe.paymentIntents.retrieve(transaction.stripePaymentIntentId);
+        } catch (error: any) {
+            console.error(`Could not load PaymentIntent ${transaction.stripePaymentIntentId}: ${error.message}`);
+            throw new BadGatewayException('Could not capture the payment. Please try again.');
+        }
+
+        let captured = intent;
+        if (intent.status === 'requires_capture') {
+            try {
+                captured = await this.stripe.paymentIntents.capture(transaction.stripePaymentIntentId);
+            } catch (error: any) {
+                console.error(`Stripe capture failed for transaction ${transaction.id}: ${error.message}`);
+                throw new BadGatewayException('Could not capture the payment. Please try again.');
+            }
+        } else if (intent.status !== 'succeeded') {
+            throw new BadRequestException('Payment is not currently held');
+        }
+
+        await this.prisma.listing.updateMany({
+            where: { id: transaction.listingId, status: 'RESERVED' },
+            data: { status: 'SOLD' },
+        });
 
         return { success: true, paymentIntent: captured };
     }
@@ -380,7 +405,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                         const current = await this.prisma.transaction.findUnique({
                             where: { id: transaction.id }
                         });
-                        if (current?.orderStatus === 'CANCELLED') {
+                        if (current?.orderStatus === 'CANCELLED' || current?.orderStatus === 'EXPIRED') {
                             await this.releaseStripePayment(current).catch((error) => {
                                 console.error(`Could not release late PaymentIntent ${paymentIntent.id}: ${error.message}`);
                             });
@@ -444,7 +469,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                         });
                     }
                 }
-            } else if (transaction && transaction.orderStatus === 'CANCELLED') {
+            } else if (transaction && (transaction.orderStatus === 'CANCELLED' || transaction.orderStatus === 'EXPIRED')) {
                 // A late authorization after the checkout was cancelled must not reopen the sale.
                 await this.releaseStripePayment(transaction).catch((error) => {
                     console.error(`Could not release late PaymentIntent ${paymentIntent.id}: ${error.message}`);
@@ -502,7 +527,6 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         });
         if (!current) return;
 
-        let claimedNow = false;
         if (current.orderStatus === 'PENDING_PAYMENT') {
             const claimed = await this.prisma.transaction.updateMany({
                 where: { id: current.id, orderStatus: 'PENDING_PAYMENT' },
@@ -520,8 +544,6 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 if (raced?.orderStatus !== 'EXPIRED' && raced?.orderStatus !== 'CANCELLED') {
                     return;
                 }
-            } else {
-                claimedNow = true;
             }
         } else if (current.orderStatus !== 'EXPIRED' && current.orderStatus !== 'CANCELLED') {
             return;
@@ -533,12 +555,6 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 intent = await this.stripe.paymentIntents.retrieve(current.stripePaymentIntentId);
             } catch (error: any) {
                 console.error(`Could not cancel abandoned PaymentIntent ${current.stripePaymentIntentId}: ${error.message}`);
-                if (claimedNow) {
-                    await this.prisma.transaction.updateMany({
-                        where: { id: current.id, orderStatus, paymentStatus: 'UNPAID' },
-                        data: { orderStatus: 'PENDING_PAYMENT' },
-                    });
-                }
                 return;
             }
 
