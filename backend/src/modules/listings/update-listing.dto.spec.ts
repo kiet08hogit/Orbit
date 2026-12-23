@@ -12,14 +12,14 @@ describe('UpdateListingDto', () => {
   };
 
   it('accepts the statuses the edit page sends', async () => {
-    for (const status of ['ACTIVE', 'RESERVED', 'SOLD']) {
+    for (const status of ['ACTIVE', 'RESERVED', 'SOLD', 'PENDING_PAYMENT', 'REMOVED']) {
       const errors = await validate(plainToInstance(UpdateListingDto, { ...base, status }));
       expect(errors).toHaveLength(0);
     }
   });
 
   it('rejects a status the edit page cannot set', async () => {
-    const errors = await validate(plainToInstance(UpdateListingDto, { ...base, status: 'PENDING_PAYMENT' }));
+    const errors = await validate(plainToInstance(UpdateListingDto, { ...base, status: 'DELETED' }));
     expect(errors.some((error) => error.property === 'status')).toBe(true);
   });
 });

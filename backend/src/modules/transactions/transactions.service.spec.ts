@@ -41,6 +41,7 @@ describe('TransactionsService', () => {
     const mockChatGateway = {
       sendMeetupCode: jest.fn(),
       sendMeetupConfirmed: jest.fn(),
+      sendMeetupUpdate: jest.fn(),
       server: {
         to: jest.fn().mockReturnThis(),
         emit: jest.fn(),
@@ -603,6 +604,62 @@ describe('TransactionsService', () => {
       const row = await service.getActiveTransaction('seller_clerk', 'listing_1', 'buyer_db');
 
       expect((row as { meetupCode?: string } | null)?.meetupCode).toBeUndefined();
+    });
+
+    it('hides the meetup code when the seller proposes a meetup', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'seller_db' });
+      prisma.transaction.findUnique.mockResolvedValueOnce({
+        id: 'tx_1',
+        buyerId: 'buyer_db',
+        sellerId: 'seller_db',
+        meetupCode: '123456',
+        buyer: { clerkUserId: 'buyer_clerk' },
+      });
+      prisma.transaction.update.mockResolvedValueOnce({
+        id: 'tx_1', buyerId: 'buyer_db', sellerId: 'seller_db', meetupCode: '123456', meetupStatus: 'PROPOSED',
+      });
+
+      const row = await service.proposeMeetup('seller_clerk', 'tx_1', 'Library', new Date());
+
+      expect((row as { meetupCode?: string }).meetupCode).toBeUndefined();
+    });
+
+    it('hides the meetup code when the seller cancels a meetup plan', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'seller_db' });
+      prisma.transaction.findUnique.mockResolvedValueOnce({
+        id: 'tx_1',
+        buyerId: 'buyer_db',
+        sellerId: 'seller_db',
+        meetupCode: '123456',
+        buyer: { clerkUserId: 'buyer_clerk' },
+        seller: { clerkUserId: 'seller_clerk' },
+      });
+      prisma.transaction.update.mockResolvedValueOnce({
+        id: 'tx_1', buyerId: 'buyer_db', sellerId: 'seller_db', meetupCode: '123456', meetupStatus: 'CANCELLED',
+      });
+
+      const row = await service.cancelMeetup('seller_clerk', 'tx_1');
+
+      expect((row as { meetupCode?: string }).meetupCode).toBeUndefined();
+    });
+
+    it('keeps the meetup code when the buyer cancels a meetup plan', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db' });
+      prisma.transaction.findUnique.mockResolvedValueOnce({
+        id: 'tx_1',
+        buyerId: 'buyer_db',
+        sellerId: 'seller_db',
+        meetupCode: '123456',
+        buyer: { clerkUserId: 'buyer_clerk' },
+        seller: { clerkUserId: 'seller_clerk' },
+      });
+      prisma.transaction.update.mockResolvedValueOnce({
+        id: 'tx_1', buyerId: 'buyer_db', sellerId: 'seller_db', meetupCode: '123456', meetupStatus: 'CANCELLED',
+      });
+
+      const row = await service.cancelMeetup('buyer_clerk', 'tx_1');
+
+      expect((row as { meetupCode?: string }).meetupCode).toBe('123456');
     });
   });
 
