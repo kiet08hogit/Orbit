@@ -77,7 +77,15 @@ export class TransactionsService {
             });
         } catch (error) {
             await this.prisma.listing.updateMany({
-                where: { id: listing.id, status: 'RESERVED' },
+                where: {
+                    id: listing.id,
+                    status: 'RESERVED',
+                    transactions: {
+                        none: {
+                            orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED'] },
+                        },
+                    },
+                },
                 data: { status: 'ACTIVE' },
             });
             throw error;
@@ -151,7 +159,16 @@ export class TransactionsService {
             }
         });
         const listed = await this.prisma.listing.updateMany({
-            where: { id: transaction.listingId, status: { in: ['PENDING_PAYMENT', 'RESERVED'] } },
+            where: {
+                id: transaction.listingId,
+                status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
+                transactions: {
+                    none: {
+                        id: { not: transaction.id },
+                        orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED'] },
+                    },
+                },
+            },
             data: { status: 'ACTIVE' }
         });
         const updated = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
