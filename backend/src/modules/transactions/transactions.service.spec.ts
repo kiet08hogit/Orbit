@@ -696,7 +696,7 @@ describe('TransactionsService', () => {
   describe('cancelReservation', () => {
     it('refunds a held Stripe payment and relists the item', async () => {
       prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db' });
-      prisma.transaction.findUnique.mockResolvedValueOnce({
+      prisma.transaction.findUnique.mockResolvedValue({
         id: 'tx_1',
         buyerId: 'buyer_db',
         sellerId: 'seller_db',
@@ -714,6 +714,7 @@ describe('TransactionsService', () => {
         where: {
           id: 'tx_1',
           orderStatus: { in: ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] },
+          paymentStatus: 'PAID_HELD',
         },
         data: expect.objectContaining({ orderStatus: 'REFUNDED', paymentStatus: 'UNPAID' }),
       });
@@ -725,7 +726,7 @@ describe('TransactionsService', () => {
 
     it('cancels an unpaid checkout without refunding', async () => {
       prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db' });
-      prisma.transaction.findUnique.mockResolvedValueOnce({
+      prisma.transaction.findUnique.mockResolvedValue({
         id: 'tx_1',
         buyerId: 'buyer_db',
         sellerId: 'seller_db',
@@ -743,6 +744,7 @@ describe('TransactionsService', () => {
         where: {
           id: 'tx_1',
           orderStatus: { in: ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] },
+          paymentStatus: 'UNPAID',
         },
         data: expect.objectContaining({ orderStatus: 'CANCELLED' }),
       });
@@ -750,7 +752,7 @@ describe('TransactionsService', () => {
 
     it('does not relist when the order is no longer cancellable', async () => {
       prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db' });
-      prisma.transaction.findUnique.mockResolvedValueOnce({
+      prisma.transaction.findUnique.mockResolvedValue({
         id: 'tx_1',
         buyerId: 'buyer_db',
         sellerId: 'seller_db',
@@ -801,12 +803,58 @@ describe('TransactionsService', () => {
         })
         .mockResolvedValueOnce({
           id: 'tx_1',
+          buyerId: 'buyer_db',
+          sellerId: 'seller_db',
+          listingId: 'listing_1',
+          paymentMethod: 'STRIPE',
+          paymentStatus: 'UNPAID',
+          stripePaymentIntentId: 'pi_1',
+          orderStatus: 'PENDING_PAYMENT',
+        })
+        .mockResolvedValueOnce({
+          id: 'tx_1',
           orderStatus: 'CANCELLED',
         });
       prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
 
       await expect(service.cancelReservation('buyer_clerk', 'tx_1')).resolves.toEqual({ success: true });
       expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('refunds when payment is authorized after cancel starts', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db' });
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce({
+          id: 'tx_1',
+          buyerId: 'buyer_db',
+          sellerId: 'seller_db',
+          listingId: 'listing_1',
+          paymentMethod: 'STRIPE',
+          paymentStatus: 'UNPAID',
+          stripePaymentIntentId: 'pi_1',
+          orderStatus: 'PENDING_PAYMENT',
+        })
+        .mockResolvedValueOnce({
+          id: 'tx_1',
+          buyerId: 'buyer_db',
+          sellerId: 'seller_db',
+          listingId: 'listing_1',
+          paymentMethod: 'STRIPE',
+          paymentStatus: 'PAID_HELD',
+          stripePaymentIntentId: 'pi_1',
+          orderStatus: 'PAID_PENDING_MEETUP',
+        });
+
+      await expect(service.cancelReservation('buyer_clerk', 'tx_1')).resolves.toEqual({ success: true });
+
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'tx_1',
+          orderStatus: { in: ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] },
+          paymentStatus: 'PAID_HELD',
+        },
+        data: expect.objectContaining({ orderStatus: 'REFUNDED', paymentStatus: 'UNPAID' }),
+      });
     });
   });
 });

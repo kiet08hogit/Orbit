@@ -27,6 +27,7 @@ describe('ListingsService', () => {
         findMany: jest.fn(),
         findUnique: jest.fn(),
         update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         delete: jest.fn(),
       },
       transaction: {
@@ -281,13 +282,20 @@ describe('ListingsService', () => {
   describe('updateListing', () => {
     it('keeps a held listing status when the seller saves ACTIVE during an open checkout', async () => {
       prisma.user.findUnique.mockResolvedValueOnce({ id: 'seller_db' });
-      prisma.listing.findUnique.mockResolvedValueOnce({
-        id: 'listing_1',
-        sellerId: 'seller_db',
-        status: ListingStatus.PENDING_PAYMENT,
-        title: 'Desk lamp',
-        description: 'Works',
-      });
+      prisma.listing.findUnique
+        .mockResolvedValueOnce({
+          id: 'listing_1',
+          sellerId: 'seller_db',
+          status: ListingStatus.PENDING_PAYMENT,
+          title: 'Desk lamp',
+          description: 'Works',
+        })
+        .mockResolvedValueOnce({
+          id: 'listing_1',
+          status: ListingStatus.PENDING_PAYMENT,
+          title: 'Desk lamp',
+          description: 'Works',
+        });
       prisma.transaction.findFirst.mockResolvedValueOnce({ id: 'tx_open' });
       prisma.listing.update.mockResolvedValueOnce({
         id: 'listing_1',
@@ -305,20 +313,72 @@ describe('ListingsService', () => {
         where: { id: 'listing_1', sellerId: 'seller_db' },
         data: expect.objectContaining({
           title: 'Desk lamp',
-          status: ListingStatus.PENDING_PAYMENT,
         }),
+      });
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          id: 'listing_1',
+          sellerId: 'seller_db',
+          status: { in: [ListingStatus.PENDING_PAYMENT, ListingStatus.RESERVED] },
+        }),
+        data: { status: ListingStatus.PENDING_PAYMENT },
       });
     });
 
     it('lets the seller set ACTIVE when no checkout holds the listing', async () => {
       prisma.user.findUnique.mockResolvedValueOnce({ id: 'seller_db' });
-      prisma.listing.findUnique.mockResolvedValueOnce({
+      prisma.listing.findUnique
+        .mockResolvedValueOnce({
+          id: 'listing_1',
+          sellerId: 'seller_db',
+          status: ListingStatus.RESERVED,
+          title: 'Desk lamp',
+          description: 'Works',
+        })
+        .mockResolvedValueOnce({
+          id: 'listing_1',
+          status: ListingStatus.ACTIVE,
+          title: 'Desk lamp',
+          description: 'Works',
+        });
+      prisma.transaction.findFirst.mockResolvedValueOnce(null);
+      prisma.listing.update.mockResolvedValueOnce({
         id: 'listing_1',
-        sellerId: 'seller_db',
         status: ListingStatus.RESERVED,
         title: 'Desk lamp',
         description: 'Works',
       });
+
+      await service.updateListing('seller_clerk', 'listing_1', {
+        status: ListingStatus.ACTIVE,
+      });
+
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          id: 'listing_1',
+          sellerId: 'seller_db',
+          status: ListingStatus.RESERVED,
+        }),
+        data: { status: ListingStatus.ACTIVE },
+      });
+    });
+
+    it('does not write a hold status onto an active listing with no open checkout', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'seller_db' });
+      prisma.listing.findUnique
+        .mockResolvedValueOnce({
+          id: 'listing_1',
+          sellerId: 'seller_db',
+          status: ListingStatus.ACTIVE,
+          title: 'Desk lamp',
+          description: 'Works',
+        })
+        .mockResolvedValueOnce({
+          id: 'listing_1',
+          status: ListingStatus.ACTIVE,
+          title: 'Desk lamp',
+          description: 'Works',
+        });
       prisma.transaction.findFirst.mockResolvedValueOnce(null);
       prisma.listing.update.mockResolvedValueOnce({
         id: 'listing_1',
@@ -328,13 +388,57 @@ describe('ListingsService', () => {
       });
 
       await service.updateListing('seller_clerk', 'listing_1', {
+        status: ListingStatus.PENDING_PAYMENT,
+      });
+
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+      expect(prisma.listing.update).toHaveBeenCalledWith({
+        where: { id: 'listing_1', sellerId: 'seller_db' },
+        data: expect.not.objectContaining({ status: ListingStatus.PENDING_PAYMENT }),
+      });
+    });
+
+    it('does not rewrite a hold status after the listing has already returned to active', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'seller_db' });
+      prisma.listing.findUnique
+        .mockResolvedValueOnce({
+          id: 'listing_1',
+          sellerId: 'seller_db',
+          status: ListingStatus.PENDING_PAYMENT,
+          title: 'Desk lamp',
+          description: 'Works',
+        })
+        .mockResolvedValueOnce({
+          id: 'listing_1',
+          status: ListingStatus.ACTIVE,
+          title: 'Desk lamp',
+          description: 'Works',
+        });
+      prisma.transaction.findFirst.mockResolvedValueOnce({ id: 'tx_open' });
+      prisma.listing.update.mockResolvedValueOnce({
+        id: 'listing_1',
+        status: ListingStatus.PENDING_PAYMENT,
+        title: 'Desk lamp',
+        description: 'Works',
+      });
+      prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await service.updateListing('seller_clerk', 'listing_1', {
         status: ListingStatus.ACTIVE,
       });
 
-      expect(prisma.listing.update).toHaveBeenCalledWith({
-        where: { id: 'listing_1', sellerId: 'seller_db' },
-        data: expect.objectContaining({ status: ListingStatus.ACTIVE }),
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          id: 'listing_1',
+          status: { in: [ListingStatus.PENDING_PAYMENT, ListingStatus.RESERVED] },
+        }),
+        data: { status: ListingStatus.PENDING_PAYMENT },
       });
+      expect(prisma.listing.update).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ status: ListingStatus.PENDING_PAYMENT }),
+        }),
+      );
     });
   });
 });
