@@ -345,7 +345,7 @@ export class TransactionsService {
             time
         });
 
-        return updated;
+        return this.forViewer(updated, seller.id);
     }
 
     async acceptMeetup(buyerClerkUserId: string, transactionId: string) {
@@ -401,7 +401,7 @@ export class TransactionsService {
             transactionId: transaction.id
         });
 
-        return updated;
+        return this.forViewer(updated, user.id);
     }
     async getMyOffers(clerkUserId: string) {
         const user = await this.prisma.user.findUnique({ where: { clerkUserId } });
