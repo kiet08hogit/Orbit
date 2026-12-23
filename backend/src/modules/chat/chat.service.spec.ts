@@ -105,13 +105,24 @@ describe('ChatService membership', () => {
 describe('ChatService meetup detection', () => {
   const invoke = jest.fn();
   const withStructuredOutput = jest.fn(() => ({ invoke }));
-  const ChatGoogleGenerativeAI = jest.fn().mockImplementation(() => ({ withStructuredOutput }));
+  let constructedModel: string | undefined;
+
+  class ChatGoogleGenerativeAI {
+    model: string;
+
+    constructor(fields: { model?: string; apiKey?: string }) {
+      this.model = fields.model!.replace(/^models\//, '');
+      constructedModel = this.model;
+    }
+
+    withStructuredOutput = withStructuredOutput;
+  }
 
   beforeEach(() => {
     jest.resetModules();
     invoke.mockReset();
     withStructuredOutput.mockClear();
-    ChatGoogleGenerativeAI.mockClear();
+    constructedModel = undefined;
     process.env.GEMINI_API_KEY = 'gemini-test-key';
     jest.doMock('@langchain/google-genai', () => ({ ChatGoogleGenerativeAI }));
     jest.doMock('zod', () => ({
@@ -136,8 +147,8 @@ describe('ChatService meetup detection', () => {
 
     await service.detectMeetupProposal('clerk-member', 'convo-1', 'meet at the library tomorrow at 3pm');
 
-    expect(ChatGoogleGenerativeAI).toHaveBeenCalledWith(expect.objectContaining({
-      modelName: 'gemini-3.8-flash',
-    }));
+    expect(constructedModel).toBe('gemini-3.8-flash');
+    expect(withStructuredOutput).toHaveBeenCalled();
+    expect(invoke).toHaveBeenCalled();
   });
 });
