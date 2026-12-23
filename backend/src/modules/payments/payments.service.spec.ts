@@ -370,6 +370,86 @@ describe('PaymentsService', () => {
       expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_closed');
     });
 
+    it('cancels a created PaymentIntent when attaching it to the checkout throws', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique.mockResolvedValue(listing);
+      prisma.offer.findFirst.mockResolvedValueOnce(null);
+      mockStripe.paymentIntents.create.mockResolvedValueOnce({ id: 'pi_live', client_secret: 'secret_live' });
+      mockStripe.paymentIntents.cancel.mockResolvedValueOnce({ id: 'pi_live', status: 'canceled' });
+      prisma.transaction.updateMany.mockRejectedValueOnce(new Error('database blip'));
+      prisma.transaction.findUnique.mockResolvedValueOnce({
+        id: 'tx_new',
+        orderStatus: 'PENDING_PAYMENT',
+        stripePaymentIntentId: null,
+      });
+
+      await expect(service.createPaymentIntent(buyer.clerkUserId, listing.id)).rejects.toThrow('database blip');
+      expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_live');
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: 'tx_new', orderStatus: 'PENDING_PAYMENT', stripePaymentIntentId: null },
+        data: expect.objectContaining({ orderStatus: 'CANCELLED', paymentStatus: 'UNPAID' }),
+      });
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: listing.id,
+          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
+          transactions: {
+            none: {
+              orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
+            },
+          },
+        },
+        data: { status: 'ACTIVE' },
+      });
+    });
+
+    it('keeps a created PaymentIntent when attach throws after this checkout stored that same id', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique.mockResolvedValue(listing);
+      prisma.offer.findFirst.mockResolvedValueOnce(null);
+      mockStripe.paymentIntents.create.mockResolvedValueOnce({ id: 'pi_live', client_secret: 'secret_live' });
+      prisma.transaction.updateMany.mockRejectedValueOnce(new Error('database blip'));
+      prisma.transaction.findUnique.mockResolvedValueOnce({
+        id: 'tx_new',
+        orderStatus: 'PENDING_PAYMENT',
+        stripePaymentIntentId: 'pi_live',
+      });
+
+      await expect(service.createPaymentIntent(buyer.clerkUserId, listing.id)).resolves.toEqual({
+        clientSecret: 'secret_live',
+        paymentIntentId: 'pi_live',
+      });
+      expect(mockStripe.paymentIntents.cancel).not.toHaveBeenCalled();
+    });
+
+    it('cancels an unattached PaymentIntent when a checkout reload attach throws', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique.mockResolvedValue({ ...listing, status: 'PENDING_PAYMENT' });
+      prisma.transaction.findFirst.mockResolvedValueOnce({
+        id: 'tx_open',
+        buyerId: buyer.id,
+        sellerId: listing.sellerId,
+        listingId: listing.id,
+        amount: 2550,
+        createdAt: new Date(),
+        stripePaymentIntentId: null,
+        orderStatus: 'PENDING_PAYMENT',
+        paymentStatus: 'UNPAID',
+      });
+      mockStripe.paymentIntents.create.mockResolvedValueOnce({ id: 'pi_reload', client_secret: 'secret_reload' });
+      mockStripe.paymentIntents.cancel.mockResolvedValueOnce({ id: 'pi_reload', status: 'canceled' });
+      prisma.transaction.updateMany.mockRejectedValueOnce(new Error('database blip'));
+      prisma.transaction.findUnique.mockResolvedValueOnce({
+        id: 'tx_open',
+        orderStatus: 'PENDING_PAYMENT',
+        stripePaymentIntentId: null,
+      });
+
+      await expect(service.createPaymentIntent(buyer.clerkUserId, listing.id)).rejects.toThrow('database blip');
+      expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_reload');
+      expect(prisma.transaction.create).not.toHaveBeenCalled();
+    });
+
     it('rolls back the checkout row and relists when PaymentIntent creation fails', async () => {
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.listing.findUnique.mockResolvedValue(listing);
