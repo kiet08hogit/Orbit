@@ -992,4 +992,34 @@ describe('TransactionsService', () => {
       });
     });
   });
+
+  describe('getPurchaseHistory', () => {
+    it('returns a REFUNDED order in buying and selling history', async () => {
+      const refunded = {
+        id: 'tx_refunded',
+        buyerId: 'buyer_1',
+        sellerId: 'seller_1',
+        orderStatus: 'REFUNDED',
+        meetupCode: null,
+        listing: { images: [] },
+        buyer: { id: 'buyer_1' },
+        seller: { id: 'seller_1' },
+      };
+
+      prisma.transaction.findMany.mockImplementation(async ({ where }: { where: { orderStatus: { in: string[] } } }) => {
+        return [refunded].filter((row) => where.orderStatus.in.includes(row.orderStatus));
+      });
+
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_1', clerkUserId: 'buyer_clerk' });
+      const buyingHistory = await service.getPurchaseHistory('buyer_clerk');
+      expect(buyingHistory.buying).toEqual([refunded]);
+      expect(buyingHistory.selling).toEqual([]);
+
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'seller_1', clerkUserId: 'seller_clerk' });
+      const sellingHistory = await service.getPurchaseHistory('seller_clerk');
+      const { meetupCode: _hidden, ...sellerVisible } = refunded;
+      expect(sellingHistory.buying).toEqual([]);
+      expect(sellingHistory.selling).toEqual([sellerVisible]);
+    });
+  });
 });

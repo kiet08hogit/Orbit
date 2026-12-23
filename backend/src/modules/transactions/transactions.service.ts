@@ -512,7 +512,7 @@ export class TransactionsService {
                     { sellerId: user.id }
                 ],
                 orderStatus: {
-                    in: ['COMPLETED', 'CANCELLED', 'EXPIRED', 'DECLINED', 'PAID_PENDING_MEETUP', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER']
+                    in: ['COMPLETED', 'CANCELLED', 'REFUNDED', 'EXPIRED', 'DECLINED', 'PAID_PENDING_MEETUP', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER']
                 }
             },
             include: {
