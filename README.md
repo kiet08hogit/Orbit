@@ -419,7 +419,7 @@ sequenceDiagram
     API-->>FE: Profile
 ```
 
-Deletions flow the other way too: a Clerk `user.deleted` webhook removes the matching Postgres row.
+Deletions flow the other way too: a Clerk `user.deleted` webhook anonymizes the matching Postgres user row and keeps that user's listings, posts, and messages.
 
 ### Creating a Listing
 
@@ -437,7 +437,7 @@ sequenceDiagram
     opt AI assist
         U->>FE: Upload a photo
         FE->>API: POST /listings/ai-suggest
-        API->>G: gemini-flash-latest (vision)
+        API->>G: gemini-3.8-flash (vision)
         G-->>API: title, description, price, category
         API-->>FE: Prefilled draft
     end
@@ -457,7 +457,7 @@ sequenceDiagram
     API-->>FE: Created listing
 ```
 
-Embedding failures are caught and logged rather than failing the write — the listing still exists, and `POST /listings/backfill` can index anything missing a vector later.
+Embedding failures are caught and logged rather than failing the write — the listing still exists, and `POST /listings/backfill` re-embeds every listing with the current model.
 
 ### Search and Discovery
 
@@ -656,6 +656,8 @@ graph LR
 
 Keeping the throttle counter in Redis rather than in memory means the limit stays correct when the API runs as more than one container.
 
+Listing cache entries use the `listings` namespace, so clearing them after a listing write leaves rate-limit and BullMQ keys on the same Redis instance.
+
 ---
 
 ## API Reference
@@ -672,7 +674,7 @@ All routes are served from the backend root (`http://localhost:3000` in developm
 | `GET` | `/users/:id` 🔒 | Public profile |
 | `GET` | `/users/:id/followers` · `/following` 🔒 | Follow graph |
 | `POST` | `/users/:id/follow` 🔒 | Toggle follow |
-| `POST` | `/users/verify-edu/send` · `/verify` 🔒 | Email verification codes |
+| `POST` | `/users/verify-edu/send` · `/verify` 🔒 | Send and check a six-digit `.edu` verification code |
 | `POST` | `/webhooks/clerk` | Clerk user sync (svix-signed) |
 | `GET` | `/health` | Liveness probe |
 
@@ -691,7 +693,7 @@ All routes are served from the backend root (`http://localhost:3000` in developm
 | `POST` | `/listings/ai-suggest` 🔒 | Draft listing fields from a photo |
 | `POST` | `/listings/:id/view` · `/:id/swipe` 🔒 | Record view or LIKE/SKIP |
 | `PUT` · `DELETE` | `/listings/:id` 🔒 | Update or remove (owner only) |
-| `POST` | `/listings/backfill` 🔒 | Generate embeddings for unindexed listings (admin only) |
+| `POST` | `/listings/backfill` 🔒 | Re-embed every listing with the current model (admin only) |
 
 ### Chat and community
 
@@ -765,11 +767,12 @@ cp frontend/.env.example frontend/.env
 cp mobile/.env.example mobile/.env
 ```
 
-`backend/.env.example` lists every variable the API reads. Two to know about:
+`backend/.env.example` lists every variable the API reads. A few to know about:
 
 - `CORS_ORIGINS`: comma-separated web origins allowed to call the REST API and Socket.io server. Defaults to `http://localhost:3001`. Set it to your deployed frontend URL in production. The native mobile app sends no `Origin` header, so CORS doesn't affect it.
 - `THROTTLE_LIMIT`: requests per minute per IP (default 100). Raise it only for local load tests. Code-verification, email, and AI endpoints have their own stricter limits.
 - `REDIS_HOST` / `REDIS_AUTH_TOKEN`: ElastiCache primary endpoint and AUTH token. TLS is on for `*.cache.amazonaws.com`. Put the token in when you have it.
+- `RESEND_FROM`: verified sender for `.edu` verification email. The Resend test domain is refused.
 
 ### 3. Backend
 
