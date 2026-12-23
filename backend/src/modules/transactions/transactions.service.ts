@@ -166,7 +166,6 @@ export class TransactionsService {
                 status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
                 transactions: {
                     none: {
-                        id: { not: transaction.id },
                         orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
                     },
                 },

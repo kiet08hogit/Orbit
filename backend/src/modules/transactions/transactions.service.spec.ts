@@ -780,7 +780,6 @@ describe('TransactionsService', () => {
           status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
           transactions: {
             none: {
-              id: { not: heldTx.id },
               orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
             },
           },
@@ -903,7 +902,6 @@ describe('TransactionsService', () => {
           status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
           transactions: {
             none: {
-              id: { not: refundedTx.id },
               orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
             },
           },
@@ -928,7 +926,6 @@ describe('TransactionsService', () => {
           status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
           transactions: {
             none: {
-              id: { not: cancelledTx.id },
               orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
             },
           },
@@ -955,7 +952,6 @@ describe('TransactionsService', () => {
           status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
           transactions: {
             none: {
-              id: { not: cancelledTx.id },
               orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
             },
           },
@@ -982,7 +978,6 @@ describe('TransactionsService', () => {
           status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
           transactions: {
             none: {
-              id: { not: cancelledTx.id },
               orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
             },
           },
