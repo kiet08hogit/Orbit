@@ -275,7 +275,7 @@ export class TransactionsService {
         }
 
         if (transaction.paymentMethod === 'STRIPE') {
-            await this.paymentsService.capturePaymentAndPayout(transaction.id);
+            await this.paymentsService.capturePaymentAndPayout(transaction.id, code);
 
             await this.prisma.transaction.updateMany({
                 where: { id: transaction.id, orderStatus: 'COMPLETED' },

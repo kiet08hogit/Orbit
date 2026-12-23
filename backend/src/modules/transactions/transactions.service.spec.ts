@@ -378,7 +378,7 @@ describe('TransactionsService', () => {
       const result = await service.verifyMeetupCode(sellerClerkUserId, transactionId, baseTx.meetupCode);
 
       expect(result.message).toBe('Meetup confirmed successfully.');
-      expect(paymentsService.capturePaymentAndPayout).toHaveBeenCalledWith(transactionId);
+      expect(paymentsService.capturePaymentAndPayout).toHaveBeenCalledWith(transactionId, baseTx.meetupCode);
       expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
         where: { id: transactionId, orderStatus: 'COMPLETED' },
         data: { meetupVerifiedAt: expect.any(Date), meetupCode: null, meetupCodeExpiresAt: null },
@@ -431,6 +431,19 @@ describe('TransactionsService', () => {
         },
         data: expect.objectContaining({ orderStatus: 'MEETUP_CONFIRMED', meetupCode: null }),
       });
+    });
+
+    it('does not capture a STRIPE meetup after startMeetup replaced the code', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(mockSeller);
+      prisma.transaction.findUnique.mockResolvedValueOnce({ ...baseTx, paymentMethod: 'STRIPE' });
+      paymentsService.capturePaymentAndPayout.mockRejectedValueOnce(
+        new BadRequestException('This reservation can no longer be verified'),
+      );
+
+      await expect(service.verifyMeetupCode(sellerClerkUserId, transactionId, baseTx.meetupCode))
+        .rejects.toThrow('This reservation can no longer be verified');
+      expect(paymentsService.capturePaymentAndPayout).toHaveBeenCalledWith(transactionId, baseTx.meetupCode);
+      expect(chatGateway.sendMeetupConfirmed).not.toHaveBeenCalled();
     });
 
     it('does not confirm a DIRECT meetup after the reservation was cancelled', async () => {
