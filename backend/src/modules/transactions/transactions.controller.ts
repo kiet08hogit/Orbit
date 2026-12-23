@@ -26,6 +26,14 @@ export class TransactionsController {
         return this.transactionsService.markAsSold(clerkUser.clerkUserId, transactionId);
     }
 
+    @Post(':id/cancel')
+    async cancelReservation(
+        @CurrentUser() clerkUser: AuthUser,
+        @Param('id') transactionId: string
+    ) {
+        return this.transactionsService.cancelReservation(clerkUser.clerkUserId, transactionId);
+    }
+
     @Post('start-meetup')
     async startMeetup(
         @CurrentUser() clerkUser: AuthUser,
