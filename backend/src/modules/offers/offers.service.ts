@@ -67,19 +67,16 @@ export class OffersService {
             // Find existing conversation between buyer and seller for this listing
             let conversation = await this.prisma.conversation.findFirst({
                 where: {
-                    listingId: listing.id,
-                    members: {
-                        every: {
-                            userId: { in: [dbUser.id, listing.sellerId] }
-                        }
-                    }
+                    AND: [
+                        { members: { some: { userId: dbUser.id } } },
+                        { members: { some: { userId: listing.sellerId } } },
+                    ],
                 }
             });
 
             if (!conversation) {
                 conversation = await this.prisma.conversation.create({
                     data: {
-                        listingId: listing.id,
                         members: {
                             create: [
                                 { userId: dbUser.id },

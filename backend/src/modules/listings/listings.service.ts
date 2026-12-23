@@ -1,4 +1,6 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Cache } from 'cache-manager';
 import { PrismaService } from '../../database/prisma.service';
 import { CreateListingDto } from './create-listing.dto';
 import { ListingStatus, InteractionType, ListingCategory } from '@prisma/client';
@@ -7,14 +9,33 @@ import { AiService } from '../ai/ai.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { Prisma } from '@prisma/client';
 
+const publicSeller = {
+    select: {
+        id: true,
+        clerkUserId: true,
+        name: true,
+        username: true,
+        email: true,
+        avatarUrl: true,
+        university: true,
+        major: true,
+        isEduVerified: true,
+    },
+};
+
 @Injectable()
 export class ListingsService {
     constructor(
         private prisma: PrismaService,
         private storageService: StorageService,
         private aiService: AiService,
-        private chatGateway: ChatGateway
+        private chatGateway: ChatGateway,
+        @Inject(CACHE_MANAGER) private cache: Cache,
     ) { }
+
+    private async clearListingCache() {
+        await this.cache.clear();
+    }
 
     async suggestListingDetails(file: any) {
         if (!file) throw new BadRequestException('Image file is required');
@@ -68,6 +89,7 @@ export class ListingsService {
             console.error("Failed to save AI embedding for listing", error);
         }
 
+        await this.clearListingCache();
         return listing;
     }
 
@@ -106,7 +128,7 @@ export class ListingsService {
             where: { id },
             include: {
                 images: true,
-                seller: true,
+                seller: publicSeller,
             },
         });
     }
@@ -222,6 +244,10 @@ export class ListingsService {
         const dbUser = await this.prisma.user.findUnique({ where: { clerkUserId } });
         if (!dbUser) throw new NotFoundException('User not found');
 
+        const listing = await this.prisma.listing.findUnique({ where: { id: listingId } });
+        if (!listing) throw new NotFoundException('Listing not found');
+        if (listing.sellerId !== dbUser.id) throw new ForbiddenException('You can only delete your own listing');
+
         const images = await this.prisma.listingImage.findMany({
             where: { listingId },
             select: { url: true }
@@ -230,7 +256,9 @@ export class ListingsService {
         await Promise.all(deletePromises);
         await this.prisma.listingImage.deleteMany({ where: { listingId } });
 
-        return this.prisma.listing.delete({ where: { id: listingId, sellerId: dbUser.id } });
+        const deleted = await this.prisma.listing.delete({ where: { id: listingId, sellerId: dbUser.id } });
+        await this.clearListingCache();
+        return deleted;
     }
     async updateListing(clerkUserId: string, listingId: string, data: Partial<CreateListingDto> & { status?: ListingStatus }) {
         const dbUser = await this.prisma.user.findUnique({ where: { clerkUserId } });
@@ -258,6 +286,7 @@ export class ListingsService {
             }
         }
 
+        await this.clearListingCache();
         return updated;
     }
 

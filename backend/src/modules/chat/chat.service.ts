@@ -268,7 +268,7 @@ export class ChatService {
             const { z } = require('zod');
             
             const llm = new ChatGoogleGenerativeAI({
-                modelName: "gemini-1.5-flash",
+                modelName: "gemini-3.8-flash",
                 apiKey: process.env.GEMINI_API_KEY,
             });
             

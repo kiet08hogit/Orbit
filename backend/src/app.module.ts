@@ -14,7 +14,7 @@ import { TransactionsModule } from './modules/transactions/transactions.module';
 import { CacheModule } from '@nestjs/cache-manager';
 import { BullModule } from '@nestjs/bullmq';
 import { JobsModule } from './modules/jobs/jobs.module';
-import { redisStore } from 'cache-manager-redis-yet';
+import { createKeyv } from '@keyv/redis';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { ThrottlerStorageRedisService } from 'nestjs-throttler-storage-redis';
 import { APP_GUARD } from '@nestjs/core';
@@ -27,6 +27,15 @@ import { AdminModule } from './modules/admin/admin.module';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { S3PresignInterceptor } from './common/interceptors/s3-presign.interceptor';
 import { bullRedisConnection, readRedisSettingsFrom, redisUrl } from './common/config/redis';
+
+export function redisCacheOptions(configService: ConfigService) {
+    const redis = readRedisSettingsFrom((key) => configService.get(key));
+    return {
+        stores: [createKeyv(redisUrl(redis))],
+        ttl: 60000,
+    };
+}
+
 @Module({
     imports: [
         ServeStaticModule.forRoot({
@@ -56,15 +65,7 @@ import { bullRedisConnection, readRedisSettingsFrom, redisUrl } from './common/c
             isGlobal: true,
             imports: [ConfigModule],
             inject: [ConfigService],
-            useFactory: async (configService: ConfigService) => {
-                const redis = readRedisSettingsFrom((key) => configService.get(key));
-                return {
-                    store: await redisStore({
-                        url: redisUrl(redis),
-                        ttl: 60000,
-                    }),
-                };
-            },
+            useFactory: (configService: ConfigService) => redisCacheOptions(configService),
         }),
         ThrottlerModule.forRootAsync({
             imports: [ConfigModule],

@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException, BadRequestException } from '@nes
 import { PrismaService } from '../../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Resend } from 'resend';
+import * as crypto from 'crypto';
 import { UpdateUserDto } from './dto/update-user.dto';
 
 @Injectable()
@@ -243,8 +244,25 @@ export class UsersService {
     }
 
     async deleteUserByClerkId(clerkUserId: string) {
-        return this.prisma.user.delete({
-            where: { clerkUserId },
+        const user = await this.prisma.user.findUnique({ where: { clerkUserId } });
+        if (!user) {
+            const missing = new Error('User not found') as Error & { code: string };
+            missing.code = 'P2025';
+            throw missing;
+        }
+
+        return this.prisma.user.update({
+            where: { id: user.id },
+            data: {
+                clerkUserId: `deleted_${user.id}`,
+                email: `deleted_${user.id}@deleted.invalid`,
+                name: 'Deleted user',
+                username: null,
+                bio: null,
+                avatarUrl: null,
+                stripeAccountId: null,
+                stripeAccountLinked: false,
+            },
         });
     }
 
@@ -258,7 +276,7 @@ export class UsersService {
         }
 
         // Generate 6-digit code
-        const code = Math.floor(100000 + Math.random() * 900000).toString();
+        const code = crypto.randomInt(100000, 1000000).toString();
         
         await this.prisma.verificationCode.create({
             data: {
@@ -270,8 +288,8 @@ export class UsersService {
 
         const resend = new Resend(process.env.RESEND_API_KEY);
         try {
-            await resend.emails.send({
-                from: 'Orbit <onboarding@resend.dev>',
+            const sent = await resend.emails.send({
+                from: process.env.RESEND_FROM_EMAIL || 'Orbit <onboarding@resend.dev>',
                 to: email,
                 subject: 'Verify your .edu email for Orbit',
                 html: `
@@ -280,6 +298,10 @@ export class UsersService {
                     <p>This code will expire in 15 minutes.</p>
                 `
             });
+            if (sent.error) {
+                console.error('[EDU VERIFICATION] Resend rejected the email:', sent.error);
+                throw new BadRequestException('Failed to send verification email. Please ensure your email is correct and try again.');
+            }
             console.log(`[EDU VERIFICATION] Sent email to ${email} successfully.`);
         } catch (error) {
             console.error('[EDU VERIFICATION] Failed to send email via Resend:', error);
@@ -290,6 +312,10 @@ export class UsersService {
     }
 
     async verifyEduCode(clerkUserId: string, code: string) {
+        if (!code || !/^\d{6}$/.test(code)) {
+            throw new BadRequestException('Code must be exactly 6 digits.');
+        }
+
         const user = await this.prisma.user.findUnique({ where: { clerkUserId } });
         if (!user) throw new NotFoundException('User not found');
 

@@ -2,6 +2,7 @@ import { Controller, Get, Post, Delete, Body, UseGuards, Req, UseInterceptors, U
 import { PostType } from '@prisma/client';
 import { CacheInterceptor } from '@nestjs/cache-manager';
 import { FilesInterceptor } from '@nestjs/platform-express';
+import { imageUploadOptions } from '../../common/config/image-upload';
 import { PostsService } from './posts.service';
 import { CreatePostDto } from './dto/create-post.dto';
 import { ClerkAuthGuard } from '../../common/guards/clerk-auth.guard';
@@ -25,7 +26,7 @@ export class PostsController {
 
   @Post()
   @UseGuards(ClerkAuthGuard)
-  @UseInterceptors(FilesInterceptor('images', 4))
+  @UseInterceptors(FilesInterceptor('images', 4, imageUploadOptions))
   createPost(
     @Req() req, 
     @Body() createPostDto: CreatePostDto,

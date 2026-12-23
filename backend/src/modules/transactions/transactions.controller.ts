@@ -18,6 +18,14 @@ export class TransactionsController {
         return this.transactionsService.createDirectReservation(clerkUser.clerkUserId, body.listingId);
     }
 
+    @Post(':id/cancel')
+    async cancelReservation(
+        @CurrentUser() clerkUser: AuthUser,
+        @Param('id') transactionId: string
+    ) {
+        return this.transactionsService.cancelReservation(clerkUser.clerkUserId, transactionId);
+    }
+
     @Post(':id/mark-as-sold')
     async markAsSold(
         @CurrentUser() clerkUser: AuthUser,

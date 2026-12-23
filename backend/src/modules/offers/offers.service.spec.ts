@@ -128,6 +128,24 @@ describe('OffersService', () => {
       expect(prisma.offer.create).toHaveBeenCalledWith(expect.objectContaining({
         data: { price: 80, listingId: listing.id, buyerId: buyer.id, status: OfferStatus.PENDING },
       }));
+      expect(prisma.conversation.findFirst).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { members: { some: { userId: buyer.id } } },
+            { members: { some: { userId: seller.id } } },
+          ],
+        },
+      });
+      expect(prisma.conversation.create).toHaveBeenCalledWith({
+        data: {
+          members: {
+            create: [
+              { userId: buyer.id },
+              { userId: seller.id },
+            ],
+          },
+        },
+      });
       expect(chatService.createMessage).toHaveBeenCalledWith(
         buyer.clerkUserId, 'conv-1', 'I have made an offer of $80 for this item.',
       );

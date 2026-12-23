@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Param, Body, UseGuards, UseInterceptors, UploadedFiles, BadRequestException } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
+import { imageUploadOptions } from '../../common/config/image-upload';
 import { ChatService } from './chat.service';
 import { ClerkAuthGuard } from '../../common/guards/clerk-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -45,7 +46,7 @@ export class ChatController {
 
     @Post('message/:conversationId/images')
     @UseGuards(ClerkAuthGuard)
-    @UseInterceptors(FilesInterceptor('images', 5))
+    @UseInterceptors(FilesInterceptor('images', 5, imageUploadOptions))
     async sendImageMessage(
         @CurrentUser() currentUser: AuthUser,
         @Param('conversationId') conversationId: string,
