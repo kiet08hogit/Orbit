@@ -6,6 +6,7 @@ import { ChatGateway } from '../chat/chat.gateway';
 import { PaymentsService } from '../payments/payments.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import * as crypto from 'crypto';
+import { OrderStatus } from '@prisma/client';
 import { listingHeldByCheckout, listingWithNoOpenCheckout } from '../../common/checkout-hold';
 
 @Injectable()
@@ -512,29 +513,35 @@ export class TransactionsService {
             await this.paymentsService.releasePayment(transaction.stripePaymentIntentId, transaction.paymentStatus);
         }
 
+        const cancellable: OrderStatus[] = ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'];
         const cancelled = await this.prisma.$transaction(async (tx) => {
-            const current = await tx.transaction.findUnique({ where: { id: transaction.id } });
-            if (!current) return false;
-            const held = current.paymentStatus === 'PAID_HELD';
-            const released = await tx.transaction.updateMany({
-                where: {
-                    id: transaction.id,
-                    orderStatus: { in: ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] },
-                    paymentStatus: current.paymentStatus,
-                },
-                data: {
-                    orderStatus: held ? 'REFUNDED' : 'CANCELLED',
-                    paymentStatus: held ? 'UNPAID' : current.paymentStatus,
-                    meetupCode: null,
-                    meetupCodeExpiresAt: null,
-                }
-            });
-            if (released.count !== 1) return false;
-            await tx.listing.updateMany({
-                where: listingWithNoOpenCheckout(transaction.listingId, ['PENDING_PAYMENT', 'RESERVED']),
-                data: { status: 'ACTIVE' }
-            });
-            return true;
+            for (let attempt = 0; attempt < 2; attempt++) {
+                const current = await tx.transaction.findUnique({ where: { id: transaction.id } });
+                if (!current) return false;
+                if (current.orderStatus === 'CANCELLED' || current.orderStatus === 'REFUNDED') return false;
+                if (!cancellable.includes(current.orderStatus)) return false;
+                const held = current.paymentStatus === 'PAID_HELD';
+                const released = await tx.transaction.updateMany({
+                    where: {
+                        id: transaction.id,
+                        orderStatus: { in: cancellable },
+                        paymentStatus: current.paymentStatus,
+                    },
+                    data: {
+                        orderStatus: held ? 'REFUNDED' : 'CANCELLED',
+                        paymentStatus: held ? 'UNPAID' : current.paymentStatus,
+                        meetupCode: null,
+                        meetupCodeExpiresAt: null,
+                    }
+                });
+                if (released.count !== 1) continue;
+                await tx.listing.updateMany({
+                    where: listingWithNoOpenCheckout(transaction.listingId, ['PENDING_PAYMENT', 'RESERVED']),
+                    data: { status: 'ACTIVE' }
+                });
+                return true;
+            }
+            return false;
         });
         if (!cancelled) {
             const current = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });

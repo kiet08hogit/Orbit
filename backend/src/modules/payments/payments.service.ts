@@ -4,6 +4,7 @@ import { Cache } from 'cache-manager';
 import { PrismaService } from '../../database/prisma.service';
 import { TransactionsService } from '../transactions/transactions.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { OrderStatus } from '@prisma/client';
 import { listingHeldByCheckout, listingWithNoOpenCheckout } from '../../common/checkout-hold';
 
 // Stripe v22 CJS types aren't easily importable — use require + any for the instance
@@ -297,7 +298,6 @@ export class PaymentsService {
             });
 
             if (transaction) {
-                let heldForMeetup = transaction.orderStatus === 'PAID_PENDING_MEETUP';
                 if (transaction.orderStatus === 'PENDING_PAYMENT') {
                     const reserved = await this.prisma.$transaction(async (tx) => {
                         const held = await tx.transaction.updateMany({
@@ -319,14 +319,12 @@ export class PaymentsService {
                     });
                     if (reserved) {
                         await this.clearListingCache();
-                        heldForMeetup = true;
-                    } else {
-                        const current = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
-                        heldForMeetup = current?.orderStatus === 'PAID_PENDING_MEETUP';
                     }
                 }
-                if (heldForMeetup) {
-                    await this.finishReservationSideEffects(transaction);
+                const current = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
+                const heldOrderStatuses: OrderStatus[] = ['PAID_PENDING_MEETUP', 'MEETING_STARTED', 'MEETUP_CONFIRMED', 'COMPLETED'];
+                if (current && heldOrderStatuses.includes(current.orderStatus)) {
+                    await this.finishReservationSideEffects(current);
                 }
             }
         } else if (event.type === 'payment_intent.payment_failed' || event.type === 'payment_intent.canceled') {
@@ -336,27 +334,33 @@ export class PaymentsService {
             });
 
             if (transaction && (transaction.orderStatus === 'PENDING_PAYMENT' || transaction.orderStatus === 'PAID_PENDING_MEETUP')) {
+                const cancellable: OrderStatus[] = ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP'];
                 const cancelled = await this.prisma.$transaction(async (tx) => {
-                    const current = await tx.transaction.findUnique({ where: { id: transaction.id } });
-                    if (!current) return false;
-                    const held = current.paymentStatus === 'PAID_HELD';
-                    const released = await tx.transaction.updateMany({
-                        where: {
-                            id: transaction.id,
-                            orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP'] },
-                            paymentStatus: current.paymentStatus,
-                        },
-                        data: {
-                            paymentStatus: 'UNPAID',
-                            orderStatus: held ? 'REFUNDED' : 'CANCELLED'
-                        }
-                    });
-                    if (released.count !== 1) return false;
-                    await tx.listing.updateMany({
-                        where: listingWithNoOpenCheckout(transaction.listingId, ['PENDING_PAYMENT', 'RESERVED']),
-                        data: { status: 'ACTIVE' }
-                    });
-                    return true;
+                    for (let attempt = 0; attempt < 2; attempt++) {
+                        const current = await tx.transaction.findUnique({ where: { id: transaction.id } });
+                        if (!current) return false;
+                        if (current.orderStatus === 'CANCELLED' || current.orderStatus === 'REFUNDED') return false;
+                        if (!cancellable.includes(current.orderStatus)) return false;
+                        const held = current.paymentStatus === 'PAID_HELD';
+                        const released = await tx.transaction.updateMany({
+                            where: {
+                                id: transaction.id,
+                                orderStatus: { in: cancellable },
+                                paymentStatus: current.paymentStatus,
+                            },
+                            data: {
+                                paymentStatus: 'UNPAID',
+                                orderStatus: held ? 'REFUNDED' : 'CANCELLED'
+                            }
+                        });
+                        if (released.count !== 1) continue;
+                        await tx.listing.updateMany({
+                            where: listingWithNoOpenCheckout(transaction.listingId, ['PENDING_PAYMENT', 'RESERVED']),
+                            data: { status: 'ACTIVE' }
+                        });
+                        return true;
+                    }
+                    return false;
                 });
                 if (cancelled) await this.clearListingCache();
             }
@@ -365,29 +369,31 @@ export class PaymentsService {
         return { received: true };
     }
 
-    private async finishReservationSideEffects(transaction: { id: string; listingId: string; buyerId: string; sellerId: string }) {
+    private async finishReservationSideEffects(transaction: { id: string; listingId: string; buyerId: string; sellerId: string; createdAt: Date }) {
+        const holdStartedAt = transaction.createdAt;
         const existingMessage = await this.prisma.message.findFirst({
             where: {
                 senderId: transaction.buyerId,
                 listingId: transaction.listingId,
                 content: 'I have reserved this item with a Protected Payment via Orbit Escrow!',
+                createdAt: { gte: holdStartedAt },
             },
         });
-        if (existingMessage) return;
-
-        let conversation = await this.prisma.conversation.findFirst({
+        const existingNotification = await this.prisma.notification.findFirst({
             where: {
-                AND: [
-                    { members: { some: { userId: transaction.buyerId } } },
-                    { members: { some: { userId: transaction.sellerId } } }
-                ]
-            }
+                userId: transaction.sellerId,
+                actorId: transaction.buyerId,
+                listingId: transaction.listingId,
+                type: 'PURCHASE',
+                title: 'New Reservation',
+                createdAt: { gte: holdStartedAt },
+            },
         });
 
         const buyer = await this.prisma.user.findUnique({ where: { id: transaction.buyerId } });
         const listing = await this.prisma.listing.findUnique({ where: { id: transaction.listingId } });
 
-        if (buyer && listing) {
+        if (!existingNotification && buyer && listing) {
             await this.notificationsService.createNotification({
                 userId: transaction.sellerId,
                 type: 'PURCHASE',
@@ -398,6 +404,17 @@ export class PaymentsService {
                 linkUrl: `/purchase-history`
             });
         }
+
+        if (existingMessage) return;
+
+        let conversation = await this.prisma.conversation.findFirst({
+            where: {
+                AND: [
+                    { members: { some: { userId: transaction.buyerId } } },
+                    { members: { some: { userId: transaction.sellerId } } }
+                ]
+            }
+        });
 
         if (!conversation) {
             conversation = await this.prisma.conversation.create({
