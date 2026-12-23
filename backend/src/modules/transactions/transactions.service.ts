@@ -50,26 +50,28 @@ export class TransactionsService {
 
         const finalPrice = acceptedOffer ? acceptedOffer.price : listing.price;
 
-        const reserved = await this.prisma.listing.updateMany({
-            where: { id: listing.id, status: 'ACTIVE' },
-            data: { status: 'RESERVED' }
-        });
-        if (reserved.count !== 1) throw new BadRequestException('Listing is no longer available');
-
         let transaction;
         try {
-            transaction = await this.prisma.transaction.create({
-                data: {
-                    listingId: listing.id,
-                    buyerId: buyer.id,
-                    sellerId: listing.sellerId,
-                    paymentMethod: 'DIRECT',
-                    paymentStatus: 'UNPAID_EXTERNAL',
-                    orderStatus: 'PENDING_MEETUP',
-                    amount: Math.round(finalPrice * 100),
-                }
+            transaction = await this.prisma.$transaction(async (tx) => {
+                const reserved = await tx.listing.updateMany({
+                    where: { id: listing.id, status: 'ACTIVE' },
+                    data: { status: 'RESERVED' }
+                });
+                if (reserved.count !== 1) throw new BadRequestException('Listing is no longer available');
+                return tx.transaction.create({
+                    data: {
+                        listingId: listing.id,
+                        buyerId: buyer.id,
+                        sellerId: listing.sellerId,
+                        paymentMethod: 'DIRECT',
+                        paymentStatus: 'UNPAID_EXTERNAL',
+                        orderStatus: 'PENDING_MEETUP',
+                        amount: Math.round(finalPrice * 100),
+                    }
+                });
             });
         } catch (error) {
+            if (error instanceof BadRequestException) throw error;
             await this.prisma.listing.updateMany({
                 where: listingWithNoOpenCheckout(listing.id, 'RESERVED'),
                 data: { status: 'ACTIVE' }

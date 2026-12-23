@@ -530,6 +530,38 @@ describe('ListingsService', () => {
       expect(prisma.listing.updateMany).not.toHaveBeenCalled();
     });
 
+    it('does not release a pending-payment hold before the checkout row is visible', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'seller_db' });
+      prisma.listing.findUnique
+        .mockResolvedValueOnce({
+          id: 'listing_1',
+          sellerId: 'seller_db',
+          status: ListingStatus.PENDING_PAYMENT,
+          title: 'Desk lamp',
+          description: 'Works',
+        })
+        .mockResolvedValueOnce({
+          id: 'listing_1',
+          status: ListingStatus.PENDING_PAYMENT,
+          title: 'Desk lamp',
+          description: 'Works',
+        });
+      prisma.transaction.findFirst.mockResolvedValueOnce(null);
+      prisma.listing.update.mockResolvedValueOnce({
+        id: 'listing_1',
+        status: ListingStatus.PENDING_PAYMENT,
+        title: 'Desk lamp',
+        description: 'Works',
+      });
+
+      await service.updateListing('seller_clerk', 'listing_1', {
+        title: 'Desk lamp',
+        status: ListingStatus.ACTIVE,
+      });
+
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+    });
+
     it('does not write ACTIVE over a checkout that opened after the listing was read', async () => {
       prisma.user.findUnique.mockResolvedValueOnce({ id: 'seller_db' });
       prisma.listing.findUnique
