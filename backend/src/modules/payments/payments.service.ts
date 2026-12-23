@@ -344,7 +344,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             throw new BadRequestException('No Stripe PaymentIntent associated');
         }
         if (transaction.paymentStatus === 'RELEASED_TO_SELLER' && transaction.orderStatus === 'COMPLETED') {
-            return this.finishClaimedCapture(transaction);
+            return this.finishClaimedCapture(transaction, 'MEETING_STARTED');
         }
         if (transaction.paymentStatus !== 'PAID_HELD') {
             throw new BadRequestException('Payment is not currently held');
@@ -366,7 +366,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 where: { id: transaction.id },
             });
             if (current?.paymentStatus === 'RELEASED_TO_SELLER' && current.orderStatus === 'COMPLETED') {
-                return this.finishClaimedCapture(current);
+                return this.finishClaimedCapture(current, transaction.orderStatus);
             }
             throw new BadRequestException('Payment is not currently held');
         }
@@ -380,19 +380,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             if (intent?.status === 'succeeded') {
                 captured = intent;
             } else {
-                if (intent?.status === 'requires_capture') {
-                    await this.prisma.transaction.updateMany({
-                        where: {
-                            id: transaction.id,
-                            paymentStatus: 'RELEASED_TO_SELLER',
-                            orderStatus: 'COMPLETED',
-                        },
-                        data: {
-                            paymentStatus: 'PAID_HELD',
-                            orderStatus: transaction.orderStatus,
-                        },
-                    });
-                }
+                await this.rollbackUncapturedClaim(transaction.id, transaction.orderStatus);
                 throw new BadGatewayException('Could not capture the payment. Please try again.');
             }
         }
@@ -401,7 +389,10 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         return { success: true, paymentIntent: captured };
     }
 
-    private async finishClaimedCapture(transaction: { id: string; listingId: string; stripePaymentIntentId: string | null }) {
+    private async finishClaimedCapture(
+        transaction: { id: string; listingId: string; stripePaymentIntentId: string | null },
+        restoreOrderStatus: string,
+    ) {
         if (!transaction.stripePaymentIntentId) {
             throw new BadRequestException('No Stripe PaymentIntent associated');
         }
@@ -411,18 +402,37 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             intent = await this.stripe.paymentIntents.retrieve(transaction.stripePaymentIntentId);
         } catch (error: any) {
             console.error(`Could not load PaymentIntent ${transaction.stripePaymentIntentId}: ${error.message}`);
+            await this.rollbackUncapturedClaim(transaction.id, restoreOrderStatus);
             throw new BadGatewayException('Could not capture the payment. Please try again.');
         }
 
         let captured = intent;
         if (intent.status === 'requires_capture') {
-            captured = await this.captureHeldPaymentIntent(transaction.id, transaction.stripePaymentIntentId);
+            captured = await this.captureHeldPaymentIntent(transaction.id, transaction.stripePaymentIntentId, restoreOrderStatus);
         } else if (intent.status !== 'succeeded') {
+            await this.rollbackUncapturedClaim(transaction.id, restoreOrderStatus);
             throw new BadRequestException('Payment is not currently held');
         }
 
         await this.markListingSold(transaction.listingId, captured.id, transaction.id);
         return { success: true, paymentIntent: captured };
+    }
+
+    private async rollbackUncapturedClaim(transactionId: string, orderStatus: string) {
+        const restoreStatus = orderStatus === 'PAID_PENDING_MEETUP' || orderStatus === 'MEETING_STARTED'
+            ? orderStatus
+            : 'MEETING_STARTED';
+        await this.prisma.transaction.updateMany({
+            where: {
+                id: transactionId,
+                paymentStatus: 'RELEASED_TO_SELLER',
+                orderStatus: 'COMPLETED',
+            },
+            data: {
+                paymentStatus: 'PAID_HELD',
+                orderStatus: restoreStatus,
+            },
+        });
     }
 
     private async retrievePaymentIntent(paymentIntentId: string) {
@@ -438,7 +448,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         return status === 'succeeded' || status === 'requires_capture';
     }
 
-    private async captureHeldPaymentIntent(transactionId: string, paymentIntentId: string) {
+    private async captureHeldPaymentIntent(transactionId: string, paymentIntentId: string, restoreOrderStatus: string) {
         try {
             return await this.stripe.paymentIntents.capture(paymentIntentId);
         } catch (error: any) {
@@ -447,6 +457,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             if (intent?.status === 'succeeded') {
                 return intent;
             }
+            await this.rollbackUncapturedClaim(transactionId, restoreOrderStatus);
             throw new BadGatewayException('Could not capture the payment. Please try again.');
         }
     }
@@ -486,11 +497,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         });
     }
 
-    private async listingReservedForSale(listingId: string, transactionId: string) {
+    private async listingReservedForSale(listingId: string, transactionId: string, orderStatus: string) {
+        if (this.checkoutIsClosed(orderStatus)) return false;
         const listing = await this.prisma.listing.findUnique({ where: { id: listingId } });
         if (listing?.status !== 'RESERVED') return false;
         const owner = await this.listingOwner(listingId);
-        return !owner || owner.id === transactionId;
+        return owner?.id === transactionId;
     }
 
     private async markListingSold(listingId: string, paymentIntentId: string, transactionId: string) {
@@ -501,10 +513,11 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             });
             if (sold.count === 1) return;
 
+            const checkout = await this.prisma.transaction.findUnique({ where: { id: transactionId } });
             const listing = await this.prisma.listing.findUnique({ where: { id: listingId } });
-            if (listing?.status === 'SOLD') {
+            if (listing?.status === 'SOLD' && checkout && !this.checkoutIsClosed(checkout.orderStatus)) {
                 const owner = await this.listingOwner(listingId);
-                if (!owner || owner.id === transactionId) return;
+                if (owner?.id === transactionId) return;
             }
 
             throw new InternalServerErrorException('Could not mark the listing sold. Please try again.');
@@ -828,10 +841,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         });
 
         if (listed.count !== 1) {
-            if (await this.listingReservedForSale(transaction.listingId, transaction.id)) {
+            const current = await this.prisma.transaction.findUnique({
+                where: { id: transaction.id },
+            }) ?? transaction;
+            if (await this.listingReservedForSale(current.listingId, current.id, current.orderStatus)) {
                 return 'reserved';
             }
-            await this.releaseLostAuthorization(transaction);
+            await this.releaseLostAuthorization(current);
             return 'lost';
         }
 

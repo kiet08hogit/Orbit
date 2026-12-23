@@ -353,6 +353,14 @@ describe('TransactionsService', () => {
         listing: { status: 'RESERVED' },
       });
 
+      prisma.transaction.findUnique.mockResolvedValueOnce({
+        ...baseTx,
+        paymentMethod: 'STRIPE',
+        orderStatus: 'COMPLETED',
+        paymentStatus: 'RELEASED_TO_SELLER',
+        listing: { status: 'RESERVED' },
+      });
+
       const result = await service.verifyMeetupCode(sellerClerkUserId, transactionId, baseTx.meetupCode);
 
       expect(result.message).toBe('Meetup confirmed successfully.');
@@ -361,17 +369,49 @@ describe('TransactionsService', () => {
 
     it('retries Stripe capture when a completed escrow sale still has a pending listing', async () => {
       prisma.user.findUnique.mockResolvedValueOnce(mockSeller);
-      prisma.transaction.findUnique.mockResolvedValueOnce({
-        ...baseTx,
-        paymentMethod: 'STRIPE',
-        orderStatus: 'COMPLETED',
-        listing: { status: 'PENDING_PAYMENT' },
-      });
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce({
+          ...baseTx,
+          paymentMethod: 'STRIPE',
+          orderStatus: 'COMPLETED',
+          listing: { status: 'PENDING_PAYMENT' },
+        })
+        .mockResolvedValueOnce({
+          ...baseTx,
+          paymentMethod: 'STRIPE',
+          orderStatus: 'COMPLETED',
+          paymentStatus: 'RELEASED_TO_SELLER',
+          listing: { status: 'PENDING_PAYMENT' },
+        });
 
       const result = await service.verifyMeetupCode(sellerClerkUserId, transactionId, baseTx.meetupCode);
 
       expect(result.message).toBe('Meetup confirmed successfully.');
       expect(paymentsService.capturePaymentAndPayout).toHaveBeenCalledWith(transactionId);
+    });
+
+    it('does not confirm a completed escrow retry after capture rolls the claim back', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(mockSeller);
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce({
+          ...baseTx,
+          paymentMethod: 'STRIPE',
+          orderStatus: 'COMPLETED',
+          listing: { status: 'RESERVED' },
+        })
+        .mockResolvedValueOnce({
+          ...baseTx,
+          paymentMethod: 'STRIPE',
+          orderStatus: 'MEETING_STARTED',
+          paymentStatus: 'PAID_HELD',
+          listing: { status: 'RESERVED' },
+        });
+      paymentsService.capturePaymentAndPayout.mockResolvedValueOnce({ success: true });
+
+      await expect(service.verifyMeetupCode(sellerClerkUserId, transactionId, baseTx.meetupCode))
+        .rejects.toThrow('Payment is not currently held');
+      expect(prisma.transaction.update).not.toHaveBeenCalled();
+      expect(chatGateway.sendMeetupConfirmed).not.toHaveBeenCalled();
     });
 
     it('does not confirm the meetup if marking the listing sold fails after capture', async () => {
@@ -732,7 +772,9 @@ describe('TransactionsService', () => {
 
     it('fails mark-as-sold when the listing SOLD write does not take', async () => {
       prisma.user.findUnique.mockResolvedValueOnce(seller);
-      prisma.transaction.findUnique.mockResolvedValueOnce(directTx);
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(directTx)
+        .mockResolvedValueOnce({ ...directTx, orderStatus: 'COMPLETED_BY_SELLER' });
       prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
       prisma.listing.findUnique.mockResolvedValueOnce({ id: directTx.listingId, status: 'RESERVED' });
 
@@ -742,10 +784,25 @@ describe('TransactionsService', () => {
 
     it('does not mark SOLD a listing a later checkout now owns', async () => {
       prisma.user.findUnique.mockResolvedValueOnce(seller);
-      prisma.transaction.findUnique.mockResolvedValueOnce({ ...directTx, orderStatus: 'COMPLETED_BY_SELLER' });
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce({ ...directTx, orderStatus: 'COMPLETED_BY_SELLER' })
+        .mockResolvedValueOnce({ ...directTx, orderStatus: 'COMPLETED_BY_SELLER' });
       prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
       prisma.listing.findUnique.mockResolvedValueOnce({ id: directTx.listingId, status: 'SOLD' });
       prisma.transaction.findFirst.mockResolvedValueOnce({ id: 'tx_later' });
+
+      await expect(service.markAsSold(seller.clerkUserId, directTx.id))
+        .rejects.toThrow('Could not mark the listing sold. Please try again.');
+    });
+
+    it('does not treat an unowned SOLD listing as this sale', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(seller);
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce({ ...directTx, orderStatus: 'COMPLETED_BY_SELLER' })
+        .mockResolvedValueOnce({ ...directTx, orderStatus: 'COMPLETED_BY_SELLER' });
+      prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.listing.findUnique.mockResolvedValueOnce({ id: directTx.listingId, status: 'SOLD' });
+      prisma.transaction.findFirst.mockResolvedValueOnce(null);
 
       await expect(service.markAsSold(seller.clerkUserId, directTx.id))
         .rejects.toThrow('Could not mark the listing sold. Please try again.');
@@ -755,10 +812,12 @@ describe('TransactionsService', () => {
       prisma.user.findUnique.mockResolvedValueOnce(seller);
       prisma.transaction.findUnique
         .mockResolvedValueOnce({ ...directTx, orderStatus: 'COMPLETED_BY_SELLER' })
+        .mockResolvedValueOnce({ ...directTx, orderStatus: 'COMPLETED_BY_SELLER' })
         .mockResolvedValueOnce({ ...directTx, orderStatus: 'COMPLETED_BY_SELLER' });
       prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
       prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
       prisma.listing.findUnique.mockResolvedValueOnce({ id: directTx.listingId, status: 'SOLD' });
+      prisma.transaction.findFirst.mockResolvedValueOnce({ id: directTx.id });
 
       await expect(service.markAsSold(seller.clerkUserId, directTx.id)).resolves.toEqual({ success: true });
     });
