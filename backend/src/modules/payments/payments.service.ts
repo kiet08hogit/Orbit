@@ -4,6 +4,7 @@ import { Cache } from 'cache-manager';
 import { PrismaService } from '../../database/prisma.service';
 import { TransactionsService } from '../transactions/transactions.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { listingHeldByCheckout, listingWithNoOpenCheckout } from '../../common/checkout-hold';
 
 // Stripe v22 CJS types aren't easily importable — use require + any for the instance
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -207,7 +208,7 @@ export class PaymentsService {
                 console.error(`Could not cancel PaymentIntent ${paymentIntent.id} after checkout create failed: ${cancelError.message}`);
             }
             await this.prisma.listing.updateMany({
-                where: { id: listing.id, status: 'PENDING_PAYMENT' },
+                where: listingWithNoOpenCheckout(listing.id, 'PENDING_PAYMENT'),
                 data: { status: 'ACTIVE' }
             });
             await this.clearListingCache();
@@ -255,10 +256,13 @@ export class PaymentsService {
                 if (completed.count !== 1) {
                     throw new BadRequestException('Payment is not currently held');
                 }
-                await tx.listing.updateMany({
-                    where: { id: transaction.listingId, status: 'RESERVED' },
+                const sold = await tx.listing.updateMany({
+                    where: listingHeldByCheckout(transaction.listingId, transaction.id, 'RESERVED'),
                     data: { status: 'SOLD' }
                 });
+                if (sold.count !== 1) {
+                    throw new BadRequestException('Listing is no longer reserved for this checkout');
+                }
             });
         } catch (error: any) {
             console.error(`Stripe capture succeeded for PaymentIntent ${captured.id} (transaction ${transaction.id}) but the database update failed: ${error.message}`);
@@ -302,10 +306,13 @@ export class PaymentsService {
                         }
                     });
                     if (held.count !== 1) return false;
-                    await tx.listing.updateMany({
-                        where: { id: transaction.listingId, status: 'PENDING_PAYMENT' },
+                    const reserved = await tx.listing.updateMany({
+                        where: listingHeldByCheckout(transaction.listingId, transaction.id, 'PENDING_PAYMENT'),
                         data: { status: 'RESERVED' }
                     });
+                    if (reserved.count !== 1) {
+                        throw new BadRequestException('Listing is no longer held by this checkout');
+                    }
                     return true;
                 });
                 if (!reserved) return { received: true };
@@ -365,6 +372,7 @@ export class PaymentsService {
 
             if (transaction && (transaction.orderStatus === 'PENDING_PAYMENT' || transaction.orderStatus === 'PAID_PENDING_MEETUP')) {
                 const cancelled = await this.prisma.$transaction(async (tx) => {
+                    const held = transaction.paymentStatus === 'PAID_HELD';
                     const released = await tx.transaction.updateMany({
                         where: {
                             id: transaction.id,
@@ -372,15 +380,12 @@ export class PaymentsService {
                         },
                         data: {
                             paymentStatus: 'UNPAID',
-                            orderStatus: 'CANCELLED'
+                            orderStatus: held ? 'REFUNDED' : 'CANCELLED'
                         }
                     });
                     if (released.count !== 1) return false;
                     await tx.listing.updateMany({
-                        where: {
-                            id: transaction.listingId,
-                            status: { in: ['PENDING_PAYMENT', 'RESERVED'] }
-                        },
+                        where: listingWithNoOpenCheckout(transaction.listingId, ['PENDING_PAYMENT', 'RESERVED']),
                         data: { status: 'ACTIVE' }
                     });
                     return true;
@@ -460,7 +465,7 @@ export class PaymentsService {
             if (cancelled.count !== 1) return false;
 
             await tx.listing.updateMany({
-                where: { id: transaction.listingId, status: 'PENDING_PAYMENT' },
+                where: listingWithNoOpenCheckout(transaction.listingId, 'PENDING_PAYMENT'),
                 data: { status: 'ACTIVE' }
             });
             return true;

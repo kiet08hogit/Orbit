@@ -8,6 +8,7 @@ import { StorageService } from '../storage/storage.service';
 import { AiService } from '../ai/ai.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { Prisma } from '@prisma/client';
+import { OPEN_CHECKOUT_ORDER_STATUSES } from '../../common/checkout-hold';
 
 const publicSeller = {
     select: {
@@ -264,6 +265,25 @@ export class ListingsService {
         const dbUser = await this.prisma.user.findUnique({ where: { clerkUserId } });
         if (!dbUser) throw new NotFoundException('User not found');
 
+        const listing = await this.prisma.listing.findUnique({ where: { id: listingId } });
+        if (!listing) throw new NotFoundException('Listing not found');
+        if (listing.sellerId !== dbUser.id) throw new ForbiddenException('You can only edit your own listing');
+
+        let status = data.status;
+        if (
+            status &&
+            status !== listing.status &&
+            (listing.status === ListingStatus.PENDING_PAYMENT || listing.status === ListingStatus.RESERVED)
+        ) {
+            const openCheckout = await this.prisma.transaction.findFirst({
+                where: {
+                    listingId,
+                    orderStatus: { in: [...OPEN_CHECKOUT_ORDER_STATUSES] },
+                },
+            });
+            if (openCheckout) status = listing.status;
+        }
+
         const updated = await this.prisma.listing.update({
             where: { id: listingId, sellerId: dbUser.id },
             data: {
@@ -271,7 +291,7 @@ export class ListingsService {
                 description: data.description,
                 price: data.price,
                 category: data.category,
-                status: data.status,
+                status,
             },
         });
 

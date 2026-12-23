@@ -6,6 +6,7 @@ import { ChatGateway } from '../chat/chat.gateway';
 import { PaymentsService } from '../payments/payments.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import * as crypto from 'crypto';
+import { listingHeldByCheckout, listingWithNoOpenCheckout } from '../../common/checkout-hold';
 
 @Injectable()
 export class TransactionsService {
@@ -70,7 +71,7 @@ export class TransactionsService {
             });
         } catch (error) {
             await this.prisma.listing.updateMany({
-                where: { id: listing.id, status: 'RESERVED' },
+                where: listingWithNoOpenCheckout(listing.id, 'RESERVED'),
                 data: { status: 'ACTIVE' }
             });
             await this.clearListingCache();
@@ -117,10 +118,13 @@ export class TransactionsService {
             if (completed.count !== 1) {
                 throw new BadRequestException('This reservation can no longer be marked sold');
             }
-            await tx.listing.updateMany({
-                where: { id: transaction.listingId, status: 'RESERVED' },
+            const sold = await tx.listing.updateMany({
+                where: listingHeldByCheckout(transaction.listingId, transaction.id, 'RESERVED'),
                 data: { status: 'SOLD' }
             });
+            if (sold.count !== 1) {
+                throw new BadRequestException('Listing is no longer reserved for this checkout');
+            }
         });
 
         await this.clearListingCache();
@@ -497,6 +501,9 @@ export class TransactionsService {
         if (transaction.buyerId !== user.id && transaction.sellerId !== user.id) {
             throw new ForbiddenException('You are not part of this transaction.');
         }
+        if (transaction.orderStatus === 'CANCELLED' || transaction.orderStatus === 'REFUNDED') {
+            return { success: true };
+        }
         if (!['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'].includes(transaction.orderStatus)) {
             throw new BadRequestException('This reservation can no longer be cancelled');
         }
@@ -520,15 +527,18 @@ export class TransactionsService {
             });
             if (released.count !== 1) return false;
             await tx.listing.updateMany({
-                where: {
-                    id: transaction.listingId,
-                    status: { in: ['PENDING_PAYMENT', 'RESERVED'] }
-                },
+                where: listingWithNoOpenCheckout(transaction.listingId, ['PENDING_PAYMENT', 'RESERVED']),
                 data: { status: 'ACTIVE' }
             });
             return true;
         });
-        if (!cancelled) throw new BadRequestException('This reservation can no longer be cancelled');
+        if (!cancelled) {
+            const current = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
+            if (current?.orderStatus === 'CANCELLED' || current?.orderStatus === 'REFUNDED') {
+                return { success: true };
+            }
+            throw new BadRequestException('This reservation can no longer be cancelled');
+        }
 
         await this.clearListingCache();
         return { success: true };

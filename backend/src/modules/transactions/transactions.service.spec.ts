@@ -6,6 +6,7 @@ import { PaymentsService } from '../payments/payments.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { listingHeldByCheckout, listingWithNoOpenCheckout } from '../../common/checkout-hold';
 
 describe('TransactionsService', () => {
   let service: TransactionsService;
@@ -519,7 +520,7 @@ describe('TransactionsService', () => {
       await expect(service.createDirectReservation(buyer.clerkUserId, activeListing.id))
         .rejects.toThrow('write failed');
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: { id: activeListing.id, status: 'RESERVED' },
+        where: listingWithNoOpenCheckout(activeListing.id, 'RESERVED'),
         data: { status: 'ACTIVE' },
       });
       expect(notificationsService.createNotification).not.toHaveBeenCalled();
@@ -546,7 +547,7 @@ describe('TransactionsService', () => {
         data: { orderStatus: 'COMPLETED_BY_SELLER' },
       });
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: { id: directTx.listingId, status: 'RESERVED' },
+        where: listingHeldByCheckout(directTx.listingId, directTx.id, 'RESERVED'),
         data: { status: 'SOLD' },
       });
       expect(prisma.$transaction).toHaveBeenCalled();
@@ -717,7 +718,7 @@ describe('TransactionsService', () => {
         data: expect.objectContaining({ orderStatus: 'REFUNDED', paymentStatus: 'UNPAID' }),
       });
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: { id: 'listing_1', status: { in: ['PENDING_PAYMENT', 'RESERVED'] } },
+        where: listingWithNoOpenCheckout('listing_1', ['PENDING_PAYMENT', 'RESERVED']),
         data: { status: 'ACTIVE' },
       });
     });
@@ -763,6 +764,48 @@ describe('TransactionsService', () => {
 
       await expect(service.cancelReservation('buyer_clerk', 'tx_1'))
         .rejects.toThrow('This reservation can no longer be cancelled');
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('treats an already cancelled checkout as a successful cancel without relisting', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db' });
+      prisma.transaction.findUnique.mockResolvedValueOnce({
+        id: 'tx_1',
+        buyerId: 'buyer_db',
+        sellerId: 'seller_db',
+        listingId: 'listing_1',
+        paymentMethod: 'STRIPE',
+        paymentStatus: 'UNPAID',
+        stripePaymentIntentId: 'pi_1',
+        orderStatus: 'CANCELLED',
+      });
+
+      await expect(service.cancelReservation('buyer_clerk', 'tx_1')).resolves.toEqual({ success: true });
+      expect(paymentsService.releasePayment).not.toHaveBeenCalled();
+      expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('treats a webhook-won cancel as success and does not relist again', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db' });
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce({
+          id: 'tx_1',
+          buyerId: 'buyer_db',
+          sellerId: 'seller_db',
+          listingId: 'listing_1',
+          paymentMethod: 'STRIPE',
+          paymentStatus: 'UNPAID',
+          stripePaymentIntentId: 'pi_1',
+          orderStatus: 'PENDING_PAYMENT',
+        })
+        .mockResolvedValueOnce({
+          id: 'tx_1',
+          orderStatus: 'CANCELLED',
+        });
+      prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await expect(service.cancelReservation('buyer_clerk', 'tx_1')).resolves.toEqual({ success: true });
       expect(prisma.listing.updateMany).not.toHaveBeenCalled();
     });
   });

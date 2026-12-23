@@ -5,6 +5,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { TransactionsService } from '../transactions/transactions.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { listingHeldByCheckout, listingWithNoOpenCheckout } from '../../common/checkout-hold';
 
 const mockStripe = {
   accounts: {
@@ -304,7 +305,7 @@ describe('PaymentsService', () => {
       expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_old');
       expect(prisma.$transaction).toHaveBeenCalled();
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: { id: listing.id, status: 'PENDING_PAYMENT' },
+        where: listingWithNoOpenCheckout(listing.id, 'PENDING_PAYMENT'),
         data: { status: 'ACTIVE' },
       });
       expect(result).toEqual({ clientSecret: 'secret_new', paymentIntentId: 'pi_new' });
@@ -425,7 +426,7 @@ describe('PaymentsService', () => {
         data: { orderStatus: 'CANCELLED', paymentStatus: 'UNPAID' },
       });
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: { id: listing.id, status: 'PENDING_PAYMENT' },
+        where: listingWithNoOpenCheckout(listing.id, 'PENDING_PAYMENT'),
         data: { status: 'ACTIVE' },
       });
       expect(mockStripe.paymentIntents.create).toHaveBeenCalled();
@@ -454,7 +455,7 @@ describe('PaymentsService', () => {
         data: { orderStatus: 'CANCELLED', paymentStatus: 'UNPAID' },
       });
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: { id: listing.id, status: 'PENDING_PAYMENT' },
+        where: listingWithNoOpenCheckout(listing.id, 'PENDING_PAYMENT'),
         data: { status: 'ACTIVE' },
       });
     });
@@ -482,7 +483,7 @@ describe('PaymentsService', () => {
       await expect(service.createPaymentIntent(buyer.clerkUserId, listing.id)).rejects.toThrow('write failed');
       expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_new');
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: { id: listing.id, status: 'PENDING_PAYMENT' },
+        where: listingWithNoOpenCheckout(listing.id, 'PENDING_PAYMENT'),
         data: { status: 'ACTIVE' },
       });
     });
@@ -504,7 +505,7 @@ describe('PaymentsService', () => {
         data: { paymentStatus: 'RELEASED_TO_SELLER', orderStatus: 'COMPLETED' },
       });
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: { id: heldTx.listingId, status: 'RESERVED' },
+        where: listingHeldByCheckout(heldTx.listingId, heldTx.id, 'RESERVED'),
         data: { status: 'SOLD' },
       });
     });
@@ -595,7 +596,7 @@ describe('PaymentsService', () => {
         data: { paymentStatus: 'PAID_HELD', orderStatus: 'PAID_PENDING_MEETUP' },
       });
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: { id: tx.listingId, status: 'PENDING_PAYMENT' },
+        where: listingHeldByCheckout(tx.listingId, tx.id, 'PENDING_PAYMENT'),
         data: { status: 'RESERVED' },
       });
       expect(notificationsService.createNotification).toHaveBeenCalledWith(
@@ -638,7 +639,7 @@ describe('PaymentsService', () => {
         data: { paymentStatus: 'UNPAID', orderStatus: 'CANCELLED' },
       });
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: { id: tx.listingId, status: { in: ['PENDING_PAYMENT', 'RESERVED'] } },
+        where: listingWithNoOpenCheckout(tx.listingId, ['PENDING_PAYMENT', 'RESERVED']),
         data: { status: 'ACTIVE' },
       });
     });
@@ -681,7 +682,30 @@ describe('PaymentsService', () => {
         data: { paymentStatus: 'UNPAID', orderStatus: 'CANCELLED' },
       });
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: { id: tx.listingId, status: { in: ['PENDING_PAYMENT', 'RESERVED'] } },
+        where: listingWithNoOpenCheckout(tx.listingId, ['PENDING_PAYMENT', 'RESERVED']),
+        data: { status: 'ACTIVE' },
+      });
+    });
+
+    it('refunds a held checkout when Stripe reports the PaymentIntent canceled', async () => {
+      mockStripe.webhooks.constructEvent.mockReturnValueOnce({
+        type: 'payment_intent.canceled',
+        data: { object: { id: 'pi_1' } },
+      });
+      prisma.transaction.findUnique.mockResolvedValueOnce({
+        ...tx,
+        orderStatus: 'PAID_PENDING_MEETUP',
+        paymentStatus: 'PAID_HELD',
+      });
+
+      await service.handleWebhook('sig', body);
+
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: tx.id, orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP'] } },
+        data: { paymentStatus: 'UNPAID', orderStatus: 'REFUNDED' },
+      });
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: listingWithNoOpenCheckout(tx.listingId, ['PENDING_PAYMENT', 'RESERVED']),
         data: { status: 'ACTIVE' },
       });
     });
