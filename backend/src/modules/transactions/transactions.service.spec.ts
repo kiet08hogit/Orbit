@@ -541,6 +541,16 @@ describe('TransactionsService', () => {
       prisma.listing.findUnique.mockResolvedValueOnce(null);
       await expect(service.createDirectReservation(buyer.clerkUserId, 'missing')).rejects.toThrow(NotFoundException);
     });
+
+    it('does not hold the listing when accepted-offer lookup fails', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique.mockResolvedValueOnce(activeListing);
+      prisma.offer.findFirst.mockRejectedValueOnce(new Error('offer lookup failed'));
+
+      await expect(service.createDirectReservation(buyer.clerkUserId, activeListing.id)).rejects.toThrow('offer lookup failed');
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+      expect(prisma.transaction.create).not.toHaveBeenCalled();
+    });
   });
 
   describe('markAsSold', () => {
@@ -602,6 +612,28 @@ describe('TransactionsService', () => {
         where: { id: directTx.listingId, status: 'RESERVED' },
         data: { status: 'SOLD' },
       });
+    });
+
+    it('fails mark-as-sold when the listing SOLD write does not take', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(seller);
+      prisma.transaction.findUnique.mockResolvedValueOnce(directTx);
+      prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.listing.findUnique.mockResolvedValueOnce({ id: directTx.listingId, status: 'RESERVED' });
+
+      await expect(service.markAsSold(seller.clerkUserId, directTx.id))
+        .rejects.toThrow('Could not mark the listing sold. Please try again.');
+    });
+
+    it('succeeds mark-as-sold when the listing is already SOLD', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(seller);
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce({ ...directTx, orderStatus: 'COMPLETED_BY_SELLER' })
+        .mockResolvedValueOnce({ ...directTx, orderStatus: 'COMPLETED_BY_SELLER' });
+      prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.listing.findUnique.mockResolvedValueOnce({ id: directTx.listingId, status: 'SOLD' });
+
+      await expect(service.markAsSold(seller.clerkUserId, directTx.id)).resolves.toEqual({ success: true });
     });
   });
 
