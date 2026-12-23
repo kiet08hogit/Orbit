@@ -760,6 +760,29 @@ describe('PaymentsService', () => {
       });
     });
 
+    it('refunds a meeting-started checkout and relists the item when Stripe cancels the hold', async () => {
+      mockStripe.webhooks.constructEvent.mockReturnValueOnce({
+        type: 'payment_intent.canceled',
+        data: { object: { id: 'pi_1' } },
+      });
+      prisma.transaction.findUnique.mockResolvedValue({
+        ...tx,
+        orderStatus: 'MEETING_STARTED',
+        paymentStatus: 'PAID_HELD',
+      });
+
+      await service.handleWebhook('sig', body);
+
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: checkoutCancelWhere(tx.id, WEBHOOK_CANCELLABLE_ORDER_STATUSES, true),
+        data: { paymentStatus: 'UNPAID', orderStatus: 'REFUNDED' },
+      });
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: listingWithNoOpenCheckout(tx.listingId, ['PENDING_PAYMENT', 'RESERVED']),
+        data: { status: 'ACTIVE' },
+      });
+    });
+
     it('does not cancel a completed sale when a stale canceled event arrives', async () => {
       mockStripe.webhooks.constructEvent.mockReturnValueOnce({
         type: 'payment_intent.canceled',

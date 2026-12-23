@@ -340,7 +340,7 @@ export class PaymentsService {
                 where: { stripePaymentIntentId: paymentIntent.id }
             });
 
-            if (transaction && (transaction.orderStatus === 'PENDING_PAYMENT' || transaction.orderStatus === 'PAID_PENDING_MEETUP')) {
+            if (transaction && WEBHOOK_CANCELLABLE_ORDER_STATUSES.includes(transaction.orderStatus)) {
                 const cancelled = await this.prisma.$transaction(async (tx) => {
                     for (let attempt = 0; attempt < 3; attempt++) {
                         const current = await tx.transaction.findUnique({ where: { id: transaction.id } });

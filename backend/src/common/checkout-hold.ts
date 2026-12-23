@@ -18,6 +18,7 @@ export const USER_CANCELLABLE_ORDER_STATUSES: OrderStatus[] = [
 export const WEBHOOK_CANCELLABLE_ORDER_STATUSES: OrderStatus[] = [
     OrderStatus.PENDING_PAYMENT,
     OrderStatus.PAID_PENDING_MEETUP,
+    OrderStatus.MEETING_STARTED,
 ];
 
 export const START_MEETUP_ORDER_STATUSES: OrderStatus[] = [
