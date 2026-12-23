@@ -4,8 +4,8 @@ import { PrismaService } from '../../database/prisma.service';
 import { StorageService } from '../storage/storage.service';
 import { AiService } from '../ai/ai.service';
 import { ChatGateway } from '../chat/chat.gateway';
-import { NotFoundException } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { InteractionType, ListingStatus, ListingCategory } from '@prisma/client';
 
 describe('ListingsService', () => {
@@ -14,7 +14,7 @@ describe('ListingsService', () => {
   let storageService: any;
   let aiService: any;
   let chatGateway: any;
-  let cacheManager: { clear: jest.Mock; stores: any[] };
+  let cache: { clear: jest.Mock };
 
   beforeEach(async () => {
     const mockPrisma = {
@@ -59,10 +59,7 @@ describe('ListingsService', () => {
       },
     };
 
-    cacheManager = {
-      clear: jest.fn(),
-      stores: [],
-    };
+    cache = { clear: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -71,7 +68,7 @@ describe('ListingsService', () => {
         { provide: StorageService, useValue: mockStorageService },
         { provide: AiService, useValue: mockAiService },
         { provide: ChatGateway, useValue: mockChatGateway },
-        { provide: CACHE_MANAGER, useValue: cacheManager },
+        { provide: CACHE_MANAGER, useValue: cache },
       ],
     }).compile();
 
@@ -122,7 +119,7 @@ describe('ListingsService', () => {
       expect(aiService.generateEmbedding).toHaveBeenCalled();
       expect(prisma.$executeRaw).toHaveBeenCalled();
       expect(storageService.saveFile).toHaveBeenCalledWith(files[0]);
-      expect(cacheManager.clear).toHaveBeenCalled();
+      expect(cache.clear).toHaveBeenCalled();
     });
   });
 
@@ -137,18 +134,19 @@ describe('ListingsService', () => {
 
       await service.updateListing('user_123', 'listing_123', { title: 'Lamp' });
 
-      expect(cacheManager.clear).toHaveBeenCalled();
+      expect(cache.clear).toHaveBeenCalled();
     });
 
     it('clears cached listing entries after a delete', async () => {
       prisma.user.findUnique.mockResolvedValue({ id: 'db_user_123' });
+      prisma.listing.findUnique.mockResolvedValue({ id: 'listing_123', sellerId: 'db_user_123' });
       prisma.listingImage.findMany.mockResolvedValue([]);
       prisma.listingImage.deleteMany.mockResolvedValue({ count: 0 });
       prisma.listing.delete.mockResolvedValue({ id: 'listing_123' });
 
       await service.deleteListing('user_123', 'listing_123');
 
-      expect(cacheManager.clear).toHaveBeenCalled();
+      expect(cache.clear).toHaveBeenCalled();
     });
   });
 
@@ -225,6 +223,55 @@ describe('ListingsService', () => {
       );
       expect(chatGateway.server.to).toHaveBeenCalledWith(clerkUserId);
       expect(chatGateway.server.to().emit).toHaveBeenCalledWith('update_wishlist_count');
+    });
+  });
+
+  describe('deleteListing', () => {
+    it('does not delete photos when the caller does not own the listing', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'attacker' });
+      prisma.listing.findUnique.mockResolvedValueOnce({ id: 'listing_1', sellerId: 'owner' });
+
+      await expect(service.deleteListing('attacker_clerk', 'listing_1')).rejects.toThrow(ForbiddenException);
+
+      expect(storageService.deleteFile).not.toHaveBeenCalled();
+      expect(prisma.listingImage.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.listing.delete).not.toHaveBeenCalled();
+    });
+
+    it('deletes photos only after confirming the caller owns the listing', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'owner' });
+      prisma.listing.findUnique.mockResolvedValueOnce({ id: 'listing_1', sellerId: 'owner' });
+      prisma.listingImage.findMany.mockResolvedValueOnce([{ url: 'https://bucket.s3.us-east-1.amazonaws.com/a.png' }]);
+      prisma.listing.delete.mockResolvedValueOnce({ id: 'listing_1' });
+
+      await service.deleteListing('owner_clerk', 'listing_1');
+
+      expect(storageService.deleteFile).toHaveBeenCalledWith('https://bucket.s3.us-east-1.amazonaws.com/a.png');
+      expect(prisma.listing.delete).toHaveBeenCalledWith({ where: { id: 'listing_1', sellerId: 'owner' } });
+      expect(cache.clear).toHaveBeenCalled();
+    });
+  });
+
+  describe('findById', () => {
+    it('asks only for public seller fields', async () => {
+      prisma.listing.findUnique.mockResolvedValueOnce({ id: 'listing_1' });
+
+      await service.findById('listing_1');
+
+      const seller = prisma.listing.findUnique.mock.calls[0][0].include.seller;
+      expect(seller).toEqual({
+        select: {
+          id: true,
+          clerkUserId: true,
+          name: true,
+          username: true,
+          email: true,
+          avatarUrl: true,
+          university: true,
+          major: true,
+          isEduVerified: true,
+        },
+      });
     });
   });
 });

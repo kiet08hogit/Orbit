@@ -163,6 +163,77 @@ describe('UsersService', () => {
   });
 });
 
+describe('account and verification', () => {
+  const prisma: any = {
+    user: { findUnique: jest.fn(), update: jest.fn() },
+    verificationCode: { findFirst: jest.fn(), create: jest.fn() },
+  };
+
+  beforeEach(() => {
+    prisma.user.findUnique.mockReset();
+    prisma.user.update.mockReset();
+    prisma.verificationCode.findFirst.mockReset();
+    prisma.verificationCode.create.mockReset();
+    resendSend.mockReset();
+  });
+
+  it('anonymizes a deleted account instead of deleting the row', async () => {
+    const module = await Test.createTestingModule({
+      providers: [
+        UsersService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: NotificationsService, useValue: { createNotification: jest.fn() } },
+      ],
+    }).compile();
+    const users = module.get(UsersService);
+    prisma.user.findUnique.mockResolvedValue({ id: 'user-1', clerkUserId: 'clerk-1' });
+
+    await users.deleteUserByClerkId('clerk-1');
+
+    expect(prisma.user.update).toHaveBeenCalledWith({
+      where: { id: 'user-1' },
+      data: expect.objectContaining({
+        clerkUserId: 'deleted-user-1',
+        email: 'deleted-user-1@deleted.invalid',
+        name: 'Deleted user',
+      }),
+    });
+  });
+
+  it('rejects an edu code that is missing or the wrong length', async () => {
+    const module = await Test.createTestingModule({
+      providers: [
+        UsersService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: NotificationsService, useValue: { createNotification: jest.fn() } },
+      ],
+    }).compile();
+    const users = module.get(UsersService);
+
+    await expect(users.verifyEduCode('clerk-1', undefined as unknown as string)).rejects.toThrow('Code must be exactly 6 digits.');
+    expect(prisma.verificationCode.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('treats a Resend error object as a failed verification email', async () => {
+    const module = await Test.createTestingModule({
+      providers: [
+        UsersService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: NotificationsService, useValue: { createNotification: jest.fn() } },
+      ],
+    }).compile();
+    const users = module.get(UsersService);
+    prisma.user.findUnique.mockResolvedValue({ id: 'user-1', email: 'student@school.edu' });
+    prisma.verificationCode.create.mockResolvedValue({ id: 'code-1' });
+    process.env.RESEND_FROM = 'Orbit <verify@orbit.example.edu>';
+    resendSend.mockResolvedValue({ error: { message: 'domain not verified' } });
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(users.sendEduVerification('clerk-1')).rejects.toThrow('Failed to send verification email');
+    consoleError.mockRestore();
+  });
+});
+
 describe('UpdateUserDto', () => {
   it('accepts the fields the web and mobile clients already send', async () => {
     const dto = plainToInstance(UpdateUserDto, {

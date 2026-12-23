@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, Inject } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
 import { PrismaService } from '../../database/prisma.service';
@@ -9,6 +9,20 @@ import { AiService } from '../ai/ai.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { Prisma } from '@prisma/client';
 
+const publicSeller = {
+    select: {
+        id: true,
+        clerkUserId: true,
+        name: true,
+        username: true,
+        email: true,
+        avatarUrl: true,
+        university: true,
+        major: true,
+        isEduVerified: true,
+    },
+};
+
 @Injectable()
 export class ListingsService {
     constructor(
@@ -16,11 +30,12 @@ export class ListingsService {
         private storageService: StorageService,
         private aiService: AiService,
         private chatGateway: ChatGateway,
-        @Inject(CACHE_MANAGER) private cacheManager: Cache,
+        @Inject(CACHE_MANAGER) private cache: Cache,
     ) { }
 
     private async clearListingCache() {
-        await this.cacheManager.clear();
+        await this.cache.clear();
+
     }
 
     async suggestListingDetails(file: any) {
@@ -114,7 +129,7 @@ export class ListingsService {
             where: { id },
             include: {
                 images: true,
-                seller: true,
+                seller: publicSeller,
             },
         });
     }
@@ -229,6 +244,10 @@ export class ListingsService {
     async deleteListing(clerkUserId: string, listingId: string) {
         const dbUser = await this.prisma.user.findUnique({ where: { clerkUserId } });
         if (!dbUser) throw new NotFoundException('User not found');
+
+        const listing = await this.prisma.listing.findUnique({ where: { id: listingId } });
+        if (!listing) throw new NotFoundException('Listing not found');
+        if (listing.sellerId !== dbUser.id) throw new ForbiddenException('You can only delete your own listing');
 
         const images = await this.prisma.listingImage.findMany({
             where: { listingId },

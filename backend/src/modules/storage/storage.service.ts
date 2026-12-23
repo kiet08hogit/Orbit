@@ -76,7 +76,7 @@ export class StorageService {
 
   async deleteFile(fileUrl: string): Promise<void> {
     try {
-      if (!fileUrl.includes('s3.amazonaws.com')) return;
+      if (!fileUrl.includes('.amazonaws.com')) return;
 
       // Extract just the filename from the S3 URL
       const urlParts = fileUrl.split('/');

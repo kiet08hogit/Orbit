@@ -108,6 +108,17 @@ describe('PostsService', () => {
         })
       );
     });
+
+    it('omits authorId from anonymous posts', async () => {
+      prisma.post.findMany.mockResolvedValueOnce([
+        { id: 'post_1', isAnonymous: true, authorId: 'real-author', author: { name: 'Real', clerkUserId: 'clerk_real' } },
+      ]);
+
+      const result = await service.getAllPosts();
+
+      expect((result[0] as { authorId?: string }).authorId).toBeUndefined();
+      expect(result[0].author).toEqual({ name: 'Anonymous Student', username: 'anonymous', avatarUrl: null });
+    });
   });
 
   describe('toggleLike', () => {

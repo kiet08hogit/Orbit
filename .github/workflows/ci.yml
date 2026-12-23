@@ -11,9 +11,10 @@ jobs:
     runs-on: ubuntu-latest
 
     # Most unit tests mock Prisma, Stripe, Clerk, S3 and Gemini.
-    # Migration and upload-queue tests need a local Postgres with pgvector and Redis.
+    # Migration, cache, and upload-queue tests need a local Postgres with pgvector and Redis.
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/orbit
+      MIGRATE_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
       REDIS_HOST: localhost
       REDIS_PORT: 6379
 

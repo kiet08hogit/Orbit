@@ -82,9 +82,30 @@ export class PaymentsService {
         return { linked: false };
     }
 
+    async expireAbandonedCheckouts(listingId?: string) {
+        const cutoff = new Date(Date.now() - 15 * 60 * 1000);
+        const stale = await this.prisma.transaction.findMany({
+            where: {
+                orderStatus: 'PENDING_PAYMENT',
+                paymentStatus: 'UNPAID',
+                paymentMethod: 'STRIPE',
+                createdAt: { lt: cutoff },
+                ...(listingId ? { listingId } : {}),
+            },
+        });
+
+        for (const transaction of stale) {
+            await this.releaseAbandonedCheckout(transaction);
+        }
+
+        return { expired: stale.length };
+    }
+
     async createPaymentIntent(buyerClerkUserId: string, listingId: string) {
         const buyer = await this.prisma.user.findUnique({ where: { clerkUserId: buyerClerkUserId } });
         if (!buyer) throw new NotFoundException('Buyer not found');
+
+        await this.expireAbandonedCheckouts(listingId);
 
         const listing = await this.prisma.listing.findUnique({ 
             where: { id: listingId },
@@ -93,6 +114,17 @@ export class PaymentsService {
 
         if (!listing) throw new NotFoundException('Listing not found');
         if (listing.sellerId === buyer.id) throw new BadRequestException('Cannot buy your own listing');
+        if (listing.status === 'PENDING_PAYMENT') {
+            const open = await this.prisma.transaction.findFirst({
+                where: { listingId: listing.id, buyerId: buyer.id, orderStatus: 'PENDING_PAYMENT', paymentMethod: 'STRIPE' },
+                orderBy: { createdAt: 'desc' },
+            });
+            if (open?.stripePaymentIntentId) {
+                const existing = await this.stripe.paymentIntents.retrieve(open.stripePaymentIntentId);
+                return { clientSecret: existing.client_secret, paymentIntentId: existing.id };
+            }
+        }
+
         if (listing.status !== 'ACTIVE') throw new BadRequestException(`Listing is not active (Status: ${listing.status})`);
         
         if (!listing.acceptsProtectedPayment) {
@@ -129,10 +161,14 @@ export class PaymentsService {
             }
         });
 
-        await this.prisma.listing.update({
-            where: { id: listing.id },
+        const reserved = await this.prisma.listing.updateMany({
+            where: { id: listing.id, status: 'ACTIVE' },
             data: { status: 'PENDING_PAYMENT' }
         });
+        if (reserved.count !== 1) {
+            await this.stripe.paymentIntents.cancel(paymentIntent.id);
+            throw new BadRequestException('Listing is no longer available');
+        }
 
         await this.prisma.transaction.create({
             data: {
@@ -220,7 +256,7 @@ export class PaymentsService {
                 where: { stripePaymentIntentId: paymentIntent.id }
             });
 
-            if (transaction) {
+            if (transaction && transaction.orderStatus === 'PENDING_PAYMENT') {
                 await this.prisma.$transaction([
                     this.prisma.transaction.update({
                         where: { id: transaction.id },
@@ -281,13 +317,13 @@ export class PaymentsService {
                     }
                 });
             }
-        } else if (event.type === 'payment_intent.payment_failed') {
+        } else if (event.type === 'payment_intent.payment_failed' || event.type === 'payment_intent.canceled') {
             const paymentIntent = event.data.object as any;
             const transaction = await this.prisma.transaction.findUnique({
                 where: { stripePaymentIntentId: paymentIntent.id }
             });
 
-            if (transaction) {
+            if (transaction && (transaction.orderStatus === 'PENDING_PAYMENT' || transaction.orderStatus === 'PAID_PENDING_MEETUP')) {
                 await this.prisma.$transaction([
                     this.prisma.transaction.update({
                         where: { id: transaction.id },
@@ -305,5 +341,33 @@ export class PaymentsService {
         }
 
         return { received: true };
+    }
+
+    async releasePayment(paymentIntentId: string, paymentStatus: string) {
+        if (paymentStatus === 'PAID_HELD') {
+            await this.stripe.refunds.create({ payment_intent: paymentIntentId });
+            return;
+        }
+        await this.stripe.paymentIntents.cancel(paymentIntentId);
+    }
+
+    private async releaseAbandonedCheckout(transaction: { id: string; listingId: string; stripePaymentIntentId: string | null }) {
+        if (transaction.stripePaymentIntentId) {
+            try {
+                await this.stripe.paymentIntents.cancel(transaction.stripePaymentIntentId);
+            } catch (error: any) {
+                console.error(`Could not cancel abandoned PaymentIntent ${transaction.stripePaymentIntentId}: ${error.message}`);
+            }
+        }
+        await this.prisma.$transaction([
+            this.prisma.transaction.update({
+                where: { id: transaction.id },
+                data: { orderStatus: 'CANCELLED', paymentStatus: 'UNPAID' }
+            }),
+            this.prisma.listing.update({
+                where: { id: transaction.listingId },
+                data: { status: 'ACTIVE' }
+            })
+        ]);
     }
 }
