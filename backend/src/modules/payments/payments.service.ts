@@ -391,7 +391,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         }
     }
 
-    async capturePaymentAndPayout(transactionId: string) {
+    async capturePaymentAndPayout(transactionId: string, meetupCode?: string) {
         const transaction = await this.prisma.transaction.findUnique({
             where: { id: transactionId },
         });
@@ -401,17 +401,21 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             throw new BadRequestException('No Stripe PaymentIntent associated');
         }
         if (transaction.paymentStatus === 'RELEASED_TO_SELLER' && transaction.orderStatus === 'COMPLETED') {
-            return this.finishClaimedCapture(transaction, 'MEETING_STARTED');
+            return this.finishClaimedCapture(transaction);
         }
         if (transaction.paymentStatus !== 'PAID_HELD') {
             throw new BadRequestException('Payment is not currently held');
+        }
+        if (!meetupCode || transaction.orderStatus !== 'MEETING_STARTED' || transaction.meetupCode !== meetupCode) {
+            throw new BadRequestException('This reservation can no longer be verified');
         }
 
         const claimed = await this.prisma.transaction.updateMany({
             where: {
                 id: transaction.id,
                 paymentStatus: 'PAID_HELD',
-                orderStatus: { in: ['PAID_PENDING_MEETUP', 'MEETING_STARTED'] },
+                orderStatus: 'MEETING_STARTED',
+                meetupCode,
             },
             data: {
                 paymentStatus: 'RELEASED_TO_SELLER',
@@ -423,7 +427,10 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 where: { id: transaction.id },
             });
             if (current?.paymentStatus === 'RELEASED_TO_SELLER' && current.orderStatus === 'COMPLETED') {
-                return this.finishClaimedCapture(current, transaction.orderStatus);
+                return this.finishClaimedCapture(current);
+            }
+            if (current?.orderStatus !== 'MEETING_STARTED' || current?.meetupCode !== meetupCode) {
+                throw new BadRequestException('This reservation can no longer be verified');
             }
             throw new BadRequestException('Payment is not currently held');
         }
@@ -436,8 +443,10 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             const intent = await this.retrievePaymentIntent(transaction.stripePaymentIntentId);
             if (intent?.status === 'succeeded') {
                 captured = intent;
+            } else if (!intent) {
+                throw new BadGatewayException('Could not capture the payment. Please try again.');
             } else {
-                await this.rollbackUncapturedClaim(transaction.id, transaction.orderStatus);
+                await this.rollbackUncapturedClaim(transaction.id);
                 throw new BadGatewayException('Could not capture the payment. Please try again.');
             }
         }
@@ -448,26 +457,21 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
     private async finishClaimedCapture(
         transaction: { id: string; listingId: string; stripePaymentIntentId: string | null },
-        restoreOrderStatus: string,
     ) {
         if (!transaction.stripePaymentIntentId) {
             throw new BadRequestException('No Stripe PaymentIntent associated');
         }
 
-        let intent: any;
-        try {
-            intent = await this.stripe.paymentIntents.retrieve(transaction.stripePaymentIntentId);
-        } catch (error: any) {
-            console.error(`Could not load PaymentIntent ${transaction.stripePaymentIntentId}: ${error.message}`);
-            await this.rollbackUncapturedClaim(transaction.id, restoreOrderStatus);
+        const intent = await this.retrievePaymentIntent(transaction.stripePaymentIntentId);
+        if (!intent) {
             throw new BadGatewayException('Could not capture the payment. Please try again.');
         }
 
         let captured = intent;
         if (intent.status === 'requires_capture') {
-            captured = await this.captureHeldPaymentIntent(transaction.id, transaction.stripePaymentIntentId, restoreOrderStatus);
+            captured = await this.captureHeldPaymentIntent(transaction.id, transaction.stripePaymentIntentId);
         } else if (intent.status !== 'succeeded') {
-            await this.rollbackUncapturedClaim(transaction.id, restoreOrderStatus);
+            await this.rollbackUncapturedClaim(transaction.id);
             throw new BadRequestException('Payment is not currently held');
         }
 
@@ -475,10 +479,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         return { success: true, paymentIntent: captured };
     }
 
-    private async rollbackUncapturedClaim(transactionId: string, orderStatus: string) {
-        const restoreStatus = orderStatus === 'PAID_PENDING_MEETUP' || orderStatus === 'MEETING_STARTED'
-            ? orderStatus
-            : 'MEETING_STARTED';
+    private async rollbackUncapturedClaim(transactionId: string) {
         await this.prisma.transaction.updateMany({
             where: {
                 id: transactionId,
@@ -487,7 +488,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             },
             data: {
                 paymentStatus: 'PAID_HELD',
-                orderStatus: restoreStatus,
+                orderStatus: 'MEETING_STARTED',
             },
         });
     }
@@ -505,7 +506,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         return status === 'succeeded' || status === 'requires_capture';
     }
 
-    private async captureHeldPaymentIntent(transactionId: string, paymentIntentId: string, restoreOrderStatus: string) {
+    private async captureHeldPaymentIntent(transactionId: string, paymentIntentId: string) {
         try {
             return await this.stripe.paymentIntents.capture(paymentIntentId);
         } catch (error: any) {
@@ -514,7 +515,10 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             if (intent?.status === 'succeeded') {
                 return intent;
             }
-            await this.rollbackUncapturedClaim(transactionId, restoreOrderStatus);
+            if (!intent) {
+                throw new BadGatewayException('Could not capture the payment. Please try again.');
+            }
+            await this.rollbackUncapturedClaim(transactionId);
             throw new BadGatewayException('Could not capture the payment. Please try again.');
         }
     }

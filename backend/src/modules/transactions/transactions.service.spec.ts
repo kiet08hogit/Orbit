@@ -239,7 +239,7 @@ describe('TransactionsService', () => {
 
       expect(result.message).toBe('Meetup confirmed successfully.');
       expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
-        where: { id: transactionId, orderStatus: { in: ['PENDING_MEETUP', 'MEETING_STARTED'] } },
+        where: { id: transactionId, orderStatus: 'MEETING_STARTED', meetupCode: validCode },
         data: {
           orderStatus: 'MEETUP_CONFIRMED',
           meetupCode: null,
@@ -402,7 +402,7 @@ describe('TransactionsService', () => {
       const result = await service.verifyMeetupCode(sellerClerkUserId, transactionId, baseTx.meetupCode);
 
       expect(result.message).toBe('Meetup confirmed successfully.');
-      expect(paymentsService.capturePaymentAndPayout).toHaveBeenCalledWith(transactionId);
+      expect(paymentsService.capturePaymentAndPayout).toHaveBeenCalledWith(transactionId, baseTx.meetupCode);
     });
 
     it('retries Stripe capture when a completed escrow sale still has a pending listing', async () => {
@@ -425,7 +425,7 @@ describe('TransactionsService', () => {
       const result = await service.verifyMeetupCode(sellerClerkUserId, transactionId, baseTx.meetupCode);
 
       expect(result.message).toBe('Meetup confirmed successfully.');
-      expect(paymentsService.capturePaymentAndPayout).toHaveBeenCalledWith(transactionId);
+      expect(paymentsService.capturePaymentAndPayout).toHaveBeenCalledWith(transactionId, baseTx.meetupCode);
     });
 
     it('does not confirm a completed escrow retry after capture rolls the claim back', async () => {
@@ -473,7 +473,7 @@ describe('TransactionsService', () => {
       const result = await service.verifyMeetupCode(sellerClerkUserId, transactionId, baseTx.meetupCode);
 
       expect(result.message).toBe('Meetup confirmed successfully.');
-      expect(paymentsService.capturePaymentAndPayout).toHaveBeenCalledWith(transactionId);
+      expect(paymentsService.capturePaymentAndPayout).toHaveBeenCalledWith(transactionId, baseTx.meetupCode);
       expect(prisma.transaction.update).toHaveBeenCalledWith({
         where: { id: transactionId },
         data: { meetupVerifiedAt: expect.any(Date), meetupCode: null, meetupCodeExpiresAt: null },
@@ -518,9 +518,19 @@ describe('TransactionsService', () => {
 
       expect(paymentsService.capturePaymentAndPayout).not.toHaveBeenCalled();
       expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
-        where: { id: transactionId, orderStatus: { in: ['PENDING_MEETUP', 'MEETING_STARTED'] } },
+        where: { id: transactionId, orderStatus: 'MEETING_STARTED', meetupCode: baseTx.meetupCode },
         data: expect.objectContaining({ orderStatus: 'MEETUP_CONFIRMED', meetupCode: null }),
       });
+    });
+
+    it('does not confirm DIRECT when the live meetup code was replaced', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(mockSeller);
+      prisma.transaction.findUnique.mockResolvedValueOnce(baseTx);
+      prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await expect(service.verifyMeetupCode(sellerClerkUserId, transactionId, baseTx.meetupCode))
+        .rejects.toThrow('This reservation can no longer be confirmed.');
+      expect(chatGateway.sendMeetupConfirmed).not.toHaveBeenCalled();
     });
   });
 

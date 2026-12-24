@@ -1018,20 +1018,21 @@ describe('PaymentsService', () => {
   });
 
   describe('capturePaymentAndPayout', () => {
-    const heldTx = { id: 'tx_1', listingId: 'listing_1', paymentStatus: 'PAID_HELD', orderStatus: 'MEETING_STARTED', stripePaymentIntentId: 'pi_1' };
+    const heldTx = { id: 'tx_1', listingId: 'listing_1', paymentStatus: 'PAID_HELD', orderStatus: 'MEETING_STARTED', stripePaymentIntentId: 'pi_1', meetupCode: '482913' };
 
     it('captures the held payment, completes the transaction and marks the listing SOLD', async () => {
       prisma.transaction.findUnique.mockResolvedValueOnce(heldTx);
       mockStripe.paymentIntents.capture.mockResolvedValueOnce({ id: 'pi_1', status: 'succeeded' });
 
-      const result = await service.capturePaymentAndPayout(heldTx.id);
+      const result = await service.capturePaymentAndPayout(heldTx.id, heldTx.meetupCode);
 
       expect(result.success).toBe(true);
       expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
         where: {
           id: heldTx.id,
           paymentStatus: 'PAID_HELD',
-          orderStatus: { in: ['PAID_PENDING_MEETUP', 'MEETING_STARTED'] },
+          orderStatus: 'MEETING_STARTED',
+          meetupCode: heldTx.meetupCode,
         },
         data: { paymentStatus: 'RELEASED_TO_SELLER', orderStatus: 'COMPLETED' },
       });
@@ -1047,7 +1048,32 @@ describe('PaymentsService', () => {
       prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
       prisma.transaction.findUnique.mockResolvedValueOnce({ ...heldTx, orderStatus: 'REFUNDED', paymentStatus: 'PAID_HELD' });
 
-      await expect(service.capturePaymentAndPayout(heldTx.id)).rejects.toThrow('Payment is not currently held');
+      await expect(service.capturePaymentAndPayout(heldTx.id, heldTx.meetupCode)).rejects.toThrow('This reservation can no longer be verified');
+      expect(mockStripe.paymentIntents.capture).not.toHaveBeenCalled();
+    });
+
+    it('does not capture when the live meetup code no longer matches', async () => {
+      prisma.transaction.findUnique.mockResolvedValueOnce({ ...heldTx, meetupCode: '111111' });
+
+      await expect(service.capturePaymentAndPayout(heldTx.id, heldTx.meetupCode)).rejects.toThrow('This reservation can no longer be verified');
+      expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
+      expect(mockStripe.paymentIntents.capture).not.toHaveBeenCalled();
+    });
+
+    it('does not capture a paid reservation before the meetup has started', async () => {
+      prisma.transaction.findUnique.mockResolvedValueOnce({ ...heldTx, orderStatus: 'PAID_PENDING_MEETUP', meetupCode: null });
+
+      await expect(service.capturePaymentAndPayout(heldTx.id, heldTx.meetupCode)).rejects.toThrow('This reservation can no longer be verified');
+      expect(mockStripe.paymentIntents.capture).not.toHaveBeenCalled();
+    });
+
+    it('does not capture when a superseded code loses the live claim', async () => {
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(heldTx)
+        .mockResolvedValueOnce({ ...heldTx, meetupCode: '111111' });
+      prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await expect(service.capturePaymentAndPayout(heldTx.id, heldTx.meetupCode)).rejects.toThrow('This reservation can no longer be verified');
       expect(mockStripe.paymentIntents.capture).not.toHaveBeenCalled();
     });
 
@@ -1116,6 +1142,31 @@ describe('PaymentsService', () => {
       consoleError.mockRestore();
     });
 
+    it('keeps a claimed capture when a retry capture fails and the PaymentIntent cannot be read', async () => {
+      prisma.transaction.findUnique.mockResolvedValueOnce({
+        ...heldTx,
+        paymentStatus: 'RELEASED_TO_SELLER',
+        orderStatus: 'COMPLETED',
+      });
+      mockStripe.paymentIntents.retrieve
+        .mockResolvedValueOnce({ id: 'pi_1', status: 'requires_capture' })
+        .mockRejectedValueOnce(new Error('stripe unavailable'));
+      mockStripe.paymentIntents.capture.mockRejectedValueOnce(new Error('timeout'));
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      await expect(service.capturePaymentAndPayout(heldTx.id)).rejects.toBeInstanceOf(BadGatewayException);
+      expect(prisma.transaction.updateMany).not.toHaveBeenCalledWith({
+        where: {
+          id: heldTx.id,
+          paymentStatus: 'RELEASED_TO_SELLER',
+          orderStatus: 'COMPLETED',
+        },
+        data: { paymentStatus: 'PAID_HELD', orderStatus: 'MEETING_STARTED' },
+      });
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+      consoleError.mockRestore();
+    });
+
     it('rolls a claimed capture back when a retry capture fails and the PaymentIntent is canceled', async () => {
       prisma.transaction.findUnique.mockResolvedValueOnce({
         ...heldTx,
@@ -1161,7 +1212,7 @@ describe('PaymentsService', () => {
       expect(prisma.listing.updateMany).not.toHaveBeenCalled();
     });
 
-    it('rolls a claimed capture back when a retry cannot read the PaymentIntent', async () => {
+    it('keeps a claimed capture when a retry cannot read the PaymentIntent', async () => {
       prisma.transaction.findUnique.mockResolvedValueOnce({
         ...heldTx,
         paymentStatus: 'RELEASED_TO_SELLER',
@@ -1171,7 +1222,7 @@ describe('PaymentsService', () => {
       const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
       await expect(service.capturePaymentAndPayout(heldTx.id)).rejects.toBeInstanceOf(BadGatewayException);
-      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+      expect(prisma.transaction.updateMany).not.toHaveBeenCalledWith({
         where: {
           id: heldTx.id,
           paymentStatus: 'RELEASED_TO_SELLER',
@@ -1179,6 +1230,7 @@ describe('PaymentsService', () => {
         },
         data: { paymentStatus: 'PAID_HELD', orderStatus: 'MEETING_STARTED' },
       });
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
       consoleError.mockRestore();
     });
 
@@ -1194,7 +1246,7 @@ describe('PaymentsService', () => {
       mockStripe.paymentIntents.retrieve.mockResolvedValueOnce({ id: 'pi_1', status: 'requires_capture' });
       mockStripe.paymentIntents.capture.mockResolvedValueOnce({ id: 'pi_1', status: 'succeeded' });
 
-      await expect(service.capturePaymentAndPayout(heldTx.id)).resolves.toEqual({
+      await expect(service.capturePaymentAndPayout(heldTx.id, heldTx.meetupCode)).resolves.toEqual({
         success: true,
         paymentIntent: { id: 'pi_1', status: 'succeeded' },
       });
@@ -1208,14 +1260,14 @@ describe('PaymentsService', () => {
     it('refuses to capture when the payment is not held', async () => {
       prisma.transaction.findUnique.mockResolvedValueOnce({ ...heldTx, paymentStatus: 'UNPAID' });
 
-      await expect(service.capturePaymentAndPayout(heldTx.id)).rejects.toThrow('Payment is not currently held');
+      await expect(service.capturePaymentAndPayout(heldTx.id, heldTx.meetupCode)).rejects.toThrow('Payment is not currently held');
       expect(mockStripe.paymentIntents.capture).not.toHaveBeenCalled();
     });
 
     it('refuses to capture without a PaymentIntent id', async () => {
       prisma.transaction.findUnique.mockResolvedValueOnce({ ...heldTx, stripePaymentIntentId: null });
 
-      await expect(service.capturePaymentAndPayout(heldTx.id)).rejects.toThrow('No Stripe PaymentIntent associated');
+      await expect(service.capturePaymentAndPayout(heldTx.id, heldTx.meetupCode)).rejects.toThrow('No Stripe PaymentIntent associated');
     });
 
     it('throws NotFound for an unknown transaction', async () => {
@@ -1229,7 +1281,7 @@ describe('PaymentsService', () => {
       mockStripe.paymentIntents.retrieve.mockResolvedValueOnce({ id: 'pi_1', status: 'requires_capture' });
       const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
-      await expect(service.capturePaymentAndPayout(heldTx.id)).rejects.toBeInstanceOf(BadGatewayException);
+      await expect(service.capturePaymentAndPayout(heldTx.id, heldTx.meetupCode)).rejects.toBeInstanceOf(BadGatewayException);
       expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
         where: {
           id: heldTx.id,
@@ -1250,7 +1302,7 @@ describe('PaymentsService', () => {
         mockStripe.paymentIntents.retrieve.mockResolvedValueOnce({ id: 'pi_1', status });
         const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
-        await expect(service.capturePaymentAndPayout(heldTx.id)).rejects.toBeInstanceOf(BadGatewayException);
+        await expect(service.capturePaymentAndPayout(heldTx.id, heldTx.meetupCode)).rejects.toBeInstanceOf(BadGatewayException);
         expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
           where: {
             id: heldTx.id,
@@ -1264,14 +1316,14 @@ describe('PaymentsService', () => {
       },
     );
 
-    it('rolls the completed claim back when capture fails and the PaymentIntent cannot be read', async () => {
+    it('keeps the completed claim when capture fails and the PaymentIntent cannot be read', async () => {
       prisma.transaction.findUnique.mockResolvedValueOnce(heldTx);
       mockStripe.paymentIntents.capture.mockRejectedValueOnce(new Error('timeout'));
       mockStripe.paymentIntents.retrieve.mockRejectedValueOnce(new Error('stripe unavailable'));
       const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
-      await expect(service.capturePaymentAndPayout(heldTx.id)).rejects.toBeInstanceOf(BadGatewayException);
-      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+      await expect(service.capturePaymentAndPayout(heldTx.id, heldTx.meetupCode)).rejects.toBeInstanceOf(BadGatewayException);
+      expect(prisma.transaction.updateMany).not.toHaveBeenCalledWith({
         where: {
           id: heldTx.id,
           paymentStatus: 'RELEASED_TO_SELLER',
@@ -1279,6 +1331,7 @@ describe('PaymentsService', () => {
         },
         data: { paymentStatus: 'PAID_HELD', orderStatus: 'MEETING_STARTED' },
       });
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
       consoleError.mockRestore();
     });
 
@@ -1288,7 +1341,7 @@ describe('PaymentsService', () => {
       mockStripe.paymentIntents.retrieve.mockResolvedValueOnce({ id: 'pi_1', status: 'succeeded' });
       const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
-      await expect(service.capturePaymentAndPayout(heldTx.id)).resolves.toEqual({
+      await expect(service.capturePaymentAndPayout(heldTx.id, heldTx.meetupCode)).resolves.toEqual({
         success: true,
         paymentIntent: { id: 'pi_1', status: 'succeeded' },
       });
@@ -1311,7 +1364,7 @@ describe('PaymentsService', () => {
       prisma.transaction.findUnique.mockResolvedValueOnce(heldTx);
       mockStripe.paymentIntents.capture.mockResolvedValueOnce({ id: 'pi_1', status: 'succeeded' });
 
-      await expect(service.capturePaymentAndPayout(heldTx.id)).resolves.toEqual({
+      await expect(service.capturePaymentAndPayout(heldTx.id, heldTx.meetupCode)).resolves.toEqual({
         success: true,
         paymentIntent: { id: 'pi_1', status: 'succeeded' },
       });
@@ -1327,7 +1380,7 @@ describe('PaymentsService', () => {
       prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
       prisma.listing.findUnique.mockResolvedValueOnce({ id: heldTx.listingId, status: 'ACTIVE' });
 
-      await expect(service.capturePaymentAndPayout(heldTx.id)).rejects.toThrow('Could not mark the listing sold. Please try again.');
+      await expect(service.capturePaymentAndPayout(heldTx.id, heldTx.meetupCode)).rejects.toThrow('Could not mark the listing sold. Please try again.');
     });
 
     it('does not mark SOLD a listing a later checkout now owns', async () => {
@@ -1337,7 +1390,7 @@ describe('PaymentsService', () => {
       prisma.listing.findUnique.mockResolvedValueOnce({ id: heldTx.listingId, status: 'PENDING_PAYMENT' });
       prisma.transaction.findFirst.mockResolvedValueOnce({ id: 'tx_later' });
 
-      await expect(service.capturePaymentAndPayout(heldTx.id)).rejects.toThrow('Could not mark the listing sold. Please try again.');
+      await expect(service.capturePaymentAndPayout(heldTx.id, heldTx.meetupCode)).rejects.toThrow('Could not mark the listing sold. Please try again.');
     });
 
     it('does not treat an unowned SOLD listing as this sale', async () => {
@@ -1349,7 +1402,7 @@ describe('PaymentsService', () => {
       prisma.listing.findUnique.mockResolvedValueOnce({ id: heldTx.listingId, status: 'SOLD' });
       prisma.transaction.findFirst.mockResolvedValueOnce(null);
 
-      await expect(service.capturePaymentAndPayout(heldTx.id)).rejects.toThrow('Could not mark the listing sold. Please try again.');
+      await expect(service.capturePaymentAndPayout(heldTx.id, heldTx.meetupCode)).rejects.toThrow('Could not mark the listing sold. Please try again.');
     });
 
     it('does not report a failed capture when the database update fails after Stripe captured', async () => {
@@ -1359,7 +1412,7 @@ describe('PaymentsService', () => {
       prisma.listing.updateMany.mockRejectedValueOnce(dbError);
       const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
-      const attempt = service.capturePaymentAndPayout(heldTx.id);
+      const attempt = service.capturePaymentAndPayout(heldTx.id, heldTx.meetupCode);
 
       await expect(attempt).rejects.toBe(dbError);
       await expect(attempt).rejects.not.toBeInstanceOf(BadGatewayException);

@@ -422,7 +422,7 @@ export class TransactionsService {
         
         if (transaction.orderStatus === 'COMPLETED' || transaction.orderStatus === 'MEETUP_CONFIRMED' || transaction.orderStatus === 'COMPLETED_BY_SELLER') {
             if (transaction.paymentMethod === 'STRIPE' && transaction.orderStatus === 'COMPLETED' && (transaction.listing?.status === 'RESERVED' || transaction.listing?.status === 'PENDING_PAYMENT')) {
-                await this.paymentsService.capturePaymentAndPayout(transaction.id);
+                await this.paymentsService.capturePaymentAndPayout(transaction.id, code);
                 const claimed = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
                 if (claimed?.orderStatus !== 'COMPLETED' || claimed.paymentStatus !== 'RELEASED_TO_SELLER') {
                     throw new BadRequestException('Payment is not currently held');
@@ -462,7 +462,7 @@ export class TransactionsService {
         }
 
         if (transaction.paymentMethod === 'STRIPE') {
-            await this.paymentsService.capturePaymentAndPayout(transaction.id);
+            await this.paymentsService.capturePaymentAndPayout(transaction.id, code);
             
             const updated = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
             if (updated) {
@@ -479,7 +479,8 @@ export class TransactionsService {
             const confirmed = await this.prisma.transaction.updateMany({
                 where: {
                     id: transaction.id,
-                    orderStatus: { in: ['PENDING_MEETUP', 'MEETING_STARTED'] },
+                    orderStatus: 'MEETING_STARTED',
+                    meetupCode: code,
                 },
                 data: {
                     orderStatus: 'MEETUP_CONFIRMED',
