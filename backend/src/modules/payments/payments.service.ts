@@ -149,12 +149,14 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             );
         }
 
+        await this.markClosedCheckoutHoldsReleasedOnFreeListings(listingId);
         await this.relistUnownedListingHolds(listingId);
 
         return { expired: stale.length };
     }
 
     async relistUnownedListingHolds(listingId?: string) {
+        await this.markClosedCheckoutHoldsReleasedOnFreeListings(listingId);
         const unowned = await this.prisma.listing.findMany({
             where: this.listingReleaseWhere(listingId),
             select: { id: true },
@@ -165,19 +167,32 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         }
     }
 
+    private async markClosedCheckoutHoldsReleasedOnFreeListings(listingId?: string) {
+        const pending = await this.prisma.transaction.findMany({
+            where: {
+                ...(listingId ? { listingId } : {}),
+                orderStatus: { in: [...CLOSED_CHECKOUT_STATUSES] },
+                listingHoldReleasedAt: null,
+                listing: { status: { notIn: [...RELEASABLE_LISTING_STATUSES] } },
+            },
+            select: { id: true },
+        });
+        if (pending.length === 0) return;
+        await this.prisma.transaction.updateMany({
+            where: {
+                id: { in: pending.map((transaction) => transaction.id) },
+                listingHoldReleasedAt: null,
+            },
+            data: { listingHoldReleasedAt: new Date() },
+        });
+    }
+
     private async markClosedCheckoutHoldReleasedIfListingFree(listingId: string) {
         const listing = await this.prisma.listing.findUnique({ where: { id: listingId } });
         if (!listing || listing.status === 'PENDING_PAYMENT' || listing.status === 'RESERVED') {
             return;
         }
-        await this.prisma.transaction.updateMany({
-            where: {
-                listingId,
-                orderStatus: { in: [...CLOSED_CHECKOUT_STATUSES] },
-                listingHoldReleasedAt: null,
-            },
-            data: { listingHoldReleasedAt: new Date() },
-        });
+        await this.markClosedCheckoutHoldsReleasedOnFreeListings(listingId);
     }
 
     async listingHeldByUnreleasedClosedCheckout(listingId: string, exceptTransactionId?: string) {
@@ -217,6 +232,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         if (await this.listingHeldByUnreleasedClosedCheckout(listingId, exceptTransactionId)) {
             return { count: 0 };
         }
+        await this.markClosedCheckoutHoldsReleasedOnFreeListings(listingId);
         const released = await this.prisma.$transaction(async (tx) => {
             const result = await tx.listing.updateMany({
                 where: this.listingReleaseWhere(listingId),
