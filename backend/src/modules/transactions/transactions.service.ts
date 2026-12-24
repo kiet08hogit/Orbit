@@ -132,11 +132,13 @@ export class TransactionsService {
                 : 'CANCELLED';
 
         if (!alreadyReleased) {
-            const claimed = await this.prisma.transaction.updateMany({
-                where: { id: transaction.id, orderStatus: { in: cancellable } },
-                data: { orderStatus: claimedStatus },
-            });
-            if (claimed.count !== 1) {
+            const claimed = await this.paymentsService.closeOwnedCheckoutHold(
+                transaction.id,
+                transaction.listingId,
+                cancellable,
+                { orderStatus: claimedStatus as 'CANCELLED' | 'REFUNDED' },
+            );
+            if (!claimed) {
                 throw new BadRequestException('This reservation can no longer be cancelled.');
             }
         }

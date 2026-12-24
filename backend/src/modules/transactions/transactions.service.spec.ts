@@ -60,6 +60,7 @@ describe('TransactionsService', () => {
       relistUnownedListingHolds: jest.fn().mockResolvedValue(undefined),
       listingHeldByUnreleasedClosedCheckout: jest.fn().mockResolvedValue(false),
       releaseListingIfUnowned: jest.fn().mockResolvedValue({ count: 1 }),
+      closeOwnedCheckoutHold: jest.fn().mockResolvedValue(true),
       releaseStripePayment: jest.fn().mockResolvedValue({ released: true, refunded: false }),
     };
 
@@ -1022,10 +1023,12 @@ describe('TransactionsService', () => {
 
       const result = await service.cancelReservation(buyer.clerkUserId, heldTx.id);
 
-      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
-        where: { id: heldTx.id, orderStatus: { in: ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] } },
-        data: { orderStatus: 'REFUNDED' },
-      });
+      expect(paymentsService.closeOwnedCheckoutHold).toHaveBeenCalledWith(
+        heldTx.id,
+        heldTx.listingId,
+        ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'],
+        { orderStatus: 'REFUNDED' },
+      );
       expect(paymentsService.releaseStripePayment).toHaveBeenCalledWith(
         expect.objectContaining({ id: heldTx.id, stripePaymentIntentId: heldTx.stripePaymentIntentId }),
       );
@@ -1049,10 +1052,12 @@ describe('TransactionsService', () => {
       await service.cancelReservation(buyer.clerkUserId, directTx.id);
 
       expect(paymentsService.releaseStripePayment).not.toHaveBeenCalled();
-      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
-        where: { id: directTx.id, orderStatus: { in: ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] } },
-        data: { orderStatus: 'CANCELLED' },
-      });
+      expect(paymentsService.closeOwnedCheckoutHold).toHaveBeenCalledWith(
+        directTx.id,
+        directTx.listingId,
+        ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'],
+        { orderStatus: 'CANCELLED' },
+      );
       expect(prisma.transaction.update).toHaveBeenCalledWith({
         where: { id: directTx.id },
         data: expect.objectContaining({ orderStatus: 'CANCELLED' }),
@@ -1078,7 +1083,7 @@ describe('TransactionsService', () => {
     it('does not refund when the reservation was completed before cancel claimed it', async () => {
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.transaction.findUnique.mockResolvedValueOnce(heldTx);
-      prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
+      paymentsService.closeOwnedCheckoutHold.mockResolvedValueOnce(false);
 
       await expect(service.cancelReservation(buyer.clerkUserId, heldTx.id))
         .rejects.toThrow('This reservation can no longer be cancelled.');
@@ -1115,11 +1120,13 @@ describe('TransactionsService', () => {
       paymentsService.releaseStripePayment.mockRejectedValueOnce(new Error('stripe timeout'));
 
       await expect(service.cancelReservation(buyer.clerkUserId, heldTx.id)).rejects.toThrow('stripe timeout');
-      expect(prisma.transaction.updateMany).toHaveBeenCalledTimes(1);
-      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
-        where: { id: heldTx.id, orderStatus: { in: ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] } },
-        data: { orderStatus: 'REFUNDED' },
-      });
+      expect(paymentsService.closeOwnedCheckoutHold).toHaveBeenCalledTimes(1);
+      expect(paymentsService.closeOwnedCheckoutHold).toHaveBeenCalledWith(
+        heldTx.id,
+        heldTx.listingId,
+        ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'],
+        { orderStatus: 'REFUNDED' },
+      );
       expect(prisma.listing.updateMany).not.toHaveBeenCalled();
     });
 
@@ -1132,11 +1139,13 @@ describe('TransactionsService', () => {
       paymentsService.releaseStripePayment.mockRejectedValueOnce(new Error('stripe timeout'));
 
       await expect(service.cancelReservation(buyer.clerkUserId, unpaidTx.id)).rejects.toThrow('stripe timeout');
-      expect(prisma.transaction.updateMany).toHaveBeenCalledTimes(1);
-      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
-        where: { id: unpaidTx.id, orderStatus: { in: ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] } },
-        data: { orderStatus: 'CANCELLED' },
-      });
+      expect(paymentsService.closeOwnedCheckoutHold).toHaveBeenCalledTimes(1);
+      expect(paymentsService.closeOwnedCheckoutHold).toHaveBeenCalledWith(
+        unpaidTx.id,
+        unpaidTx.listingId,
+        ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'],
+        { orderStatus: 'CANCELLED' },
+      );
       expect(prisma.listing.updateMany).not.toHaveBeenCalled();
     });
 
@@ -1243,10 +1252,12 @@ describe('TransactionsService', () => {
 
       const result = await service.cancelReservation(buyer.clerkUserId, unpaidTx.id);
 
-      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
-        where: { id: unpaidTx.id, orderStatus: { in: ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] } },
-        data: { orderStatus: 'CANCELLED' },
-      });
+      expect(paymentsService.closeOwnedCheckoutHold).toHaveBeenCalledWith(
+        unpaidTx.id,
+        unpaidTx.listingId,
+        ['PENDING_PAYMENT', 'PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'],
+        { orderStatus: 'CANCELLED' },
+      );
       expect(paymentsService.releaseStripePayment).toHaveBeenCalledWith(
         expect.objectContaining({ id: unpaidTx.id, paymentStatus: 'PAID_HELD', stripePaymentIntentId: unpaidTx.stripePaymentIntentId }),
       );

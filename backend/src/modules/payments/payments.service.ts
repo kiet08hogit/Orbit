@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, BadRequestException, BadGatewayException
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
 import { PrismaService } from '../../database/prisma.service';
+import { OrderStatus, PaymentStatus } from '@prisma/client';
 import { TransactionsService } from '../transactions/transactions.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -234,16 +235,10 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         }
         await this.markClosedCheckoutHoldsReleasedOnFreeListings(listingId);
         const released = await this.prisma.$transaction(async (tx) => {
-            let result = await tx.listing.updateMany({
+            const result = await tx.listing.updateMany({
                 where: this.listingReleaseWhere(listingId),
                 data: { status: 'ACTIVE' },
             });
-            if (result.count === 0 && exceptTransactionId) {
-                result = await tx.listing.updateMany({
-                    where: this.ownedReservedHoldWhere(listingId, exceptTransactionId),
-                    data: { status: 'ACTIVE' },
-                });
-            }
             if (result.count > 0) {
                 await tx.transaction.updateMany({
                     where: {
@@ -262,6 +257,48 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         }
         await this.markClosedCheckoutHoldReleasedIfListingFree(listingId);
         return released;
+    }
+
+    async closeOwnedCheckoutHold(
+        checkoutId: string,
+        listingId: string,
+        fromStatuses: readonly OrderStatus[],
+        data: { orderStatus: OrderStatus; paymentStatus?: PaymentStatus; meetupCode?: null; meetupCodeExpiresAt?: null },
+    ) {
+        const heldByOtherCheckout = await this.listingHeldByUnreleasedClosedCheckout(listingId, checkoutId);
+        const closed = await this.prisma.$transaction(async (tx) => {
+            const claimed = await tx.transaction.updateMany({
+                where: { id: checkoutId, orderStatus: { in: [...fromStatuses] } },
+                data,
+            });
+            if (claimed.count !== 1) {
+                return { claimed: false, releasedCount: 0 };
+            }
+            if (heldByOtherCheckout) {
+                return { claimed: true, releasedCount: 0 };
+            }
+            const released = await tx.listing.updateMany({
+                where: this.ownedCheckoutListingHoldWhere(listingId, checkoutId),
+                data: { status: 'ACTIVE' },
+            });
+            if (released.count > 0) {
+                await tx.transaction.updateMany({
+                    where: {
+                        listingId,
+                        orderStatus: { in: [...CLOSED_CHECKOUT_STATUSES] },
+                        listingHoldReleasedAt: null,
+                    },
+                    data: { listingHoldReleasedAt: new Date() },
+                });
+            }
+            return { claimed: true, releasedCount: released.count };
+        });
+        if (closed.releasedCount > 0) {
+            await this.clearListingCache();
+        } else if (closed.claimed) {
+            await this.markClosedCheckoutHoldReleasedIfListingFree(listingId);
+        }
+        return closed.claimed;
     }
 
     async releaseStripePayment(transaction: { id: string; stripePaymentIntentId: string | null; paymentStatus: string }) {
@@ -722,12 +759,11 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         }
 
         if (!this.checkoutIsClosed(current.orderStatus)) {
-            await this.prisma.transaction.updateMany({
-                where: {
-                    id: current.id,
-                    orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'] },
-                },
-                data: {
+            await this.closeOwnedCheckoutHold(
+                current.id,
+                current.listingId,
+                ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'MEETING_STARTED'],
+                {
                     paymentStatus: 'UNPAID',
                     orderStatus: this.checkoutAuthorizationInProgress(current.orderStatus) || current.paymentStatus === 'PAID_HELD'
                         ? 'REFUNDED'
@@ -735,7 +771,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                     meetupCode: null,
                     meetupCodeExpiresAt: null,
                 },
-            });
+            );
         } else {
             await this.clearHeldPaymentStatus(current.id);
         }
@@ -1034,24 +1070,23 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         };
     }
 
-    private ownedReservedHoldWhere(listingId: string, checkoutId: string) {
+    private ownedCheckoutListingHoldWhere(listingId: string, checkoutId: string) {
         return {
             id: listingId,
-            status: 'RESERVED' as const,
+            status: { in: ['PENDING_PAYMENT', 'RESERVED'] as Array<'PENDING_PAYMENT' | 'RESERVED'> },
             AND: [
                 {
                     transactions: {
-                        none: {
-                            orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
+                        some: {
+                            id: checkoutId,
                         },
                     },
                 },
                 {
                     transactions: {
-                        some: {
-                            id: checkoutId,
-                            orderStatus: { in: [...CLOSED_CHECKOUT_STATUSES] },
-                            listingHoldReleasedAt: null,
+                        none: {
+                            id: { not: checkoutId },
+                            orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
                         },
                     },
                 },
