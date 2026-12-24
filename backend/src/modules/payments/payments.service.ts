@@ -165,6 +165,21 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         }
     }
 
+    private async markClosedCheckoutHoldReleasedIfListingFree(listingId: string) {
+        const listing = await this.prisma.listing.findUnique({ where: { id: listingId } });
+        if (!listing || listing.status === 'PENDING_PAYMENT' || listing.status === 'RESERVED') {
+            return;
+        }
+        await this.prisma.transaction.updateMany({
+            where: {
+                listingId,
+                orderStatus: { in: [...CLOSED_CHECKOUT_STATUSES] },
+                listingHoldReleasedAt: null,
+            },
+            data: { listingHoldReleasedAt: new Date() },
+        });
+    }
+
     async listingHeldByUnreleasedClosedCheckout(listingId: string, exceptTransactionId?: string) {
         const closed = await this.prisma.transaction.findMany({
             where: {
@@ -202,11 +217,28 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         if (await this.listingHeldByUnreleasedClosedCheckout(listingId, exceptTransactionId)) {
             return { count: 0 };
         }
-        const released = await this.prisma.listing.updateMany({
-            where: this.listingReleaseWhere(listingId, Boolean(exceptTransactionId)),
-            data: { status: 'ACTIVE' },
+        const released = await this.prisma.$transaction(async (tx) => {
+            const result = await tx.listing.updateMany({
+                where: this.listingReleaseWhere(listingId),
+                data: { status: 'ACTIVE' },
+            });
+            if (result.count > 0) {
+                await tx.transaction.updateMany({
+                    where: {
+                        listingId,
+                        orderStatus: { in: [...CLOSED_CHECKOUT_STATUSES] },
+                        listingHoldReleasedAt: null,
+                    },
+                    data: { listingHoldReleasedAt: new Date() },
+                });
+            }
+            return result;
         });
-        if (released.count > 0) await this.clearListingCache();
+        if (released.count > 0) {
+            await this.clearListingCache();
+            return released;
+        }
+        await this.markClosedCheckoutHoldReleasedIfListingFree(listingId);
         return released;
     }
 
@@ -957,14 +989,9 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         return Boolean(existing);
     }
 
-    private listingReleaseWhere(listingId?: string, includeReservedHold = false) {
+    private listingReleaseWhere(listingId?: string) {
         return {
             ...(listingId ? { id: listingId } : {}),
-            status: {
-                in: includeReservedHold
-                    ? [...RELEASABLE_LISTING_STATUSES]
-                    : ['PENDING_PAYMENT' as const],
-            },
             AND: [
                 {
                     transactions: {
@@ -974,11 +1001,25 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                     },
                 },
                 {
-                    transactions: {
-                        some: {
-                            orderStatus: { in: [...CLOSED_CHECKOUT_STATUSES] },
+                    OR: [
+                        {
+                            status: 'PENDING_PAYMENT' as const,
+                            transactions: {
+                                some: {
+                                    orderStatus: { in: [...CLOSED_CHECKOUT_STATUSES] },
+                                },
+                            },
                         },
-                    },
+                        {
+                            status: 'RESERVED' as const,
+                            transactions: {
+                                some: {
+                                    orderStatus: { in: [...CLOSED_CHECKOUT_STATUSES] },
+                                    listingHoldReleasedAt: null,
+                                },
+                            },
+                        },
+                    ],
                 },
             ],
         };

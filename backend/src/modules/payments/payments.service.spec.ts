@@ -34,10 +34,9 @@ jest.mock('stripe', () => jest.fn().mockImplementation(() => mockStripe));
 const OCCUPYING_ORDER_STATUSES = ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'];
 const CLOSED_CHECKOUT_STATUSES = ['CANCELLED', 'EXPIRED', 'REFUNDED'];
 
-function listingReleaseWhere(listingId?: string, includeReservedHold = false) {
+function listingReleaseWhere(listingId?: string) {
   return {
     ...(listingId ? { id: listingId } : {}),
-    status: { in: includeReservedHold ? ['PENDING_PAYMENT', 'RESERVED'] : ['PENDING_PAYMENT'] },
     AND: [
       {
         transactions: {
@@ -47,11 +46,25 @@ function listingReleaseWhere(listingId?: string, includeReservedHold = false) {
         },
       },
       {
-        transactions: {
-          some: {
-            orderStatus: { in: CLOSED_CHECKOUT_STATUSES },
+        OR: [
+          {
+            status: 'PENDING_PAYMENT',
+            transactions: {
+              some: {
+                orderStatus: { in: CLOSED_CHECKOUT_STATUSES },
+              },
+            },
           },
-        },
+          {
+            status: 'RESERVED',
+            transactions: {
+              some: {
+                orderStatus: { in: CLOSED_CHECKOUT_STATUSES },
+                listingHoldReleasedAt: null,
+              },
+            },
+          },
+        ],
       },
     ],
   };
@@ -418,7 +431,7 @@ describe('PaymentsService', () => {
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
         where: {
           id: listing.id,
-          ...listingReleaseWhere(undefined, true),
+          ...listingReleaseWhere(),
         },
         data: { status: 'ACTIVE' },
       });
@@ -580,7 +593,7 @@ describe('PaymentsService', () => {
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
         where: {
           id: listing.id,
-          ...listingReleaseWhere(undefined, true),
+          ...listingReleaseWhere(),
         },
         data: { status: 'ACTIVE' },
       });
@@ -1684,7 +1697,7 @@ describe('PaymentsService', () => {
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
         where: {
           id: tx.listingId,
-          ...listingReleaseWhere(undefined, true),
+          ...listingReleaseWhere(),
         },
         data: { status: 'ACTIVE' },
       });
@@ -1737,7 +1750,7 @@ describe('PaymentsService', () => {
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
         where: {
           id: tx.listingId,
-          ...listingReleaseWhere(undefined, true),
+          ...listingReleaseWhere(),
         },
         data: { status: 'ACTIVE' },
       });
@@ -2701,11 +2714,40 @@ describe('PaymentsService', () => {
       prisma.listing.findUnique.mockResolvedValue({ id: 'listing_direct', status: 'RESERVED' });
       prisma.transaction.findMany.mockResolvedValue([]);
 
-      await service.releaseListingIfUnowned('listing_direct', 'tx_closed');
+      await service.releaseListingIfUnowned('listing_direct');
 
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: listingReleaseWhere('listing_direct', true),
+        where: listingReleaseWhere('listing_direct'),
         data: { status: 'ACTIVE' },
+      });
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: {
+          listingId: 'listing_direct',
+          orderStatus: { in: CLOSED_CHECKOUT_STATUSES },
+          listingHoldReleasedAt: null,
+        },
+        data: { listingHoldReleasedAt: expect.any(Date) },
+      });
+    });
+
+    it('relists a leftover RESERVED hold on cancel retry', async () => {
+      prisma.listing.findUnique.mockResolvedValue({ id: 'listing_1', status: 'RESERVED' });
+      prisma.transaction.findMany.mockResolvedValue([]);
+
+      const result = await service.releaseListingIfUnowned('listing_1');
+
+      expect(result).toEqual({ count: 1 });
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: listingReleaseWhere('listing_1'),
+        data: { status: 'ACTIVE' },
+      });
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: {
+          listingId: 'listing_1',
+          orderStatus: { in: CLOSED_CHECKOUT_STATUSES },
+          listingHoldReleasedAt: null,
+        },
+        data: { listingHoldReleasedAt: expect.any(Date) },
       });
     });
 
@@ -2719,72 +2761,73 @@ describe('PaymentsService', () => {
       expect(prisma.listing.updateMany).not.toHaveBeenCalled();
     });
 
-    it('does not relist a seller-set RESERVED listing after an unstamped historical checkout closed', async () => {
-      prisma.listing.findMany.mockResolvedValue([]);
+    it('does not relist a seller-set RESERVED listing after that earlier release', async () => {
       prisma.listing.findUnique.mockResolvedValue({ id: 'listing_1', status: 'RESERVED' });
-      prisma.transaction.findMany
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([{
-          id: 'tx_closed',
-          listingId: 'listing_1',
-          stripePaymentIntentId: 'pi_closed',
-          orderStatus: 'CANCELLED',
-          paymentStatus: 'UNPAID',
-          meetupVerifiedAt: null,
-        }]);
-      prisma.transaction.findUnique.mockResolvedValue({
-        id: 'tx_closed',
-        listingId: 'listing_1',
-        stripePaymentIntentId: 'pi_closed',
-        orderStatus: 'CANCELLED',
-        paymentStatus: 'UNPAID',
-        meetupVerifiedAt: null,
+      prisma.transaction.findMany.mockResolvedValue([]);
+      prisma.listing.updateMany.mockImplementation(async ({ where, data }: any) => {
+        if (data?.status !== 'ACTIVE') return { count: 1 };
+        const reservedNeedsUnreleasedHold = where.AND?.some((part: any) => (
+          part.OR?.some((clause: any) => (
+            clause.status === 'RESERVED'
+            && clause.transactions?.some?.listingHoldReleasedAt === null
+          ))
+        ));
+        return { count: reservedNeedsUnreleasedHold ? 0 : 1 };
       });
-      mockStripe.paymentIntents.retrieve.mockResolvedValue({ status: 'canceled' });
 
-      await service.expireAbandonedCheckouts();
+      const result = await service.releaseListingIfUnowned('listing_1');
 
-      const activeWrites = prisma.listing.updateMany.mock.calls
-        .map(([args]: any) => args)
-        .filter((args: any) => args.data?.status === 'ACTIVE');
-      expect(activeWrites.every((args: any) => (
-        Array.isArray(args.where.status?.in)
-        && args.where.status.in.length === 1
-        && args.where.status.in[0] === 'PENDING_PAYMENT'
-      ))).toBe(true);
+      expect(result).toEqual({ count: 0 });
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: listingReleaseWhere('listing_1'),
+        data: { status: 'ACTIVE' },
+      });
+      expect(prisma.transaction.updateMany).not.toHaveBeenCalledWith({
+        where: {
+          listingId: 'listing_1',
+          orderStatus: { in: CLOSED_CHECKOUT_STATUSES },
+          listingHoldReleasedAt: null,
+        },
+        data: { listingHoldReleasedAt: expect.any(Date) },
+      });
     });
 
     it('does not relist a seller-set RESERVED listing when a cancel retry rewrites the closed checkout', async () => {
-      prisma.listing.findMany.mockResolvedValue([]);
       prisma.listing.findUnique.mockResolvedValue({ id: 'listing_1', status: 'RESERVED' });
       prisma.transaction.findMany.mockResolvedValue([]);
-
-      await service.releaseListingIfUnowned('listing_1');
-
-      expect(prisma.listing.updateMany).not.toHaveBeenCalledWith({
-        where: expect.objectContaining({
-          id: 'listing_1',
-          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-        }),
-        data: { status: 'ACTIVE' },
+      prisma.listing.updateMany.mockImplementation(async ({ where, data }: any) => {
+        if (data?.status !== 'ACTIVE') return { count: 1 };
+        const reservedNeedsUnreleasedHold = where.AND?.some((part: any) => (
+          part.OR?.some((clause: any) => (
+            clause.status === 'RESERVED'
+            && clause.transactions?.some?.listingHoldReleasedAt === null
+          ))
+        ));
+        return { count: reservedNeedsUnreleasedHold ? 0 : 1 };
       });
+
+      const result = await service.releaseListingIfUnowned('listing_1');
+
+      expect(result).toEqual({ count: 0 });
     });
 
     it('does not relist a seller-set RESERVED listing after cache clear failed on an earlier release', async () => {
-      prisma.listing.findMany.mockResolvedValue([]);
       prisma.listing.findUnique.mockResolvedValue({ id: 'listing_1', status: 'RESERVED' });
       prisma.transaction.findMany.mockResolvedValue([]);
+      prisma.listing.updateMany.mockImplementation(async ({ where, data }: any) => {
+        if (data?.status !== 'ACTIVE') return { count: 1 };
+        const reservedNeedsUnreleasedHold = where.AND?.some((part: any) => (
+          part.OR?.some((clause: any) => (
+            clause.status === 'RESERVED'
+            && clause.transactions?.some?.listingHoldReleasedAt === null
+          ))
+        ));
+        return { count: reservedNeedsUnreleasedHold ? 0 : 1 };
+      });
 
-      await service.releaseListingIfUnowned('listing_1');
+      const result = await service.releaseListingIfUnowned('listing_1');
 
-      const activeWrites = prisma.listing.updateMany.mock.calls
-        .map(([args]: any) => args)
-        .filter((args: any) => args.data?.status === 'ACTIVE');
-      expect(activeWrites.every((args: any) => (
-        Array.isArray(args.where.status?.in)
-        && args.where.status.in.length === 1
-        && args.where.status.in[0] === 'PENDING_PAYMENT'
-      ))).toBe(true);
+      expect(result).toEqual({ count: 0 });
     });
 
     it('relists a leftover RESERVED hold after the seller later edits the listing', async () => {
@@ -2797,10 +2840,10 @@ describe('PaymentsService', () => {
       });
       prisma.transaction.findMany.mockResolvedValue([]);
 
-      await service.releaseListingIfUnowned('listing_1', 'tx_closed');
+      await service.releaseListingIfUnowned('listing_1');
 
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: listingReleaseWhere('listing_1', true),
+        where: listingReleaseWhere('listing_1'),
         data: { status: 'ACTIVE' },
       });
     });
