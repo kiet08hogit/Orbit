@@ -44,6 +44,7 @@ describe('TransactionsService', () => {
     const mockChatGateway = {
       sendMeetupCode: jest.fn(),
       sendMeetupConfirmed: jest.fn(),
+      sendMeetupUpdate: jest.fn(),
       server: {
         to: jest.fn().mockReturnThis(),
         emit: jest.fn(),
@@ -1345,6 +1346,181 @@ describe('TransactionsService', () => {
       });
       expect(result?.orderStatus).toBe('REFUNDED');
       expect(result?.paymentStatus).toBe('UNPAID');
+    });
+  });
+
+  describe('meetup schedule', () => {
+    const liveStatuses = ['PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED', 'MEETUP_CONFIRMED'];
+    const closedTx = {
+      id: 'tx_closed',
+      buyerId: 'buyer_db',
+      sellerId: 'seller_db',
+      orderStatus: 'CANCELLED',
+      meetupStatus: 'PROPOSED',
+      meetupCode: '123456',
+      meetupLocation: 'Library',
+      meetupTime: new Date('2026-12-24T18:00:00.000Z'),
+      buyer: { clerkUserId: 'buyer_clerk' },
+      seller: { clerkUserId: 'seller_clerk' },
+    };
+
+    it('rejects proposeMeetup after the reservation is closed', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'seller_db', clerkUserId: 'seller_clerk' });
+      prisma.transaction.findUnique.mockResolvedValueOnce(closedTx);
+
+      await expect(
+        service.proposeMeetup('seller_clerk', closedTx.id, 'Student Center', new Date('2026-12-25T18:00:00.000Z')),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
+      expect(chatGateway.sendMeetupUpdate).not.toHaveBeenCalled();
+    });
+
+    it('does not propose a meetup when a concurrent cancel closes the reservation', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'seller_db', clerkUserId: 'seller_clerk' });
+      prisma.transaction.findUnique.mockResolvedValueOnce({ ...closedTx, orderStatus: 'PAID_PENDING_MEETUP' });
+      prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await expect(
+        service.proposeMeetup('seller_clerk', closedTx.id, 'Student Center', new Date('2026-12-25T18:00:00.000Z')),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: closedTx.id,
+          sellerId: 'seller_db',
+          orderStatus: { in: liveStatuses },
+        },
+        data: {
+          meetupLocation: 'Student Center',
+          meetupTime: new Date('2026-12-25T18:00:00.000Z'),
+          meetupStatus: 'PROPOSED',
+        },
+      });
+      expect(chatGateway.sendMeetupUpdate).not.toHaveBeenCalled();
+    });
+
+    it('proposes a meetup on a live reservation and hides meetupCode from the seller', async () => {
+      const liveTx = { ...closedTx, orderStatus: 'PAID_PENDING_MEETUP', meetupStatus: 'NONE' };
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'seller_db', clerkUserId: 'seller_clerk' });
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(liveTx)
+        .mockResolvedValueOnce({ ...liveTx, meetupLocation: 'Student Center', meetupStatus: 'PROPOSED' });
+
+      const result = await service.proposeMeetup(
+        'seller_clerk',
+        liveTx.id,
+        'Student Center',
+        new Date('2026-12-25T18:00:00.000Z'),
+      );
+
+      expect(chatGateway.sendMeetupUpdate).toHaveBeenCalledWith('buyer_clerk', expect.objectContaining({
+        type: 'PROPOSED',
+        transactionId: liveTx.id,
+        location: 'Student Center',
+      }));
+      expect(result).not.toHaveProperty('meetupCode');
+    });
+
+    it('rejects acceptMeetup after the reservation is closed', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db', clerkUserId: 'buyer_clerk' });
+      prisma.transaction.findUnique.mockResolvedValueOnce(closedTx);
+
+      await expect(service.acceptMeetup('buyer_clerk', closedTx.id)).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
+      expect(chatGateway.sendMeetupUpdate).not.toHaveBeenCalled();
+    });
+
+    it('does not accept a meetup when a concurrent cancel closes the reservation', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db', clerkUserId: 'buyer_clerk' });
+      prisma.transaction.findUnique.mockResolvedValueOnce({ ...closedTx, orderStatus: 'MEETING_STARTED' });
+      prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await expect(service.acceptMeetup('buyer_clerk', closedTx.id)).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: closedTx.id,
+          buyerId: 'buyer_db',
+          meetupStatus: 'PROPOSED',
+          orderStatus: { in: liveStatuses },
+        },
+        data: { meetupStatus: 'ACCEPTED' },
+      });
+      expect(chatGateway.sendMeetupUpdate).not.toHaveBeenCalled();
+    });
+
+    it('accepts a live proposed meetup and returns meetupCode to the buyer', async () => {
+      const liveTx = { ...closedTx, orderStatus: 'MEETING_STARTED' };
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db', clerkUserId: 'buyer_clerk' });
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(liveTx)
+        .mockResolvedValueOnce({ ...liveTx, meetupStatus: 'ACCEPTED' });
+
+      const result = await service.acceptMeetup('buyer_clerk', liveTx.id);
+
+      expect(chatGateway.sendMeetupUpdate).toHaveBeenCalledWith('seller_clerk', {
+        type: 'ACCEPTED',
+        transactionId: liveTx.id,
+      });
+      expect(result?.meetupCode).toBe('123456');
+      expect(result?.meetupStatus).toBe('ACCEPTED');
+    });
+
+    it.each(['COMPLETED', 'CANCELLED', 'REFUNDED', 'EXPIRED'])(
+      'rejects cancelMeetup on a %s reservation',
+      async (orderStatus) => {
+        prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db', clerkUserId: 'buyer_clerk' });
+        prisma.transaction.findUnique.mockResolvedValueOnce({ ...closedTx, orderStatus });
+
+        await expect(service.cancelMeetup('buyer_clerk', closedTx.id)).rejects.toBeInstanceOf(BadRequestException);
+
+        expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
+        expect(chatGateway.sendMeetupUpdate).not.toHaveBeenCalled();
+      },
+    );
+
+    it('does not cancel meetup fields when a concurrent close wins the write', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'seller_db', clerkUserId: 'seller_clerk' });
+      prisma.transaction.findUnique.mockResolvedValueOnce({ ...closedTx, orderStatus: 'PENDING_MEETUP' });
+      prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await expect(service.cancelMeetup('seller_clerk', closedTx.id)).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: closedTx.id,
+          orderStatus: { in: liveStatuses },
+        },
+        data: {
+          meetupLocation: null,
+          meetupTime: null,
+          meetupStatus: 'CANCELLED',
+        },
+      });
+      expect(chatGateway.sendMeetupUpdate).not.toHaveBeenCalled();
+    });
+
+    it('cancels meetup fields on a live reservation and hides meetupCode from the seller', async () => {
+      const liveTx = { ...closedTx, orderStatus: 'MEETUP_CONFIRMED' };
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'seller_db', clerkUserId: 'seller_clerk' });
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(liveTx)
+        .mockResolvedValueOnce({
+          ...liveTx,
+          meetupLocation: null,
+          meetupTime: null,
+          meetupStatus: 'CANCELLED',
+        });
+
+      const result = await service.cancelMeetup('seller_clerk', liveTx.id);
+
+      expect(chatGateway.sendMeetupUpdate).toHaveBeenCalledWith('buyer_clerk', {
+        type: 'CANCELLED',
+        transactionId: liveTx.id,
+      });
+      expect(result).not.toHaveProperty('meetupCode');
     });
   });
 

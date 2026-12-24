@@ -7,6 +7,8 @@ import { CLOSED_CHECKOUT_STATUSES, OCCUPYING_ORDER_STATUSES, PaymentsService } f
 import { NotificationsService } from '../notifications/notifications.service';
 import * as crypto from 'crypto';
 
+const LIVE_MEETUP_ORDER_STATUSES = ['PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED', 'MEETUP_CONFIRMED'] as const;
+
 @Injectable()
 export class TransactionsService {
     constructor(
@@ -557,15 +559,25 @@ export class TransactionsService {
         });
         if (!transaction) throw new NotFoundException('Transaction not found');
         if (transaction.sellerId !== seller.id) throw new ForbiddenException('Only the seller can propose a meetup.');
+        if (!(LIVE_MEETUP_ORDER_STATUSES as readonly string[]).includes(transaction.orderStatus)) {
+            throw new BadRequestException('This reservation is no longer active');
+        }
 
-        const updated = await this.prisma.transaction.update({
-            where: { id: transaction.id },
+        const proposed = await this.prisma.transaction.updateMany({
+            where: {
+                id: transaction.id,
+                sellerId: seller.id,
+                orderStatus: { in: [...LIVE_MEETUP_ORDER_STATUSES] },
+            },
             data: {
                 meetupLocation: location,
                 meetupTime: time,
                 meetupStatus: 'PROPOSED'
             }
         });
+        if (proposed.count !== 1) throw new BadRequestException('This reservation is no longer active');
+        const updated = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
+        if (!updated) throw new NotFoundException('Transaction not found');
 
         this.chatGateway.sendMeetupUpdate(transaction.buyer.clerkUserId, {
             type: 'PROPOSED',
@@ -588,11 +600,22 @@ export class TransactionsService {
         if (!transaction) throw new NotFoundException('Transaction not found');
         if (transaction.buyerId !== buyer.id) throw new ForbiddenException('Only the buyer can accept the meetup.');
         if (transaction.meetupStatus !== 'PROPOSED') throw new BadRequestException('No proposed meetup to accept.');
+        if (!(LIVE_MEETUP_ORDER_STATUSES as readonly string[]).includes(transaction.orderStatus)) {
+            throw new BadRequestException('This reservation is no longer active');
+        }
 
-        const updated = await this.prisma.transaction.update({
-            where: { id: transaction.id },
+        const accepted = await this.prisma.transaction.updateMany({
+            where: {
+                id: transaction.id,
+                buyerId: buyer.id,
+                meetupStatus: 'PROPOSED',
+                orderStatus: { in: [...LIVE_MEETUP_ORDER_STATUSES] },
+            },
             data: { meetupStatus: 'ACCEPTED' }
         });
+        if (accepted.count !== 1) throw new BadRequestException('This reservation is no longer active');
+        const updated = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
+        if (!updated) throw new NotFoundException('Transaction not found');
 
         this.chatGateway.sendMeetupUpdate(transaction.seller.clerkUserId, {
             type: 'ACCEPTED',
@@ -614,15 +637,24 @@ export class TransactionsService {
         if (transaction.buyerId !== user.id && transaction.sellerId !== user.id) {
             throw new ForbiddenException('You are not part of this transaction.');
         }
+        if (!(LIVE_MEETUP_ORDER_STATUSES as readonly string[]).includes(transaction.orderStatus)) {
+            throw new BadRequestException('This reservation is no longer active');
+        }
 
-        const updated = await this.prisma.transaction.update({
-            where: { id: transaction.id },
+        const cancelledMeetup = await this.prisma.transaction.updateMany({
+            where: {
+                id: transaction.id,
+                orderStatus: { in: [...LIVE_MEETUP_ORDER_STATUSES] },
+            },
             data: {
                 meetupLocation: null,
                 meetupTime: null,
                 meetupStatus: 'CANCELLED'
             }
         });
+        if (cancelledMeetup.count !== 1) throw new BadRequestException('This reservation is no longer active');
+        const updated = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
+        if (!updated) throw new NotFoundException('Transaction not found');
 
         const otherUserClerkId = transaction.buyerId === user.id ? transaction.seller.clerkUserId : transaction.buyer.clerkUserId;
         this.chatGateway.sendMeetupUpdate(otherUserClerkId, {
