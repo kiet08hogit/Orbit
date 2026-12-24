@@ -994,6 +994,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             }
         }
 
+        const current = await this.prisma.transaction.findUnique({
+            where: { id: transaction.id },
+        }) ?? transaction;
+        if (!await this.listingReservedForSale(current.listingId, current.id, current.orderStatus)) {
+            return 'reserved';
+        }
+
         let conversation = await this.prisma.conversation.findFirst({
             where: {
                 AND: [
