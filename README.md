@@ -596,7 +596,7 @@ sequenceDiagram
 
     Note over B,St: Meetup happens and the code is verified
 
-    API->>St: Capture PaymentIntent if the order is still MEETING_STARTED and the live meetupCode matches
+    API->>St: Capture PaymentIntent after the live meetup code is verified
     St-->>API: Captured, funds transfer to seller
     API->>DB: paymentStatus = RELEASED_TO_SELLER<br/>orderStatus = COMPLETED, Listing = SOLD
 ```

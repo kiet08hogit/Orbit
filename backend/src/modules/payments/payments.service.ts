@@ -1,4 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException, BadGatewayException, InternalServerErrorException, Inject, forwardRef, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Cache } from 'cache-manager';
 import { PrismaService } from '../../database/prisma.service';
 import { TransactionsService } from '../transactions/transactions.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -28,7 +30,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         private prisma: PrismaService,
         @Inject(forwardRef(() => TransactionsService))
         private transactionsService: TransactionsService,
-        private notificationsService: NotificationsService
+        private notificationsService: NotificationsService,
+        @Inject(CACHE_MANAGER) private cache: Cache,
     ) {
         this.stripe = new Stripe(process.env.STRIPE_SECRET_KEY || 'sk_test_placeholder', {
             apiVersion: '2026-05-27.dahlia',
@@ -49,6 +52,10 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             clearInterval(this.checkoutSweep);
             this.checkoutSweep = null;
         }
+    }
+
+    private async clearListingCache() {
+        await this.cache.clear();
     }
 
     async createStripeConnectAccount(clerkUserId: string) {
@@ -195,10 +202,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         if (await this.listingHeldByUnreleasedClosedCheckout(listingId, exceptTransactionId)) {
             return { count: 0 };
         }
-        return this.prisma.listing.updateMany({
+        const released = await this.prisma.listing.updateMany({
             where: this.listingReleaseWhere(listingId),
             data: { status: 'ACTIVE' },
         });
+        if (released.count > 0) await this.clearListingCache();
+        return released;
     }
 
     async releaseStripePayment(transaction: { id: string; stripePaymentIntentId: string | null; paymentStatus: string }) {
@@ -364,6 +373,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             if (raced) return raced;
             throw new BadRequestException('Listing is not active (Status: PENDING_PAYMENT)');
         }
+
+        await this.clearListingCache();
 
         try {
             return await this.finishCheckoutPaymentIntent({
@@ -557,7 +568,10 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 where: this.listingOwnedBy(listingId, transactionId, ['PENDING_PAYMENT', 'RESERVED']),
                 data: { status: 'SOLD' },
             });
-            if (sold.count === 1) return;
+            if (sold.count === 1) {
+                await this.clearListingCache();
+                return;
+            }
 
             const checkout = await this.prisma.transaction.findUnique({ where: { id: transactionId } });
             const listing = await this.prisma.listing.findUnique({ where: { id: listingId } });
@@ -980,6 +994,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             where: this.listingOwnedBy(transaction.listingId, transaction.id, ['PENDING_PAYMENT']),
             data: { status: 'RESERVED' }
         });
+        if (listed.count === 1) await this.clearListingCache();
 
         if (listed.count !== 1) {
             const current = await this.prisma.transaction.findUnique({

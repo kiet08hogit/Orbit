@@ -5,6 +5,7 @@ import { ChatGateway } from '../chat/chat.gateway';
 import { PaymentsService } from '../payments/payments.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
 
 describe('TransactionsService', () => {
   let service: TransactionsService;
@@ -74,6 +75,7 @@ describe('TransactionsService', () => {
         { provide: ChatGateway, useValue: mockChatGateway },
         { provide: PaymentsService, useValue: mockPaymentsService },
         { provide: NotificationsService, useValue: mockNotificationsService },
+        { provide: CACHE_MANAGER, useValue: { clear: jest.fn() } },
       ],
     }).compile();
 

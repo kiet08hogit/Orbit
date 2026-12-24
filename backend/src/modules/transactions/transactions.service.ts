@@ -1,4 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException, InternalServerErrorException, Inject, forwardRef } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Cache } from 'cache-manager';
 import { PrismaService } from '../../database/prisma.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { CLOSED_CHECKOUT_STATUSES, OCCUPYING_ORDER_STATUSES, PaymentsService } from '../payments/payments.service';
@@ -12,8 +14,13 @@ export class TransactionsService {
         private chatGateway: ChatGateway,
         @Inject(forwardRef(() => PaymentsService))
         private paymentsService: PaymentsService,
-        private notificationsService: NotificationsService
+        private notificationsService: NotificationsService,
+        @Inject(CACHE_MANAGER) private cache: Cache,
     ) {}
+
+    private async clearListingCache() {
+        await this.cache.clear();
+    }
 
     // Generate a secure 6-digit code
     private generateMeetupCode(): string {
@@ -83,6 +90,7 @@ export class TransactionsService {
             throw new BadRequestException('Listing is not active (Status: RESERVED)');
         }
 
+        await this.clearListingCache();
         await this.notificationsService.createNotification({
             userId: listing.sellerId,
             type: 'PURCHASE',
@@ -190,6 +198,7 @@ export class TransactionsService {
                 },
                 data: { status: 'ACTIVE' }
             });
+        if (listed.count === 1) await this.clearListingCache();
         const updated = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
 
         if (!alreadyReleased || listed.count === 1) {
@@ -263,6 +272,7 @@ export class TransactionsService {
             },
             data: { status: 'SOLD' },
         });
+        if (sold.count === 1) await this.clearListingCache();
         if (sold.count !== 1) {
             const current = await this.prisma.transaction.findUnique({
                 where: { id: transaction.id },

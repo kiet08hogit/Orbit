@@ -4,6 +4,7 @@ import { PaymentsService } from './payments.service';
 import { PrismaService } from '../../database/prisma.service';
 import { TransactionsService } from '../transactions/transactions.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
 
 const mockStripe = {
   accounts: {
@@ -127,6 +128,7 @@ describe('PaymentsService', () => {
         { provide: PrismaService, useValue: mockPrisma },
         { provide: TransactionsService, useValue: {} },
         { provide: NotificationsService, useValue: { createNotification: jest.fn() } },
+        { provide: CACHE_MANAGER, useValue: { clear: jest.fn() } },
       ],
     }).compile();
 
