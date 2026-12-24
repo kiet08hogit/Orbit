@@ -530,7 +530,7 @@ The regex prefilter matters: it keeps the vast majority of chat messages from ev
 
 ### Secure Meetup Verification
 
-For in-person handoffs, the buyer holds a code and the seller enters it. Neither side can confirm alone.
+For in-person handoffs, the buyer holds a code and the seller enters it. Neither side can confirm alone. Transaction responses include `meetupCode` only for the buyer, so a seller cannot read the escrow release code from the API.
 
 ```mermaid
 sequenceDiagram
@@ -583,7 +583,9 @@ sequenceDiagram
     FE->>API: POST /payments/intent {listingId}
     API->>DB: Expire unpaid Stripe checkouts older than 15 minutes for this listing
     API->>DB: Validate listing, seller payout account, accepted offer
-    API->>St: Create PaymentIntent<br/>capture_method = manual<br/>transfer_data.destination = seller
+    API->>DB: Reuse the buyer's open unpaid checkout when one is still within 15 minutes
+    API->>DB: Otherwise claim the listing with one ACTIVE to PENDING_PAYMENT update
+    API->>St: Create PaymentIntent or return the existing clientSecret<br/>capture_method = manual<br/>transfer_data.destination = seller
     St-->>API: clientSecret
     API->>DB: Atomically set Listing = PENDING_PAYMENT and create Transaction = PENDING_PAYMENT
     API-->>FE: clientSecret
@@ -599,7 +601,7 @@ sequenceDiagram
     API->>DB: paymentStatus = RELEASED_TO_SELLER<br/>orderStatus = COMPLETED, Listing = SOLD
 ```
 
-The same buyer can reuse a still-open PaymentIntent. `POST /transactions/:id/cancel` lets the buyer or seller cancel an open reservation. A Stripe unpaid intent is canceled and a held intent is released. The listing returns to `ACTIVE`, and the order becomes `CANCELLED` or `REFUNDED`. There is no background sweeper; abandoned unpaid Stripe checkouts expire on the next Stripe or direct reservation for that listing.
+An unpaid Stripe checkout holds the listing for 15 minutes. Reloading checkout returns the same open PaymentIntent. After 15 minutes, or when Stripe sends `payment_intent.canceled`, the unpaid checkout expires and the listing can be reserved again. `payment_intent.payment_failed` cancels the unpaid checkout. Either the buyer or the seller can cancel an open reservation with `POST /transactions/:id/cancel`. A paid Stripe hold is refunded; an unpaid checkout is cancelled. A later Stripe cancel of an already authorized hold leaves that paid reservation in place until a party cancels it.
 
 The full order state machine covers both the direct-payment path (cash in person) and the Stripe escrow path:
 
@@ -609,17 +611,18 @@ stateDiagram-v2
     [*] --> PENDING_MEETUP: Direct reservation
 
     PENDING_PAYMENT --> PAID_PENDING_MEETUP: payment_intent.amount_capturable_updated
-    PENDING_PAYMENT --> CANCELLED: payment failed, canceled, buyer or seller cancel, or 15-minute expiry
+    PENDING_PAYMENT --> CANCELLED: payment failed or reservation cancelled
+    PENDING_PAYMENT --> EXPIRED: unpaid hold timed out after 15 minutes or payment_intent.canceled
 
     PENDING_MEETUP --> MEETING_STARTED: Seller requests code
+    PENDING_MEETUP --> CANCELLED: Reservation cancelled
     PAID_PENDING_MEETUP --> MEETING_STARTED: Seller requests code
-    PENDING_MEETUP --> CANCELLED: Buyer or seller cancel
-    PAID_PENDING_MEETUP --> REFUNDED: Buyer or seller cancel, or payment failed or canceled
-    MEETING_STARTED --> CANCELLED: Buyer or seller cancel of an unpaid hold, or payment failed or canceled of an unpaid hold
-    MEETING_STARTED --> REFUNDED: Buyer or seller cancel of a held Stripe payment, or payment failed or canceled
+    PAID_PENDING_MEETUP --> REFUNDED: Reservation cancelled
 
     MEETING_STARTED --> MEETUP_CONFIRMED: Buyer's code verified
     MEETING_STARTED --> EXPIRED: Code expired after 24h
+    MEETING_STARTED --> CANCELLED: Direct reservation cancelled
+    MEETING_STARTED --> REFUNDED: Paid reservation cancelled
 
     MEETUP_CONFIRMED --> COMPLETED_BY_SELLER: Seller marks sold
     MEETUP_CONFIRMED --> COMPLETED: Escrow captured
@@ -725,14 +728,14 @@ All routes are served from the backend root (`http://localhost:3000` in developm
 | `GET` | `/offers/me/sent` · `/me/received` 🔒 | Offer inbox |
 | `PATCH` | `/offers/:id/accept` · `/:id/reject` 🔒 | Respond to an offer |
 | `POST` | `/transactions/direct-reservation` 🔒 | Reserve for cash handoff |
-| `POST` | `/transactions/:id/cancel` 🔒 | Cancel an open reservation and return the listing to active |
+| `POST` | `/transactions/:id/cancel` 🔒 | Cancel an open reservation; refunds a held Stripe payment |
 | `POST` | `/transactions/start-meetup` 🔒 | Issue a meetup code to the buyer |
 | `POST` | `/transactions/verify-meetup-code` 🔒 | Confirm the handoff; rejects expired codes |
 | `POST` | `/transactions/:id/meetup/propose` · `/accept` · `/cancel` 🔒 | Schedule a meetup |
-| `GET` | `/transactions/active/seller` · `/active/buyer` · `/history` 🔒 | Order views |
+| `GET` | `/transactions/active/seller` · `/active/buyer` · `/history` 🔒 | Order views; `meetupCode` is returned only to the buyer |
 | `POST` | `/payments/connect` · `GET /payments/connect/status` 🔒 | Stripe Connect onboarding |
-| `POST` | `/payments/intent` 🔒 | Create an escrow PaymentIntent |
-| `POST` | `/payments/webhook` | Stripe events (signature-verified) |
+| `POST` | `/payments/intent` 🔒 | Create or reuse an escrow PaymentIntent |
+| `POST` | `/payments/webhook` | Stripe authorization, failure, and cancel events (signature-verified) |
 
 ### WebSocket events
 
