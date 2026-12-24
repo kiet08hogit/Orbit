@@ -59,6 +59,7 @@ describe('TransactionsService', () => {
       expireAbandonedCheckouts: jest.fn().mockResolvedValue({ expired: 0 }),
       relistUnownedListingHolds: jest.fn().mockResolvedValue(undefined),
       listingHeldByUnreleasedClosedCheckout: jest.fn().mockResolvedValue(false),
+      releaseListingIfUnowned: jest.fn().mockResolvedValue({ count: 1 }),
       releaseStripePayment: jest.fn().mockResolvedValue({ released: true, refunded: false }),
     };
 
@@ -1009,29 +1010,7 @@ describe('TransactionsService', () => {
         where: { id: heldTx.id },
         data: expect.objectContaining({ orderStatus: 'REFUNDED', paymentStatus: 'UNPAID', meetupCode: null }),
       });
-      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: {
-          id: heldTx.listingId,
-          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          AND: [
-            {
-              transactions: {
-                none: {
-                  orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
-                },
-              },
-            },
-            {
-              transactions: {
-                some: {
-                  orderStatus: { in: ['CANCELLED', 'EXPIRED', 'REFUNDED'] },
-                },
-              },
-            },
-          ],
-        },
-        data: { status: 'ACTIVE' },
-      });
+      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(heldTx.listingId, heldTx.id);
       expect(result?.orderStatus).toBe('REFUNDED');
       expect(result?.paymentStatus).toBe('UNPAID');
     });
@@ -1156,29 +1135,7 @@ describe('TransactionsService', () => {
         where: { id: refundedTx.id },
         data: expect.objectContaining({ orderStatus: 'REFUNDED', paymentStatus: 'UNPAID' }),
       });
-      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: {
-          id: refundedTx.listingId,
-          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          AND: [
-            {
-              transactions: {
-                none: {
-                  orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
-                },
-              },
-            },
-            {
-              transactions: {
-                some: {
-                  orderStatus: { in: ['CANCELLED', 'EXPIRED', 'REFUNDED'] },
-                },
-              },
-            },
-          ],
-        },
-        data: { status: 'ACTIVE' },
-      });
+      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(refundedTx.listingId, refundedTx.id);
       expect(result?.orderStatus).toBe('REFUNDED');
     });
 
@@ -1193,29 +1150,7 @@ describe('TransactionsService', () => {
 
       await service.cancelReservation(buyer.clerkUserId, cancelledTx.id);
 
-      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: {
-          id: cancelledTx.listingId,
-          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          AND: [
-            {
-              transactions: {
-                none: {
-                  orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
-                },
-              },
-            },
-            {
-              transactions: {
-                some: {
-                  orderStatus: { in: ['CANCELLED', 'EXPIRED', 'REFUNDED'] },
-                },
-              },
-            },
-          ],
-        },
-        data: { status: 'ACTIVE' },
-      });
+      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(cancelledTx.listingId, cancelledTx.id);
     });
 
     it('does not relist when a later completed sale still occupies the listing', async () => {
@@ -1226,35 +1161,11 @@ describe('TransactionsService', () => {
         .mockResolvedValueOnce(cancelledTx)
         .mockResolvedValueOnce(cancelledTx)
         .mockResolvedValueOnce({ ...cancelledTx, meetupCode: null });
-      prisma.listing.updateMany.mockImplementation(async ({ where }: any) => (
-        where.AND?.some((part: any) => part.transactions?.none?.orderStatus?.in?.includes('COMPLETED')) ? { count: 0 } : { count: 1 }
-      ));
+      paymentsService.releaseListingIfUnowned.mockResolvedValueOnce({ count: 0 });
 
       await service.cancelReservation(buyer.clerkUserId, cancelledTx.id);
 
-      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: {
-          id: cancelledTx.listingId,
-          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          AND: [
-            {
-              transactions: {
-                none: {
-                  orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
-                },
-              },
-            },
-            {
-              transactions: {
-                some: {
-                  orderStatus: { in: ['CANCELLED', 'EXPIRED', 'REFUNDED'] },
-                },
-              },
-            },
-          ],
-        },
-        data: { status: 'ACTIVE' },
-      });
+      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(cancelledTx.listingId, cancelledTx.id);
     });
 
     it('does not relist when a closed checkout still holds an unreleased PaymentIntent', async () => {
@@ -1265,11 +1176,11 @@ describe('TransactionsService', () => {
         .mockResolvedValueOnce(cancelledTx)
         .mockResolvedValueOnce(cancelledTx)
         .mockResolvedValueOnce({ ...cancelledTx, meetupCode: null });
-      paymentsService.listingHeldByUnreleasedClosedCheckout.mockResolvedValueOnce(true);
+      paymentsService.releaseListingIfUnowned.mockResolvedValueOnce({ count: 0 });
 
       await service.cancelReservation(buyer.clerkUserId, cancelledTx.id);
 
-      expect(paymentsService.listingHeldByUnreleasedClosedCheckout).toHaveBeenCalledWith(cancelledTx.listingId, cancelledTx.id);
+      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(cancelledTx.listingId, cancelledTx.id);
       expect(prisma.listing.updateMany).not.toHaveBeenCalled();
     });
 
@@ -1281,35 +1192,11 @@ describe('TransactionsService', () => {
         .mockResolvedValueOnce(cancelledTx)
         .mockResolvedValueOnce(cancelledTx)
         .mockResolvedValueOnce({ ...cancelledTx, meetupCode: null });
-      prisma.listing.updateMany.mockImplementation(async ({ where }: any) => (
-        where.AND?.some((part: any) => part.transactions?.none) ? { count: 0 } : { count: 1 }
-      ));
+      paymentsService.releaseListingIfUnowned.mockResolvedValueOnce({ count: 0 });
 
       await service.cancelReservation(buyer.clerkUserId, cancelledTx.id);
 
-      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: {
-          id: cancelledTx.listingId,
-          status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-          AND: [
-            {
-              transactions: {
-                none: {
-                  orderStatus: { in: ['PENDING_PAYMENT', 'PAID_PENDING_MEETUP', 'PENDING_MEETUP', 'MEETING_STARTED', 'COMPLETED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER'] },
-                },
-              },
-            },
-            {
-              transactions: {
-                some: {
-                  orderStatus: { in: ['CANCELLED', 'EXPIRED', 'REFUNDED'] },
-                },
-              },
-            },
-          ],
-        },
-        data: { status: 'ACTIVE' },
-      });
+      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(cancelledTx.listingId, cancelledTx.id);
     });
 
     it('refunds and clears PAID_HELD when authorization lands after cancel loaded an unpaid checkout', async () => {

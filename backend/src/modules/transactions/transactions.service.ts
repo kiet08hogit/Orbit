@@ -3,7 +3,7 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
 import { PrismaService } from '../../database/prisma.service';
 import { ChatGateway } from '../chat/chat.gateway';
-import { CLOSED_CHECKOUT_STATUSES, OCCUPYING_ORDER_STATUSES, PaymentsService } from '../payments/payments.service';
+import { OCCUPYING_ORDER_STATUSES, PaymentsService } from '../payments/payments.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import * as crypto from 'crypto';
 
@@ -175,32 +175,7 @@ export class TransactionsService {
                 meetupStatus: 'CANCELLED',
             }
         });
-        const listed = await this.paymentsService.listingHeldByUnreleasedClosedCheckout(transaction.listingId, transaction.id)
-            ? { count: 0 }
-            : await this.prisma.listing.updateMany({
-                where: {
-                    id: transaction.listingId,
-                    status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
-                    AND: [
-                        {
-                            transactions: {
-                                none: {
-                                    orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
-                                },
-                            },
-                        },
-                        {
-                            transactions: {
-                                some: {
-                                    orderStatus: { in: [...CLOSED_CHECKOUT_STATUSES] },
-                                },
-                            },
-                        },
-                    ],
-                },
-                data: { status: 'ACTIVE' }
-            });
-        if (listed.count === 1) await this.clearListingCache();
+        const listed = await this.paymentsService.releaseListingIfUnowned(transaction.listingId, transaction.id);
         const updated = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
 
         if (!alreadyReleased || listed.count === 1) {
@@ -232,13 +207,48 @@ export class TransactionsService {
         if (transaction.sellerId !== seller.id) throw new ForbiddenException('Not your transaction');
         if (transaction.paymentMethod !== 'DIRECT') throw new BadRequestException('Can only mark direct payments as sold manually');
 
-        const claimed = await this.prisma.transaction.updateMany({
-            where: {
-                id: transaction.id,
-                paymentMethod: 'DIRECT',
-                orderStatus: { in: ['PENDING_MEETUP', 'MEETING_STARTED', 'MEETUP_CONFIRMED'] },
-            },
-            data: { orderStatus: 'COMPLETED_BY_SELLER' },
+        const soldWhere = {
+            id: transaction.listingId,
+            status: 'RESERVED' as const,
+            AND: [
+                {
+                    transactions: {
+                        some: {
+                            id: transaction.id,
+                            orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
+                        },
+                    },
+                },
+                {
+                    transactions: {
+                        none: {
+                            id: { not: transaction.id },
+                            orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
+                        },
+                    },
+                },
+            ],
+        };
+
+        const claimed = await this.prisma.$transaction(async (tx) => {
+            const claimedSale = await tx.transaction.updateMany({
+                where: {
+                    id: transaction.id,
+                    paymentMethod: 'DIRECT',
+                    orderStatus: { in: ['PENDING_MEETUP', 'MEETING_STARTED', 'MEETUP_CONFIRMED'] },
+                },
+                data: { orderStatus: 'COMPLETED_BY_SELLER' },
+            });
+            if (claimedSale.count !== 1) return claimedSale;
+
+            const sold = await tx.listing.updateMany({
+                where: soldWhere,
+                data: { status: 'SOLD' },
+            });
+            if (sold.count !== 1) {
+                throw new InternalServerErrorException('Could not mark the listing sold. Please try again.');
+            }
+            return claimedSale;
         });
         if (claimed.count !== 1) {
             const current = await this.prisma.transaction.findUnique({
@@ -247,31 +257,13 @@ export class TransactionsService {
             if (current?.orderStatus !== 'COMPLETED_BY_SELLER') {
                 throw new BadRequestException('This reservation can no longer be marked as sold.');
             }
+        } else {
+            await this.clearListingCache();
+            return { success: true };
         }
 
         const sold = await this.prisma.listing.updateMany({
-            where: {
-                id: transaction.listingId,
-                status: 'RESERVED',
-                AND: [
-                    {
-                        transactions: {
-                            some: {
-                                id: transaction.id,
-                                orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
-                            },
-                        },
-                    },
-                    {
-                        transactions: {
-                            none: {
-                                id: { not: transaction.id },
-                                orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
-                            },
-                        },
-                    },
-                ],
-            },
+            where: soldWhere,
             data: { status: 'SOLD' },
         });
         if (sold.count === 1) await this.clearListingCache();

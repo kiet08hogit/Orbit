@@ -628,6 +628,26 @@ describe('PaymentsService', () => {
       expect(mockStripe.paymentIntents.create).not.toHaveBeenCalled();
     });
 
+    it('does not reopen a seller-set RESERVED listing after an earlier checkout already closed', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique.mockResolvedValue({ ...listing, status: 'RESERVED' });
+      prisma.listing.findMany.mockImplementation(async ({ where }: any) => (
+        where?.status === 'RESERVED'
+          ? [{ updatedAt: new Date('2026-01-02T00:00:00.000Z') }]
+          : [{ id: listing.id }]
+      ));
+      prisma.transaction.findMany.mockImplementation(async ({ where }: any) => (
+        where?.orderStatus?.in?.includes('CANCELLED')
+          ? [{ updatedAt: new Date('2026-01-01T00:00:00.000Z') }]
+          : []
+      ));
+
+      await expect(service.createPaymentIntent(buyer.clerkUserId, listing.id))
+        .rejects.toThrow('Listing is not active (Status: RESERVED)');
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+      expect(mockStripe.paymentIntents.create).not.toHaveBeenCalled();
+    });
+
     it('reuses the buyer\'s open PaymentIntent instead of creating another', async () => {
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.listing.findUnique.mockResolvedValueOnce({ ...listing, status: 'PENDING_PAYMENT' });
@@ -1138,7 +1158,14 @@ describe('PaymentsService', () => {
         },
         data: { paymentStatus: 'PAID_HELD', orderStatus: 'MEETING_STARTED' },
       });
-      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: listingOwnedWhere(heldTx.listingId, heldTx.id, { in: ['PENDING_PAYMENT', 'RESERVED'] }),
+        data: { status: 'SOLD' },
+      });
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: listingOwnedWhere(heldTx.listingId, heldTx.id, 'SOLD'),
+        data: { status: 'RESERVED' },
+      });
       consoleError.mockRestore();
     });
 
@@ -1163,7 +1190,14 @@ describe('PaymentsService', () => {
         },
         data: { paymentStatus: 'PAID_HELD', orderStatus: 'MEETING_STARTED' },
       });
-      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: listingOwnedWhere(heldTx.listingId, heldTx.id, { in: ['PENDING_PAYMENT', 'RESERVED'] }),
+        data: { status: 'SOLD' },
+      });
+      expect(prisma.listing.updateMany).not.toHaveBeenCalledWith({
+        where: listingOwnedWhere(heldTx.listingId, heldTx.id, 'SOLD'),
+        data: { status: 'RESERVED' },
+      });
       consoleError.mockRestore();
     });
 
@@ -1188,7 +1222,14 @@ describe('PaymentsService', () => {
         },
         data: { paymentStatus: 'PAID_HELD', orderStatus: 'MEETING_STARTED' },
       });
-      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: listingOwnedWhere(heldTx.listingId, heldTx.id, { in: ['PENDING_PAYMENT', 'RESERVED'] }),
+        data: { status: 'SOLD' },
+      });
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: listingOwnedWhere(heldTx.listingId, heldTx.id, 'SOLD'),
+        data: { status: 'RESERVED' },
+      });
       consoleError.mockRestore();
     });
 
@@ -1209,7 +1250,14 @@ describe('PaymentsService', () => {
         },
         data: { paymentStatus: 'PAID_HELD', orderStatus: 'MEETING_STARTED' },
       });
-      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: listingOwnedWhere(heldTx.listingId, heldTx.id, { in: ['PENDING_PAYMENT', 'RESERVED'] }),
+        data: { status: 'SOLD' },
+      });
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: listingOwnedWhere(heldTx.listingId, heldTx.id, 'SOLD'),
+        data: { status: 'RESERVED' },
+      });
     });
 
     it('keeps a claimed capture when a retry cannot read the PaymentIntent', async () => {
@@ -1230,7 +1278,14 @@ describe('PaymentsService', () => {
         },
         data: { paymentStatus: 'PAID_HELD', orderStatus: 'MEETING_STARTED' },
       });
-      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: listingOwnedWhere(heldTx.listingId, heldTx.id, { in: ['PENDING_PAYMENT', 'RESERVED'] }),
+        data: { status: 'SOLD' },
+      });
+      expect(prisma.listing.updateMany).not.toHaveBeenCalledWith({
+        where: listingOwnedWhere(heldTx.listingId, heldTx.id, 'SOLD'),
+        data: { status: 'RESERVED' },
+      });
       consoleError.mockRestore();
     });
 
@@ -1290,7 +1345,14 @@ describe('PaymentsService', () => {
         },
         data: { paymentStatus: 'PAID_HELD', orderStatus: 'MEETING_STARTED' },
       });
-      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: listingOwnedWhere(heldTx.listingId, heldTx.id, { in: ['PENDING_PAYMENT', 'RESERVED'] }),
+        data: { status: 'SOLD' },
+      });
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: listingOwnedWhere(heldTx.listingId, heldTx.id, 'SOLD'),
+        data: { status: 'RESERVED' },
+      });
       consoleError.mockRestore();
     });
 
@@ -1311,7 +1373,14 @@ describe('PaymentsService', () => {
           },
           data: { paymentStatus: 'PAID_HELD', orderStatus: 'MEETING_STARTED' },
         });
-        expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+        expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+          where: listingOwnedWhere(heldTx.listingId, heldTx.id, { in: ['PENDING_PAYMENT', 'RESERVED'] }),
+          data: { status: 'SOLD' },
+        });
+        expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+          where: listingOwnedWhere(heldTx.listingId, heldTx.id, 'SOLD'),
+          data: { status: 'RESERVED' },
+        });
         consoleError.mockRestore();
       },
     );
@@ -1331,7 +1400,14 @@ describe('PaymentsService', () => {
         },
         data: { paymentStatus: 'PAID_HELD', orderStatus: 'MEETING_STARTED' },
       });
-      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: listingOwnedWhere(heldTx.listingId, heldTx.id, { in: ['PENDING_PAYMENT', 'RESERVED'] }),
+        data: { status: 'SOLD' },
+      });
+      expect(prisma.listing.updateMany).not.toHaveBeenCalledWith({
+        where: listingOwnedWhere(heldTx.listingId, heldTx.id, 'SOLD'),
+        data: { status: 'RESERVED' },
+      });
       consoleError.mockRestore();
     });
 
@@ -1381,6 +1457,7 @@ describe('PaymentsService', () => {
       prisma.listing.findUnique.mockResolvedValueOnce({ id: heldTx.listingId, status: 'ACTIVE' });
 
       await expect(service.capturePaymentAndPayout(heldTx.id, heldTx.meetupCode)).rejects.toThrow('Could not mark the listing sold. Please try again.');
+      expect(mockStripe.paymentIntents.capture).not.toHaveBeenCalled();
     });
 
     it('does not mark SOLD a listing a later checkout now owns', async () => {
@@ -1409,7 +1486,9 @@ describe('PaymentsService', () => {
       prisma.transaction.findUnique.mockResolvedValueOnce(heldTx);
       mockStripe.paymentIntents.capture.mockResolvedValueOnce({ id: 'pi_1', status: 'succeeded' });
       const dbError = new Error('connection lost');
-      prisma.listing.updateMany.mockRejectedValueOnce(dbError);
+      prisma.listing.updateMany
+        .mockResolvedValueOnce({ count: 1 })
+        .mockRejectedValueOnce(dbError);
       const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
       const attempt = service.capturePaymentAndPayout(heldTx.id, heldTx.meetupCode);
@@ -2625,6 +2704,23 @@ describe('PaymentsService', () => {
         where: listingReleaseWhere(),
         select: { id: true },
       });
+      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('does not relist a seller-set RESERVED listing after an earlier checkout already closed', async () => {
+      prisma.listing.findMany.mockImplementation(async ({ where }: any) => (
+        where?.status === 'RESERVED'
+          ? [{ updatedAt: new Date('2026-01-02T00:00:00.000Z') }]
+          : [{ id: 'listing_1' }]
+      ));
+      prisma.transaction.findMany.mockImplementation(async ({ where }: any) => (
+        where?.orderStatus?.in?.includes('CANCELLED')
+          ? [{ updatedAt: new Date('2026-01-01T00:00:00.000Z') }]
+          : []
+      ));
+
+      await service.expireAbandonedCheckouts();
+
       expect(prisma.listing.updateMany).not.toHaveBeenCalled();
     });
 

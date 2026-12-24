@@ -198,8 +198,11 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         return true;
     }
 
-    private async releaseListingIfUnowned(listingId: string, exceptTransactionId?: string) {
+    async releaseListingIfUnowned(listingId: string, exceptTransactionId?: string) {
         if (await this.listingHeldByUnreleasedClosedCheckout(listingId, exceptTransactionId)) {
+            return { count: 0 };
+        }
+        if (await this.sellerHasReclaimedReservedListing(listingId)) {
             return { count: 0 };
         }
         const released = await this.prisma.listing.updateMany({
@@ -208,6 +211,28 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         });
         if (released.count > 0) await this.clearListingCache();
         return released;
+    }
+
+    private async sellerHasReclaimedReservedListing(listingId: string) {
+        const listings = await this.prisma.listing.findMany({
+            where: { id: listingId, status: 'RESERVED' },
+            select: { updatedAt: true },
+        });
+        const listing = listings[0];
+        if (!listing?.updatedAt) return false;
+
+        const closedCheckouts = await this.prisma.transaction.findMany({
+            where: {
+                listingId,
+                orderStatus: { in: [...CLOSED_CHECKOUT_STATUSES] },
+            },
+            orderBy: { updatedAt: 'desc' },
+            take: 1,
+            select: { updatedAt: true },
+        });
+        const closedCheckout = closedCheckouts[0];
+        if (!closedCheckout?.updatedAt) return false;
+        return listing.updatedAt.getTime() > closedCheckout.updatedAt.getTime();
     }
 
     async releaseStripePayment(transaction: { id: string; stripePaymentIntentId: string | null; paymentStatus: string }) {
@@ -435,6 +460,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             throw new BadRequestException('Payment is not currently held');
         }
 
+        try {
+            await this.markListingSold(transaction.listingId, transaction.stripePaymentIntentId, transaction.id);
+        } catch (error) {
+            await this.rollbackUncapturedClaim(transaction.id, transaction.listingId);
+            throw error;
+        }
+
         let captured: any;
         try {
             captured = await this.stripe.paymentIntents.capture(transaction.stripePaymentIntentId);
@@ -446,7 +478,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             } else if (!intent) {
                 throw new BadGatewayException('Could not capture the payment. Please try again.');
             } else {
-                await this.rollbackUncapturedClaim(transaction.id);
+                await this.rollbackUncapturedClaim(transaction.id, transaction.listingId);
                 throw new BadGatewayException('Could not capture the payment. Please try again.');
             }
         }
@@ -462,6 +494,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             throw new BadRequestException('No Stripe PaymentIntent associated');
         }
 
+        await this.markListingSold(transaction.listingId, transaction.stripePaymentIntentId, transaction.id);
+
         const intent = await this.retrievePaymentIntent(transaction.stripePaymentIntentId);
         if (!intent) {
             throw new BadGatewayException('Could not capture the payment. Please try again.');
@@ -469,9 +503,9 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
         let captured = intent;
         if (intent.status === 'requires_capture') {
-            captured = await this.captureHeldPaymentIntent(transaction.id, transaction.stripePaymentIntentId);
+            captured = await this.captureHeldPaymentIntent(transaction.id, transaction.listingId, transaction.stripePaymentIntentId);
         } else if (intent.status !== 'succeeded') {
-            await this.rollbackUncapturedClaim(transaction.id);
+            await this.rollbackUncapturedClaim(transaction.id, transaction.listingId);
             throw new BadRequestException('Payment is not currently held');
         }
 
@@ -479,8 +513,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         return { success: true, paymentIntent: captured };
     }
 
-    private async rollbackUncapturedClaim(transactionId: string) {
-        await this.prisma.transaction.updateMany({
+    private async rollbackUncapturedClaim(transactionId: string, listingId: string) {
+        const rolledBack = await this.prisma.transaction.updateMany({
             where: {
                 id: transactionId,
                 paymentStatus: 'RELEASED_TO_SELLER',
@@ -491,6 +525,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 orderStatus: 'MEETING_STARTED',
             },
         });
+        if (rolledBack.count !== 1) return;
+
+        const restored = await this.prisma.listing.updateMany({
+            where: this.listingOwnedBy(listingId, transactionId, ['SOLD']),
+            data: { status: 'RESERVED' },
+        });
+        if (restored.count === 1) await this.clearListingCache();
     }
 
     private async retrievePaymentIntent(paymentIntentId: string) {
@@ -506,7 +547,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         return status === 'succeeded' || status === 'requires_capture';
     }
 
-    private async captureHeldPaymentIntent(transactionId: string, paymentIntentId: string) {
+    private async captureHeldPaymentIntent(transactionId: string, listingId: string, paymentIntentId: string) {
         try {
             return await this.stripe.paymentIntents.capture(paymentIntentId);
         } catch (error: any) {
@@ -518,12 +559,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             if (!intent) {
                 throw new BadGatewayException('Could not capture the payment. Please try again.');
             }
-            await this.rollbackUncapturedClaim(transactionId);
+            await this.rollbackUncapturedClaim(transactionId, listingId);
             throw new BadGatewayException('Could not capture the payment. Please try again.');
         }
     }
 
-    private listingOwnedBy(listingId: string, transactionId: string, statuses: Array<'PENDING_PAYMENT' | 'RESERVED'>) {
+    private listingOwnedBy(listingId: string, transactionId: string, statuses: Array<'PENDING_PAYMENT' | 'RESERVED' | 'SOLD'>) {
         return {
             id: listingId,
             status: statuses.length === 1 ? statuses[0] : { in: statuses },
