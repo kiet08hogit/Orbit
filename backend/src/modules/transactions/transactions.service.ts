@@ -175,7 +175,10 @@ export class TransactionsService {
                 meetupStatus: 'CANCELLED',
             }
         });
-        const listed = await this.paymentsService.releaseListingIfUnowned(transaction.listingId, transaction.id);
+        const listed = await this.paymentsService.releaseListingIfUnowned(
+            transaction.listingId,
+            alreadyReleased ? undefined : transaction.id,
+        );
         const updated = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
 
         if (!alreadyReleased || listed.count === 1) {

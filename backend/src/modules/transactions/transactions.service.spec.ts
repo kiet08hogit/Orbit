@@ -1158,7 +1158,7 @@ describe('TransactionsService', () => {
         where: { id: refundedTx.id },
         data: expect.objectContaining({ orderStatus: 'REFUNDED', paymentStatus: 'UNPAID' }),
       });
-      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(refundedTx.listingId, refundedTx.id);
+      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(refundedTx.listingId, undefined);
       expect(result?.orderStatus).toBe('REFUNDED');
     });
 
@@ -1173,7 +1173,7 @@ describe('TransactionsService', () => {
 
       await service.cancelReservation(buyer.clerkUserId, cancelledTx.id);
 
-      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(cancelledTx.listingId, cancelledTx.id);
+      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(cancelledTx.listingId, undefined);
     });
 
     it('does not relist when a later completed sale still occupies the listing', async () => {
@@ -1188,7 +1188,7 @@ describe('TransactionsService', () => {
 
       await service.cancelReservation(buyer.clerkUserId, cancelledTx.id);
 
-      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(cancelledTx.listingId, cancelledTx.id);
+      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(cancelledTx.listingId, undefined);
     });
 
     it('does not relist when a closed checkout still holds an unreleased PaymentIntent', async () => {
@@ -1203,7 +1203,7 @@ describe('TransactionsService', () => {
 
       await service.cancelReservation(buyer.clerkUserId, cancelledTx.id);
 
-      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(cancelledTx.listingId, cancelledTx.id);
+      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(cancelledTx.listingId, undefined);
       expect(prisma.listing.updateMany).not.toHaveBeenCalled();
     });
 
@@ -1219,7 +1219,7 @@ describe('TransactionsService', () => {
 
       await service.cancelReservation(buyer.clerkUserId, cancelledTx.id);
 
-      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(cancelledTx.listingId, cancelledTx.id);
+      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(cancelledTx.listingId, undefined);
     });
 
     it('refunds and clears PAID_HELD when authorization lands after cancel loaded an unpaid checkout', async () => {
