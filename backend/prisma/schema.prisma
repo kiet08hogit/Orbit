@@ -209,6 +209,7 @@ model Transaction {
   meetupStatus          MeetupStatus  @default(NONE)
   meetupTime            DateTime?
   listingHoldReleasedAt DateTime?
+  stripeReleasedAt      DateTime?
   buyer                 User          @relation("BuyerTransactions", fields: [buyerId], references: [id])
   listing               Listing       @relation(fields: [listingId], references: [id])
   seller                User          @relation("SellerTransactions", fields: [sellerId], references: [id])

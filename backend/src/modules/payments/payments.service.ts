@@ -140,6 +140,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 paymentMethod: 'STRIPE',
                 orderStatus: { in: [...CLOSED_CHECKOUT_STATUSES] },
                 stripePaymentIntentId: { not: null },
+                stripeReleasedAt: null,
                 OR: [
                     { listing: { status: { in: [...RELEASABLE_LISTING_STATUSES] } } },
                     { listing: { status: 'ACTIVE' } },
@@ -215,6 +216,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 paymentMethod: 'STRIPE',
                 orderStatus: { in: [...CLOSED_CHECKOUT_STATUSES] },
                 stripePaymentIntentId: { not: null },
+                stripeReleasedAt: null,
                 ...(exceptTransactionId ? { id: { not: exceptTransactionId } } : {}),
             },
         });
@@ -234,6 +236,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 listingId,
                 orderStatus: 'EXPIRED',
                 stripePaymentIntentId: { not: null },
+                stripeReleasedAt: null,
             },
         });
         for (const transaction of expired) {
@@ -315,9 +318,18 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         return closed.claimed;
     }
 
-    async releaseStripePayment(transaction: { id: string; stripePaymentIntentId: string | null; paymentStatus: string }) {
+    async releaseStripePayment(transaction: {
+        id: string;
+        stripePaymentIntentId: string | null;
+        paymentStatus: string;
+        stripeReleasedAt?: Date | null;
+        orderStatus?: string;
+    }) {
         if (!transaction.stripePaymentIntentId) {
             return { released: false };
+        }
+        if (transaction.stripeReleasedAt) {
+            return { released: true, refunded: transaction.orderStatus === 'REFUNDED' };
         }
 
         let intent: any;
@@ -339,6 +351,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                     await this.stripe.refunds.create({ payment_intent: transaction.stripePaymentIntentId });
                 }
                 await this.clearHeldPaymentStatus(transaction.id);
+                await this.markStripeReleased(transaction.id);
                 return { released: true, refunded: true };
             }
 
@@ -354,6 +367,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                         await this.stripe.refunds.create({ payment_intent: transaction.stripePaymentIntentId });
                     }
                     await this.clearHeldPaymentStatus(transaction.id);
+                    await this.markStripeReleased(transaction.id);
                     return { released: true, refunded: true };
                 }
                 if (latest.status !== 'canceled') {
@@ -361,6 +375,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 }
             }
             await this.clearHeldPaymentStatus(transaction.id);
+            await this.markStripeReleased(transaction.id);
             return { released: true, refunded: false };
         } catch (error: any) {
             try {
@@ -369,10 +384,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 });
                 if (latest.status === 'succeeded' && this.intentIsFullyRefunded(latest)) {
                     await this.clearHeldPaymentStatus(transaction.id);
+                    await this.markStripeReleased(transaction.id);
                     return { released: true, refunded: true };
                 }
                 if (latest.status === 'canceled') {
                     await this.clearHeldPaymentStatus(transaction.id);
+                    await this.markStripeReleased(transaction.id);
                     return { released: true, refunded: false };
                 }
             } catch {
@@ -386,6 +403,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         await this.prisma.transaction.updateMany({
             where: { id: transactionId, paymentStatus: 'PAID_HELD' },
             data: { paymentStatus: 'UNPAID' },
+        });
+    }
+
+    private async markStripeReleased(transactionId: string) {
+        await this.prisma.transaction.updateMany({
+            where: { id: transactionId, stripeReleasedAt: null },
+            data: { stripeReleasedAt: new Date() },
         });
     }
 
@@ -747,7 +771,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         const checkout = await this.prisma.transaction.findUnique({
             where: { id: transactionId },
         });
-        if (!checkout?.stripePaymentIntentId) return false;
+        if (!checkout?.stripePaymentIntentId || checkout.stripeReleasedAt) return false;
 
         const intent = await this.retrievePaymentIntent(checkout.stripePaymentIntentId);
         return this.intentStillHoldsListing(intent);
@@ -1270,7 +1294,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             where: { id: current.id },
         }) ?? current;
 
-        if (claimedCheckout.stripePaymentIntentId) {
+        if (claimedCheckout.stripePaymentIntentId && !claimedCheckout.stripeReleasedAt) {
             const intent = await this.retrievePaymentIntent(claimedCheckout.stripePaymentIntentId);
             if (!intent) {
                 if (requireStripeState) {
@@ -1283,7 +1307,9 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 if (await this.finishLateAuthorization(claimedCheckout) === 'completed') {
                     return;
                 }
-            } else if (intent.status !== 'canceled') {
+            } else if (intent.status === 'canceled') {
+                await this.markStripeReleased(claimedCheckout.id);
+            } else {
                 const released = await this.releaseStripePayment(claimedCheckout);
                 if (!released.released) {
                     const latest = await this.retrievePaymentIntent(claimedCheckout.stripePaymentIntentId);
