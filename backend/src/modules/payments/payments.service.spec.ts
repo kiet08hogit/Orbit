@@ -787,7 +787,17 @@ describe('PaymentsService', () => {
         .mockResolvedValueOnce({ id: buyer.id, name: 'Alex' });
       prisma.listing.findUnique
         .mockResolvedValueOnce({ ...listing, status: 'PENDING_PAYMENT' })
+        .mockResolvedValueOnce({ id: listing.id, status: 'RESERVED' })
         .mockResolvedValueOnce({ id: listing.id, title: 'Desk lamp' });
+      prisma.transaction.findUnique.mockResolvedValue({
+        id: 'tx_paid',
+        buyerId: buyer.id,
+        sellerId: listing.sellerId,
+        listingId: listing.id,
+        stripePaymentIntentId: 'pi_open',
+        orderStatus: 'MEETING_STARTED',
+        paymentStatus: 'PAID_HELD',
+      });
       prisma.transaction.findFirst
         .mockResolvedValueOnce(null)
         .mockResolvedValueOnce({
@@ -798,7 +808,8 @@ describe('PaymentsService', () => {
           stripePaymentIntentId: 'pi_open',
           orderStatus: 'MEETING_STARTED',
           paymentStatus: 'PAID_HELD',
-        });
+        })
+        .mockResolvedValue({ id: 'tx_paid' });
       mockStripe.paymentIntents.retrieve.mockResolvedValueOnce({
         id: 'pi_open',
         status: 'requires_capture',
@@ -826,7 +837,17 @@ describe('PaymentsService', () => {
       prisma.listing.findUnique
         .mockResolvedValueOnce({ ...listing, status: 'RESERVED' })
         .mockResolvedValueOnce({ id: listing.id, status: 'RESERVED' })
+        .mockResolvedValueOnce({ id: listing.id, status: 'RESERVED' })
         .mockResolvedValueOnce({ id: listing.id, title: 'Desk lamp' });
+      prisma.transaction.findUnique.mockResolvedValue({
+        id: 'tx_paid',
+        buyerId: buyer.id,
+        sellerId: listing.sellerId,
+        listingId: listing.id,
+        stripePaymentIntentId: 'pi_open',
+        orderStatus: 'PAID_PENDING_MEETUP',
+        paymentStatus: 'PAID_HELD',
+      });
       prisma.transaction.findFirst
         .mockResolvedValueOnce(null)
         .mockResolvedValueOnce({
@@ -838,7 +859,7 @@ describe('PaymentsService', () => {
           orderStatus: 'PAID_PENDING_MEETUP',
           paymentStatus: 'PAID_HELD',
         })
-        .mockResolvedValueOnce({ id: 'tx_paid' });
+        .mockResolvedValue({ id: 'tx_paid' });
       mockStripe.paymentIntents.retrieve.mockResolvedValueOnce({
         id: 'pi_open',
         status: 'requires_capture',
@@ -1441,11 +1462,16 @@ describe('PaymentsService', () => {
         type: 'payment_intent.amount_capturable_updated',
         data: { object: { id: 'pi_1' } },
       });
-      prisma.transaction.findUnique.mockResolvedValueOnce(tx);
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(tx)
+        .mockResolvedValue({ ...tx, orderStatus: 'PAID_PENDING_MEETUP', paymentStatus: 'PAID_HELD' });
+      prisma.transaction.findFirst.mockResolvedValue({ id: tx.id });
       prisma.conversation.findFirst.mockResolvedValueOnce(null);
       prisma.conversation.create.mockResolvedValueOnce({ id: 'conv_1' });
       prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db', name: 'Alex' });
-      prisma.listing.findUnique.mockResolvedValueOnce({ id: 'listing_1', title: 'Desk lamp' });
+      prisma.listing.findUnique
+        .mockResolvedValueOnce({ id: 'listing_1', status: 'RESERVED' })
+        .mockResolvedValueOnce({ id: 'listing_1', title: 'Desk lamp' });
 
       await service.handleWebhook('sig', body);
 
@@ -1471,10 +1497,15 @@ describe('PaymentsService', () => {
         type: 'payment_intent.amount_capturable_updated',
         data: { object: { id: 'pi_1' } },
       });
-      prisma.transaction.findUnique.mockResolvedValueOnce(tx);
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(tx)
+        .mockResolvedValue({ ...tx, orderStatus: 'PAID_PENDING_MEETUP', paymentStatus: 'PAID_HELD' });
+      prisma.transaction.findFirst.mockResolvedValue({ id: tx.id });
       prisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv_existing' });
       prisma.user.findUnique.mockResolvedValueOnce(null);
-      prisma.listing.findUnique.mockResolvedValueOnce(null);
+      prisma.listing.findUnique
+        .mockResolvedValueOnce({ id: 'listing_1', status: 'RESERVED' })
+        .mockResolvedValueOnce(null);
 
       await service.handleWebhook('sig', body);
 
@@ -1589,10 +1620,13 @@ describe('PaymentsService', () => {
         type: 'payment_intent.amount_capturable_updated',
         data: { object: { id: 'pi_1' } },
       });
-      prisma.transaction.findUnique.mockResolvedValueOnce({ ...tx, orderStatus: 'MEETING_STARTED', paymentStatus: 'PAID_HELD' });
+      prisma.transaction.findUnique.mockResolvedValue({ ...tx, orderStatus: 'MEETING_STARTED', paymentStatus: 'PAID_HELD' });
+      prisma.transaction.findFirst.mockResolvedValue({ id: tx.id });
       prisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv_existing' });
       prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db', name: 'Alex' });
-      prisma.listing.findUnique.mockResolvedValueOnce({ id: 'listing_1', title: 'Desk lamp' });
+      prisma.listing.findUnique
+        .mockResolvedValueOnce({ id: 'listing_1', status: 'RESERVED' })
+        .mockResolvedValueOnce({ id: 'listing_1', title: 'Desk lamp' });
 
       await service.handleWebhook('sig', body);
 
@@ -1638,8 +1672,9 @@ describe('PaymentsService', () => {
       prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
       prisma.listing.findUnique
         .mockResolvedValueOnce({ id: tx.listingId, status: 'RESERVED' })
+        .mockResolvedValueOnce({ id: tx.listingId, status: 'RESERVED' })
         .mockResolvedValueOnce({ id: tx.listingId, title: 'Desk lamp' });
-      prisma.transaction.findFirst.mockResolvedValueOnce({ id: tx.id });
+      prisma.transaction.findFirst.mockResolvedValue({ id: tx.id });
       prisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv_existing' });
       prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db', name: 'Alex' });
 
@@ -1663,11 +1698,15 @@ describe('PaymentsService', () => {
       });
       prisma.transaction.findUnique
         .mockResolvedValueOnce(tx)
-        .mockResolvedValueOnce({ ...tx, orderStatus: 'MEETING_STARTED', paymentStatus: 'PAID_HELD' });
+        .mockResolvedValueOnce({ ...tx, orderStatus: 'MEETING_STARTED', paymentStatus: 'PAID_HELD' })
+        .mockResolvedValue({ ...tx, orderStatus: 'MEETING_STARTED', paymentStatus: 'PAID_HELD' });
+      prisma.transaction.findFirst.mockResolvedValue({ id: tx.id });
       prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
       prisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv_existing' });
       prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db', name: 'Alex' });
-      prisma.listing.findUnique.mockResolvedValueOnce({ id: 'listing_1', title: 'Desk lamp' });
+      prisma.listing.findUnique
+        .mockResolvedValueOnce({ id: 'listing_1', status: 'RESERVED' })
+        .mockResolvedValueOnce({ id: 'listing_1', title: 'Desk lamp' });
 
       await service.handleWebhook('sig', body);
 
@@ -1684,10 +1723,13 @@ describe('PaymentsService', () => {
         type: 'payment_intent.amount_capturable_updated',
         data: { object: { id: 'pi_1' } },
       });
-      prisma.transaction.findUnique.mockResolvedValueOnce({ ...tx, orderStatus: 'PAID_PENDING_MEETUP', paymentStatus: 'PAID_HELD' });
+      prisma.transaction.findUnique.mockResolvedValue({ ...tx, orderStatus: 'PAID_PENDING_MEETUP', paymentStatus: 'PAID_HELD' });
+      prisma.transaction.findFirst.mockResolvedValue({ id: tx.id });
       prisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv_existing' });
       prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db', name: 'Alex' });
-      prisma.listing.findUnique.mockResolvedValueOnce({ id: 'listing_1', title: 'Desk lamp' });
+      prisma.listing.findUnique
+        .mockResolvedValueOnce({ id: 'listing_1', status: 'RESERVED' })
+        .mockResolvedValueOnce({ id: 'listing_1', title: 'Desk lamp' });
 
       await service.handleWebhook('sig', body);
 
@@ -1725,8 +1767,9 @@ describe('PaymentsService', () => {
       prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
       prisma.listing.findUnique
         .mockResolvedValueOnce({ id: tx.listingId, status: 'RESERVED' })
+        .mockResolvedValueOnce({ id: tx.listingId, status: 'RESERVED' })
         .mockResolvedValueOnce({ id: tx.listingId, title: 'Desk lamp' });
-      prisma.transaction.findFirst.mockResolvedValueOnce({ id: tx.id });
+      prisma.transaction.findFirst.mockResolvedValue({ id: tx.id });
       prisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv_existing' });
       prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db', name: 'Alex' });
 
@@ -1740,6 +1783,28 @@ describe('PaymentsService', () => {
           content: 'I have reserved this item with a Protected Payment via Orbit Escrow!',
         }),
       });
+    });
+
+    it('does not announce a reservation when cancel closes the checkout after the listing is reserved', async () => {
+      mockStripe.webhooks.constructEvent.mockReturnValueOnce({
+        type: 'payment_intent.amount_capturable_updated',
+        data: { object: { id: 'pi_1' } },
+      });
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(tx)
+        .mockResolvedValue({ ...tx, orderStatus: 'REFUNDED', paymentStatus: 'PAID_HELD' });
+      prisma.listing.findUnique.mockResolvedValue({ id: tx.listingId, status: 'ACTIVE' });
+      prisma.transaction.findFirst.mockResolvedValue(null);
+
+      await service.handleWebhook('sig', body);
+
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: listingOwnedWhere(tx.listingId, tx.id, 'PENDING_PAYMENT'),
+        data: { status: 'RESERVED' },
+      });
+      expect(notificationsService.createNotification).not.toHaveBeenCalled();
+      expect(prisma.message.create).not.toHaveBeenCalled();
+      expect(mockStripe.paymentIntents.cancel).not.toHaveBeenCalled();
     });
 
     it('does not notify a reservation when the listing write did not take', async () => {
@@ -2075,6 +2140,7 @@ describe('PaymentsService', () => {
       prisma.listing.updateMany.mockResolvedValueOnce({ count: 0 });
       prisma.listing.findUnique
         .mockResolvedValueOnce({ id: staleTx.listingId, status: 'RESERVED' })
+        .mockResolvedValueOnce({ id: staleTx.listingId, status: 'RESERVED' })
         .mockResolvedValueOnce({ id: staleTx.listingId, title: 'Desk lamp' });
       prisma.transaction.findFirst.mockResolvedValue({ id: staleTx.id });
       prisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv_existing' });
@@ -2127,6 +2193,7 @@ describe('PaymentsService', () => {
         .mockResolvedValueOnce({ ...tx, orderStatus: 'EXPIRED' })
         .mockResolvedValue({ ...tx, orderStatus: 'PAID_PENDING_MEETUP', paymentStatus: 'PAID_HELD' });
       prisma.listing.findUnique
+        .mockResolvedValueOnce({ id: tx.listingId, status: 'RESERVED' })
         .mockResolvedValueOnce({ id: tx.listingId, status: 'RESERVED' })
         .mockResolvedValueOnce({ id: tx.listingId, status: 'RESERVED' })
         .mockResolvedValueOnce({ id: tx.listingId, title: 'Desk lamp' });
