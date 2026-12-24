@@ -234,10 +234,16 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         }
         await this.markClosedCheckoutHoldsReleasedOnFreeListings(listingId);
         const released = await this.prisma.$transaction(async (tx) => {
-            const result = await tx.listing.updateMany({
+            let result = await tx.listing.updateMany({
                 where: this.listingReleaseWhere(listingId),
                 data: { status: 'ACTIVE' },
             });
+            if (result.count === 0 && exceptTransactionId) {
+                result = await tx.listing.updateMany({
+                    where: this.ownedReservedHoldWhere(listingId, exceptTransactionId),
+                    data: { status: 'ACTIVE' },
+                });
+            }
             if (result.count > 0) {
                 await tx.transaction.updateMany({
                     where: {
@@ -1017,25 +1023,37 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                     },
                 },
                 {
-                    OR: [
-                        {
-                            status: 'PENDING_PAYMENT' as const,
-                            transactions: {
-                                some: {
-                                    orderStatus: { in: [...CLOSED_CHECKOUT_STATUSES] },
-                                },
-                            },
+                    status: 'PENDING_PAYMENT' as const,
+                    transactions: {
+                        some: {
+                            orderStatus: { in: [...CLOSED_CHECKOUT_STATUSES] },
                         },
-                        {
-                            status: 'RESERVED' as const,
-                            transactions: {
-                                some: {
-                                    orderStatus: { in: [...CLOSED_CHECKOUT_STATUSES] },
-                                    listingHoldReleasedAt: null,
-                                },
-                            },
+                    },
+                },
+            ],
+        };
+    }
+
+    private ownedReservedHoldWhere(listingId: string, checkoutId: string) {
+        return {
+            id: listingId,
+            status: 'RESERVED' as const,
+            AND: [
+                {
+                    transactions: {
+                        none: {
+                            orderStatus: { in: [...OCCUPYING_ORDER_STATUSES] },
                         },
-                    ],
+                    },
+                },
+                {
+                    transactions: {
+                        some: {
+                            id: checkoutId,
+                            orderStatus: { in: [...CLOSED_CHECKOUT_STATUSES] },
+                            listingHoldReleasedAt: null,
+                        },
+                    },
                 },
             ],
         };

@@ -46,25 +46,37 @@ function listingReleaseWhere(listingId?: string) {
         },
       },
       {
-        OR: [
-          {
-            status: 'PENDING_PAYMENT',
-            transactions: {
-              some: {
-                orderStatus: { in: CLOSED_CHECKOUT_STATUSES },
-              },
-            },
+        status: 'PENDING_PAYMENT',
+        transactions: {
+          some: {
+            orderStatus: { in: CLOSED_CHECKOUT_STATUSES },
           },
-          {
-            status: 'RESERVED',
-            transactions: {
-              some: {
-                orderStatus: { in: CLOSED_CHECKOUT_STATUSES },
-                listingHoldReleasedAt: null,
-              },
-            },
+        },
+      },
+    ],
+  };
+}
+
+function ownedReservedHoldWhere(listingId: string, checkoutId: string) {
+  return {
+    id: listingId,
+    status: 'RESERVED',
+    AND: [
+      {
+        transactions: {
+          none: {
+            orderStatus: { in: OCCUPYING_ORDER_STATUSES },
           },
-        ],
+        },
+      },
+      {
+        transactions: {
+          some: {
+            id: checkoutId,
+            orderStatus: { in: CLOSED_CHECKOUT_STATUSES },
+            listingHoldReleasedAt: null,
+          },
+        },
       },
     ],
   };
@@ -86,12 +98,14 @@ function installHoldReleaseState(prisma: any, state: {
 }) {
   const listingIsHeld = () => state.listingStatus === 'PENDING_PAYMENT' || state.listingStatus === 'RESERVED';
   const checkoutClosed = () => CLOSED_CHECKOUT_STATUSES.includes(state.checkout.orderStatus);
-  const canRelist = () => {
-    if (!checkoutClosed()) return false;
-    if (state.listingStatus === 'PENDING_PAYMENT') return true;
-    if (state.listingStatus === 'RESERVED') return state.checkout.listingHoldReleasedAt == null;
-    return false;
-  };
+  const canRelistPending = () => checkoutClosed() && state.listingStatus === 'PENDING_PAYMENT';
+  const canRelistOwnedReserved = (where: any) => (
+    checkoutClosed()
+    && state.listingStatus === 'RESERVED'
+    && state.checkout.listingHoldReleasedAt == null
+    && where?.status === 'RESERVED'
+    && where?.AND?.some((part: any) => part.transactions?.some?.id === state.checkout.id)
+  );
 
   prisma.listing.findUnique.mockImplementation(async () => ({
     ...(state.listing ?? {}),
@@ -99,10 +113,10 @@ function installHoldReleaseState(prisma: any, state: {
     status: state.listingStatus,
   }));
   prisma.listing.findMany.mockImplementation(async () => (
-    canRelist() ? [{ id: state.listingId }] : []
+    canRelistPending() ? [{ id: state.listingId }] : []
   ));
-  prisma.listing.updateMany.mockImplementation(async ({ data }: any) => {
-    if (data?.status === 'ACTIVE' && canRelist()) {
+  prisma.listing.updateMany.mockImplementation(async ({ where, data }: any) => {
+    if (data?.status === 'ACTIVE' && (canRelistPending() || canRelistOwnedReserved(where))) {
       state.listingStatus = 'ACTIVE';
       return { count: 1 };
     }
@@ -777,7 +791,31 @@ describe('PaymentsService', () => {
       expect(mockStripe.paymentIntents.create).not.toHaveBeenCalled();
     });
 
-    it('relists a leftover unstamped RESERVED hold and lets the buyer start checkout', async () => {
+    it('does not reopen an unstamped RESERVED listing after the seller returned it to ACTIVE then reserved it again', async () => {
+      const state = {
+        listingId: listing.id,
+        listingStatus: 'ACTIVE',
+        listing,
+        checkout: {
+          id: 'tx_closed',
+          listingId: listing.id,
+          orderStatus: 'CANCELLED',
+          paymentMethod: 'DIRECT',
+          stripePaymentIntentId: null,
+          listingHoldReleasedAt: null as Date | null,
+        },
+      };
+      prisma.user.findUnique.mockResolvedValue(buyer);
+      installHoldReleaseState(prisma, state);
+
+      state.listingStatus = 'RESERVED';
+      await expect(service.createPaymentIntent(buyer.clerkUserId, listing.id))
+        .rejects.toThrow('Listing is not active (Status: RESERVED)');
+      expect(state.listingStatus).toBe('RESERVED');
+      expect(mockStripe.paymentIntents.create).not.toHaveBeenCalled();
+    });
+
+    it('does not reopen a migrate-time seller-RESERVED listing with a historical unstamped closed checkout', async () => {
       const state = {
         listingId: listing.id,
         listingStatus: 'RESERVED',
@@ -792,14 +830,12 @@ describe('PaymentsService', () => {
         },
       };
       prisma.user.findUnique.mockResolvedValue(buyer);
-      prisma.offer.findFirst.mockResolvedValue(null);
-      mockStripe.paymentIntents.create.mockResolvedValueOnce({ id: 'pi_1', client_secret: 'secret_1' });
       installHoldReleaseState(prisma, state);
 
-      const result = await service.createPaymentIntent(buyer.clerkUserId, listing.id);
-
-      expect(result).toEqual({ clientSecret: 'secret_1', paymentIntentId: 'pi_1' });
-      expect(state.checkout.listingHoldReleasedAt).toEqual(expect.any(Date));
+      await expect(service.createPaymentIntent(buyer.clerkUserId, listing.id))
+        .rejects.toThrow('Listing is not active (Status: RESERVED)');
+      expect(state.listingStatus).toBe('RESERVED');
+      expect(mockStripe.paymentIntents.create).not.toHaveBeenCalled();
     });
 
     it('reuses the buyer\'s open PaymentIntent instead of creating another', async () => {
@@ -2844,45 +2880,51 @@ describe('PaymentsService', () => {
       });
     });
 
-    it('relists a leftover RESERVED hold that never returned to ACTIVE', async () => {
-      prisma.listing.findUnique.mockResolvedValue({ id: 'listing_direct', status: 'RESERVED' });
-      prisma.transaction.findMany.mockResolvedValue([]);
-
-      await service.releaseListingIfUnowned('listing_direct');
-
-      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: listingReleaseWhere('listing_direct'),
-        data: { status: 'ACTIVE' },
-      });
-      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
-        where: {
+    it('relists a leftover RESERVED hold on the close that still owns it', async () => {
+      const state = {
+        listingId: 'listing_direct',
+        listingStatus: 'RESERVED',
+        checkout: {
+          id: 'tx_closed',
           listingId: 'listing_direct',
-          orderStatus: { in: CLOSED_CHECKOUT_STATUSES },
-          listingHoldReleasedAt: null,
+          orderStatus: 'CANCELLED',
+          paymentMethod: 'DIRECT',
+          stripePaymentIntentId: null,
+          listingHoldReleasedAt: null as Date | null,
         },
-        data: { listingHoldReleasedAt: expect.any(Date) },
+      };
+      installHoldReleaseState(prisma, state);
+
+      const result = await service.releaseListingIfUnowned('listing_direct', 'tx_closed');
+
+      expect(result).toEqual({ count: 1 });
+      expect(state.listingStatus).toBe('ACTIVE');
+      expect(state.checkout.listingHoldReleasedAt).toEqual(expect.any(Date));
+      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
+        where: ownedReservedHoldWhere('listing_direct', 'tx_closed'),
+        data: { status: 'ACTIVE' },
       });
     });
 
-    it('relists a leftover RESERVED hold on cancel retry', async () => {
-      prisma.listing.findUnique.mockResolvedValue({ id: 'listing_1', status: 'RESERVED' });
-      prisma.transaction.findMany.mockResolvedValue([]);
+    it('leaves an unproven leftover RESERVED hold untouched on cancel retry', async () => {
+      const state = {
+        listingId: 'listing_1',
+        listingStatus: 'RESERVED',
+        checkout: {
+          id: 'tx_closed',
+          listingId: 'listing_1',
+          orderStatus: 'CANCELLED',
+          paymentMethod: 'DIRECT',
+          stripePaymentIntentId: null,
+          listingHoldReleasedAt: null as Date | null,
+        },
+      };
+      installHoldReleaseState(prisma, state);
 
       const result = await service.releaseListingIfUnowned('listing_1');
 
-      expect(result).toEqual({ count: 1 });
-      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: listingReleaseWhere('listing_1'),
-        data: { status: 'ACTIVE' },
-      });
-      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
-        where: {
-          listingId: 'listing_1',
-          orderStatus: { in: CLOSED_CHECKOUT_STATUSES },
-          listingHoldReleasedAt: null,
-        },
-        data: { listingHoldReleasedAt: expect.any(Date) },
-      });
+      expect(result).toEqual({ count: 0 });
+      expect(state.listingStatus).toBe('RESERVED');
     });
 
     it('does not relist a seller-set RESERVED listing that has no checkout', async () => {
@@ -2896,90 +2938,88 @@ describe('PaymentsService', () => {
     });
 
     it('does not relist a seller-set RESERVED listing after that earlier release', async () => {
-      prisma.listing.findUnique.mockResolvedValue({ id: 'listing_1', status: 'RESERVED' });
-      prisma.transaction.findMany.mockResolvedValue([]);
-      prisma.listing.updateMany.mockImplementation(async ({ where, data }: any) => {
-        if (data?.status !== 'ACTIVE') return { count: 1 };
-        const reservedNeedsUnreleasedHold = where.AND?.some((part: any) => (
-          part.OR?.some((clause: any) => (
-            clause.status === 'RESERVED'
-            && clause.transactions?.some?.listingHoldReleasedAt === null
-          ))
-        ));
-        return { count: reservedNeedsUnreleasedHold ? 0 : 1 };
-      });
+      const state = {
+        listingId: 'listing_1',
+        listingStatus: 'RESERVED',
+        checkout: {
+          id: 'tx_closed',
+          listingId: 'listing_1',
+          orderStatus: 'CANCELLED',
+          paymentMethod: 'DIRECT',
+          stripePaymentIntentId: null,
+          listingHoldReleasedAt: new Date() as Date | null,
+        },
+      };
+      installHoldReleaseState(prisma, state);
 
       const result = await service.releaseListingIfUnowned('listing_1');
 
       expect(result).toEqual({ count: 0 });
-      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: listingReleaseWhere('listing_1'),
-        data: { status: 'ACTIVE' },
-      });
-      expect(prisma.transaction.updateMany).not.toHaveBeenCalledWith({
-        where: {
-          listingId: 'listing_1',
-          orderStatus: { in: CLOSED_CHECKOUT_STATUSES },
-          listingHoldReleasedAt: null,
-        },
-        data: { listingHoldReleasedAt: expect.any(Date) },
-      });
+      expect(state.listingStatus).toBe('RESERVED');
     });
 
     it('does not relist a seller-set RESERVED listing when a cancel retry rewrites the closed checkout', async () => {
-      prisma.listing.findUnique.mockResolvedValue({ id: 'listing_1', status: 'RESERVED' });
-      prisma.transaction.findMany.mockResolvedValue([]);
-      prisma.listing.updateMany.mockImplementation(async ({ where, data }: any) => {
-        if (data?.status !== 'ACTIVE') return { count: 1 };
-        const reservedNeedsUnreleasedHold = where.AND?.some((part: any) => (
-          part.OR?.some((clause: any) => (
-            clause.status === 'RESERVED'
-            && clause.transactions?.some?.listingHoldReleasedAt === null
-          ))
-        ));
-        return { count: reservedNeedsUnreleasedHold ? 0 : 1 };
-      });
+      const state = {
+        listingId: 'listing_1',
+        listingStatus: 'RESERVED',
+        checkout: {
+          id: 'tx_closed',
+          listingId: 'listing_1',
+          orderStatus: 'CANCELLED',
+          paymentMethod: 'DIRECT',
+          stripePaymentIntentId: null,
+          listingHoldReleasedAt: new Date() as Date | null,
+        },
+      };
+      installHoldReleaseState(prisma, state);
 
       const result = await service.releaseListingIfUnowned('listing_1');
 
       expect(result).toEqual({ count: 0 });
+      expect(state.listingStatus).toBe('RESERVED');
     });
 
     it('does not relist a seller-set RESERVED listing after cache clear failed on an earlier release', async () => {
-      prisma.listing.findUnique.mockResolvedValue({ id: 'listing_1', status: 'RESERVED' });
-      prisma.transaction.findMany.mockResolvedValue([]);
-      prisma.listing.updateMany.mockImplementation(async ({ where, data }: any) => {
-        if (data?.status !== 'ACTIVE') return { count: 1 };
-        const reservedNeedsUnreleasedHold = where.AND?.some((part: any) => (
-          part.OR?.some((clause: any) => (
-            clause.status === 'RESERVED'
-            && clause.transactions?.some?.listingHoldReleasedAt === null
-          ))
-        ));
-        return { count: reservedNeedsUnreleasedHold ? 0 : 1 };
-      });
+      const state = {
+        listingId: 'listing_1',
+        listingStatus: 'RESERVED',
+        checkout: {
+          id: 'tx_closed',
+          listingId: 'listing_1',
+          orderStatus: 'CANCELLED',
+          paymentMethod: 'DIRECT',
+          stripePaymentIntentId: null,
+          listingHoldReleasedAt: new Date() as Date | null,
+        },
+      };
+      installHoldReleaseState(prisma, state);
 
       const result = await service.releaseListingIfUnowned('listing_1');
 
       expect(result).toEqual({ count: 0 });
+      expect(state.listingStatus).toBe('RESERVED');
     });
 
-    it('relists a leftover RESERVED hold after the seller later edits the listing', async () => {
-      prisma.listing.findMany.mockResolvedValue([{ id: 'listing_1' }]);
-      prisma.listing.findUnique.mockResolvedValue({
-        id: 'listing_1',
-        status: 'RESERVED',
-        title: 'Edited lamp',
-        price: 40,
-      });
-      prisma.transaction.findMany.mockResolvedValue([]);
+    it('leaves an unproven RESERVED listing untouched after the seller later edits it', async () => {
+      const state = {
+        listingId: 'listing_1',
+        listingStatus: 'RESERVED',
+        listing: { title: 'Edited lamp', price: 40 },
+        checkout: {
+          id: 'tx_closed',
+          listingId: 'listing_1',
+          orderStatus: 'CANCELLED',
+          paymentMethod: 'DIRECT',
+          stripePaymentIntentId: null,
+          listingHoldReleasedAt: null as Date | null,
+        },
+      };
+      installHoldReleaseState(prisma, state);
 
-      await service.releaseListingIfUnowned('listing_1');
+      const result = await service.releaseListingIfUnowned('listing_1');
 
-      expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: listingReleaseWhere('listing_1'),
-        data: { status: 'ACTIVE' },
-      });
+      expect(result).toEqual({ count: 0 });
+      expect(state.listingStatus).toBe('RESERVED');
     });
 
     it('does not relist a later seller-set RESERVED listing after a previously released checkout is stamped', async () => {
@@ -3009,7 +3049,30 @@ describe('PaymentsService', () => {
       expect(state.listingStatus).toBe('RESERVED');
     });
 
-    it('relists a leftover RESERVED hold whose closed checkout is still unstamped', async () => {
+    it('leaves a seller-RESERVED listing untouched after ACTIVE then RESERVED before the sweep stamps it', async () => {
+      const state = {
+        listingId: 'listing_1',
+        listingStatus: 'ACTIVE',
+        checkout: {
+          id: 'tx_closed',
+          listingId: 'listing_1',
+          orderStatus: 'CANCELLED',
+          paymentMethod: 'DIRECT',
+          stripePaymentIntentId: null,
+          listingHoldReleasedAt: null as Date | null,
+        },
+      };
+      installHoldReleaseState(prisma, state);
+
+      state.listingStatus = 'RESERVED';
+      await service.expireAbandonedCheckouts();
+      const result = await service.releaseListingIfUnowned('listing_1');
+
+      expect(result).toEqual({ count: 0 });
+      expect(state.listingStatus).toBe('RESERVED');
+    });
+
+    it('leaves a migrate-time seller-RESERVED listing with a historical unstamped closed checkout untouched', async () => {
       const state = {
         listingId: 'listing_1',
         listingStatus: 'RESERVED',
@@ -3025,9 +3088,10 @@ describe('PaymentsService', () => {
       installHoldReleaseState(prisma, state);
 
       await service.expireAbandonedCheckouts();
+      const result = await service.releaseListingIfUnowned('listing_1');
 
-      expect(state.listingStatus).toBe('ACTIVE');
-      expect(state.checkout.listingHoldReleasedAt).toEqual(expect.any(Date));
+      expect(result).toEqual({ count: 0 });
+      expect(state.listingStatus).toBe('RESERVED');
     });
 
     it('does not reserve a listing a later checkout already claimed', async () => {
