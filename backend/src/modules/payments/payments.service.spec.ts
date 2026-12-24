@@ -57,9 +57,10 @@ function listingReleaseWhere(listingId?: string) {
   };
 }
 
-function ownedCheckoutListingHoldWhere(listingId: string, checkoutId: string) {
+function ownedCheckoutListingHoldWhere(listingId: string, checkoutId: string, heldUpdatedAt: Date) {
   return {
     id: listingId,
+    updatedAt: heldUpdatedAt,
     status: { in: ['PENDING_PAYMENT', 'RESERVED'] },
     AND: [
       {
@@ -84,6 +85,7 @@ function ownedCheckoutListingHoldWhere(listingId: string, checkoutId: string) {
 function installHoldReleaseState(prisma: any, state: {
   listingId: string;
   listingStatus: string;
+  listingUpdatedAt?: Date;
   listing?: Record<string, unknown>;
   checkout: {
     id: string;
@@ -96,6 +98,9 @@ function installHoldReleaseState(prisma: any, state: {
     paymentStatus?: string;
   };
 }) {
+  if (!state.listingUpdatedAt) {
+    state.listingUpdatedAt = new Date('2026-01-01T00:00:00.000Z');
+  }
   const listingIsHeld = () => state.listingStatus === 'PENDING_PAYMENT' || state.listingStatus === 'RESERVED';
   const checkoutClosed = () => CLOSED_CHECKOUT_STATUSES.includes(state.checkout.orderStatus);
   const checkoutOccupies = () => OCCUPYING_ORDER_STATUSES.includes(state.checkout.orderStatus);
@@ -105,12 +110,16 @@ function installHoldReleaseState(prisma: any, state: {
     && Array.isArray(where?.status?.in)
     && where.AND?.some((part: any) => part.transactions?.some?.id === state.checkout.id)
     && (checkoutOccupies() || checkoutClosed())
+    && where?.updatedAt instanceof Date
+    && state.listingUpdatedAt instanceof Date
+    && where.updatedAt.getTime() === state.listingUpdatedAt.getTime()
   );
 
   prisma.listing.findUnique.mockImplementation(async () => ({
     ...(state.listing ?? {}),
     id: state.listingId,
     status: state.listingStatus,
+    updatedAt: state.listingUpdatedAt,
   }));
   prisma.listing.findMany.mockImplementation(async () => (
     canRelistPending() ? [{ id: state.listingId }] : []
@@ -118,6 +127,7 @@ function installHoldReleaseState(prisma: any, state: {
   prisma.listing.updateMany.mockImplementation(async ({ where, data }: any) => {
     if (data?.status === 'ACTIVE' && (canRelistPending() || canRelistOwnedHold(where))) {
       state.listingStatus = 'ACTIVE';
+      state.listingUpdatedAt = new Date(state.listingUpdatedAt!.getTime() + 1);
       return { count: 1 };
     }
     if (data?.status && data.status !== 'ACTIVE') {
@@ -2928,13 +2938,16 @@ describe('PaymentsService', () => {
       };
       let listingStatus = 'RESERVED';
 
-      prisma.listing.findUnique.mockImplementation(async () => ({ id: listingId, status: listingStatus }));
+      const listingUpdatedAt = new Date('2026-01-01T00:00:00.000Z');
+      prisma.listing.findUnique.mockImplementation(async () => ({ id: listingId, status: listingStatus, updatedAt: listingUpdatedAt }));
       prisma.listing.updateMany.mockImplementation(async ({ where, data }: any) => {
         if (
           data?.status === 'ACTIVE'
           && where?.id === listingId
           && Array.isArray(where?.status?.in)
           && where.AND?.some((part: any) => part.transactions?.some?.id === laterCheckout.id)
+          && where?.updatedAt instanceof Date
+          && where.updatedAt.getTime() === listingUpdatedAt.getTime()
         ) {
           listingStatus = 'ACTIVE';
           return { count: 1 };
@@ -3105,6 +3118,7 @@ describe('PaymentsService', () => {
       const state = {
         listingId: 'listing_direct',
         listingStatus: 'RESERVED',
+        listingUpdatedAt: new Date('2026-01-01T00:00:00.000Z'),
         checkout: {
           id: 'tx_live',
           listingId: 'listing_direct',
@@ -3115,6 +3129,7 @@ describe('PaymentsService', () => {
         },
       };
       installHoldReleaseState(prisma, state);
+      const heldUpdatedAt = state.listingUpdatedAt;
 
       const claimed = await service.closeOwnedCheckoutHold(
         'tx_live',
@@ -3128,7 +3143,7 @@ describe('PaymentsService', () => {
       expect(state.listingStatus).toBe('ACTIVE');
       expect(state.checkout.listingHoldReleasedAt).toEqual(expect.any(Date));
       expect(prisma.listing.updateMany).toHaveBeenCalledWith({
-        where: ownedCheckoutListingHoldWhere('listing_direct', 'tx_live'),
+        where: ownedCheckoutListingHoldWhere('listing_direct', 'tx_live', heldUpdatedAt),
         data: { status: 'ACTIVE' },
       });
     });
@@ -3137,6 +3152,7 @@ describe('PaymentsService', () => {
       const state = {
         listingId: 'listing_direct',
         listingStatus: 'RESERVED',
+        listingUpdatedAt: new Date('2026-01-01T00:00:00.000Z'),
         checkout: {
           id: 'tx_live',
           listingId: 'listing_direct',
@@ -3147,14 +3163,27 @@ describe('PaymentsService', () => {
         },
       };
       installHoldReleaseState(prisma, state);
+      const claimCheckout = prisma.transaction.updateMany.getMockImplementation();
+      prisma.transaction.updateMany.mockImplementation(async (args: any) => {
+        const result = await claimCheckout(args);
+        if (args?.data?.orderStatus === 'CANCELLED' && result.count === 1) {
+          state.listingStatus = 'ACTIVE';
+          state.listingUpdatedAt = new Date(state.listingUpdatedAt!.getTime() + 1);
+          state.listingStatus = 'RESERVED';
+          state.listingUpdatedAt = new Date(state.listingUpdatedAt!.getTime() + 1);
+        }
+        return result;
+      });
 
-      state.checkout.orderStatus = 'CANCELLED';
-      state.listingStatus = 'ACTIVE';
-      state.listingStatus = 'RESERVED';
+      const claimed = await service.closeOwnedCheckoutHold(
+        'tx_live',
+        'listing_direct',
+        ['PENDING_MEETUP'],
+        { orderStatus: 'CANCELLED' },
+      );
 
-      const result = await service.releaseListingIfUnowned('listing_direct');
-
-      expect(result).toEqual({ count: 0 });
+      expect(claimed).toBe(true);
+      expect(state.checkout.orderStatus).toBe('CANCELLED');
       expect(state.listingStatus).toBe('RESERVED');
       expect(state.checkout.listingHoldReleasedAt).toBeNull();
     });

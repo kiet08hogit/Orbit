@@ -284,6 +284,10 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         data: { orderStatus: OrderStatus; paymentStatus?: PaymentStatus; meetupCode?: null; meetupCodeExpiresAt?: null },
     ) {
         const closed = await this.prisma.$transaction(async (tx) => {
+            const held = await tx.listing.findUnique({
+                where: { id: listingId },
+                select: { status: true, updatedAt: true },
+            });
             const claimed = await tx.transaction.updateMany({
                 where: { id: checkoutId, orderStatus: { in: [...fromStatuses] } },
                 data,
@@ -291,10 +295,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             if (claimed.count !== 1) {
                 return { claimed: false, releasedCount: 0 };
             }
-            const released = await tx.listing.updateMany({
-                where: this.ownedCheckoutListingHoldWhere(listingId, checkoutId),
-                data: { status: 'ACTIVE' },
-            });
+            const released = held?.updatedAt && (held.status === 'PENDING_PAYMENT' || held.status === 'RESERVED')
+                ? await tx.listing.updateMany({
+                    where: this.ownedCheckoutListingHoldWhere(listingId, checkoutId, held.updatedAt),
+                    data: { status: 'ACTIVE' },
+                })
+                : { count: 0 };
             if (released.count > 0) {
                 await tx.transaction.updateMany({
                     where: {
@@ -1106,9 +1112,10 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         };
     }
 
-    private ownedCheckoutListingHoldWhere(listingId: string, checkoutId: string) {
+    private ownedCheckoutListingHoldWhere(listingId: string, checkoutId: string, heldUpdatedAt: Date) {
         return {
             id: listingId,
+            updatedAt: heldUpdatedAt,
             status: { in: ['PENDING_PAYMENT', 'RESERVED'] as Array<'PENDING_PAYMENT' | 'RESERVED'> },
             AND: [
                 {
