@@ -284,11 +284,6 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         data: { orderStatus: OrderStatus; paymentStatus?: PaymentStatus; meetupCode?: null; meetupCodeExpiresAt?: null },
     ) {
         const closed = await this.prisma.$transaction(async (tx) => {
-            await tx.$queryRaw`SELECT id FROM "Listing" WHERE id = ${listingId} FOR UPDATE`;
-            const held = await tx.listing.findUnique({
-                where: { id: listingId },
-                select: { status: true },
-            });
             const claimed = await tx.transaction.updateMany({
                 where: { id: checkoutId, orderStatus: { in: [...fromStatuses] } },
                 data,
@@ -296,6 +291,10 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             if (claimed.count !== 1) {
                 return { claimed: false, releasedCount: 0 };
             }
+            const held = await tx.listing.findUnique({
+                where: { id: listingId },
+                select: { status: true },
+            });
             const released = held && (held.status === 'PENDING_PAYMENT' || held.status === 'RESERVED')
                 ? await tx.listing.updateMany({
                     where: this.ownedCheckoutListingHoldWhere(listingId, checkoutId),

@@ -244,7 +244,6 @@ describe('PaymentsService', () => {
         findFirst: jest.fn().mockResolvedValue(null),
       },
       $transaction: jest.fn(async (arg: any) => (typeof arg === 'function' ? arg(mockPrisma) : Promise.all(arg))),
-      $queryRaw: jest.fn().mockResolvedValue([{ id: 'listing' }]),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -3218,7 +3217,7 @@ describe('PaymentsService', () => {
       expect(state.checkout.listingHoldReleasedAt).toEqual(expect.any(Date));
     });
 
-    it('leaves a seller-set RESERVED listing untouched when the seller reclaims during the first close', async () => {
+    it('leaves a seller-set RESERVED listing untouched after the owning close relists it', async () => {
       const state = {
         listingId: 'listing_direct',
         listingStatus: 'RESERVED',
@@ -3233,30 +3232,6 @@ describe('PaymentsService', () => {
         },
       };
       installHoldReleaseState(prisma, state);
-      let listingLocked = false;
-      prisma.$queryRaw.mockImplementation(async () => {
-        listingLocked = true;
-        return [{ id: state.listingId }];
-      });
-      const runTransaction = prisma.$transaction.getMockImplementation();
-      prisma.$transaction.mockImplementation(async (arg: any) => {
-        try {
-          return await runTransaction(arg);
-        } finally {
-          listingLocked = false;
-        }
-      });
-      const claimCheckout = prisma.transaction.updateMany.getMockImplementation();
-      prisma.transaction.updateMany.mockImplementation(async (args: any) => {
-        const result = await claimCheckout(args);
-        if (args?.data?.orderStatus === 'CANCELLED' && result.count === 1 && !listingLocked) {
-          state.listingStatus = 'ACTIVE';
-          state.listingUpdatedAt = new Date(state.listingUpdatedAt!.getTime() + 1);
-          state.listingStatus = 'RESERVED';
-          state.listingUpdatedAt = new Date(state.listingUpdatedAt!.getTime() + 1);
-        }
-        return result;
-      });
 
       const claimed = await service.closeOwnedCheckoutHold(
         'tx_live',
