@@ -414,28 +414,29 @@ export class TransactionsService {
         if (!transaction) throw new NotFoundException('Transaction not found');
         if (transaction.sellerId !== seller.id) throw new ForbiddenException('Not your transaction');
         
-        if (transaction.orderStatus === 'COMPLETED' || transaction.orderStatus === 'MEETUP_CONFIRMED' || transaction.orderStatus === 'COMPLETED_BY_SELLER') {
-            if (transaction.paymentMethod === 'STRIPE' && transaction.orderStatus === 'COMPLETED' && (transaction.listing?.status === 'RESERVED' || transaction.listing?.status === 'PENDING_PAYMENT')) {
-                await this.paymentsService.capturePaymentAndPayout(transaction.id, code);
-                const claimed = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
-                if (claimed?.orderStatus !== 'COMPLETED' || claimed.paymentStatus !== 'RELEASED_TO_SELLER') {
-                    throw new BadRequestException('Payment is not currently held');
-                }
-                await this.prisma.transaction.update({
-                    where: { id: transaction.id },
-                    data: {
-                        meetupVerifiedAt: new Date(),
-                        meetupCode: null,
-                        meetupCodeExpiresAt: null
-                    }
-                });
-                this.chatGateway.sendMeetupConfirmed(transaction.buyer.clerkUserId, seller.clerkUserId, {
-                    transactionId: transaction.id,
-                    status: 'COMPLETED',
-                    meetupVerifiedAt: new Date()
-                });
-                return { message: "Meetup confirmed successfully." };
+        if (transaction.paymentMethod === 'STRIPE' && transaction.orderStatus === 'COMPLETED') {
+            await this.paymentsService.capturePaymentAndPayout(transaction.id, code);
+            const claimed = await this.prisma.transaction.findUnique({ where: { id: transaction.id } });
+            if (claimed?.orderStatus !== 'COMPLETED' || claimed.paymentStatus !== 'RELEASED_TO_SELLER') {
+                throw new BadRequestException('Payment is not currently held');
             }
+            await this.prisma.transaction.update({
+                where: { id: transaction.id },
+                data: {
+                    meetupVerifiedAt: new Date(),
+                    meetupCode: null,
+                    meetupCodeExpiresAt: null
+                }
+            });
+            this.chatGateway.sendMeetupConfirmed(transaction.buyer.clerkUserId, seller.clerkUserId, {
+                transactionId: transaction.id,
+                status: 'COMPLETED',
+                meetupVerifiedAt: new Date()
+            });
+            return { message: "Meetup confirmed successfully." };
+        }
+
+        if (transaction.orderStatus === 'COMPLETED' || transaction.orderStatus === 'MEETUP_CONFIRMED' || transaction.orderStatus === 'COMPLETED_BY_SELLER') {
             throw new BadRequestException('Meetup already confirmed.');
         }
 

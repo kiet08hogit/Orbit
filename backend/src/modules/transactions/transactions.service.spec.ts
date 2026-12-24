@@ -407,6 +407,29 @@ describe('TransactionsService', () => {
       expect(paymentsService.capturePaymentAndPayout).toHaveBeenCalledWith(transactionId, baseTx.meetupCode);
     });
 
+    it('retries Stripe capture when a completed escrow sale already has a sold listing', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(mockSeller);
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce({
+          ...baseTx,
+          paymentMethod: 'STRIPE',
+          orderStatus: 'COMPLETED',
+          listing: { status: 'SOLD' },
+        })
+        .mockResolvedValueOnce({
+          ...baseTx,
+          paymentMethod: 'STRIPE',
+          orderStatus: 'COMPLETED',
+          paymentStatus: 'RELEASED_TO_SELLER',
+          listing: { status: 'SOLD' },
+        });
+
+      const result = await service.verifyMeetupCode(sellerClerkUserId, transactionId, baseTx.meetupCode);
+
+      expect(result.message).toBe('Meetup confirmed successfully.');
+      expect(paymentsService.capturePaymentAndPayout).toHaveBeenCalledWith(transactionId, baseTx.meetupCode);
+    });
+
     it('retries Stripe capture when a completed escrow sale still has a pending listing', async () => {
       prisma.user.findUnique.mockResolvedValueOnce(mockSeller);
       prisma.transaction.findUnique
