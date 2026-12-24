@@ -129,8 +129,13 @@ function installHoldReleaseState(prisma: any, state: {
     if (where?.stripePaymentIntentId?.not === null) {
       return state.checkout.stripePaymentIntentId ? [{ ...state.checkout }] : [];
     }
-    if (where?.paymentMethod === 'STRIPE' && where?.listing?.status?.in) {
-      if (state.checkout.paymentMethod === 'STRIPE' && checkoutClosed() && listingIsHeld()) {
+    if (where?.paymentMethod === 'STRIPE' && (where?.listing?.status?.in || where?.OR)) {
+      if (
+        state.checkout.paymentMethod === 'STRIPE'
+        && checkoutClosed()
+        && state.checkout.stripePaymentIntentId
+        && (listingIsHeld() || state.listingStatus === 'ACTIVE' || state.checkout.paymentStatus === 'PAID_HELD')
+      ) {
         return [{ ...state.checkout }];
       }
       return [];
@@ -2835,32 +2840,23 @@ describe('PaymentsService', () => {
     });
 
     it('does not relist an expired checkout whose authorized hold is still live', async () => {
-      prisma.transaction.findMany
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([{
-          id: 'tx_old',
-          listingId: 'listing_1',
-          stripePaymentIntentId: 'pi_old',
-          orderStatus: 'EXPIRED',
-          paymentStatus: 'UNPAID',
-        }])
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([{
-          id: 'tx_old',
-          listingId: 'listing_1',
-          stripePaymentIntentId: 'pi_old',
-          orderStatus: 'EXPIRED',
-          paymentStatus: 'UNPAID',
-        }]);
-      prisma.transaction.findUnique.mockResolvedValue({
+      const expiredHold = {
         id: 'tx_old',
         listingId: 'listing_1',
         stripePaymentIntentId: 'pi_old',
         orderStatus: 'EXPIRED',
         paymentStatus: 'UNPAID',
+      };
+      prisma.transaction.findMany.mockImplementation(async ({ where }: any) => {
+        if (where?.orderStatus === 'PENDING_PAYMENT') return [];
+        if (where?.orderStatus === 'EXPIRED' || where?.paymentMethod === 'STRIPE') {
+          return [expiredHold];
+        }
+        return [];
       });
+      prisma.transaction.findUnique.mockResolvedValue(expiredHold);
       mockStripe.paymentIntents.retrieve.mockRejectedValue(new Error('stripe unavailable'));
+      prisma.listing.findUnique.mockResolvedValue({ id: 'listing_1', status: 'PENDING_PAYMENT' });
       prisma.listing.findMany.mockResolvedValueOnce([{ id: 'listing_1' }]);
       const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
@@ -2886,6 +2882,110 @@ describe('PaymentsService', () => {
         where: listingReleaseWhere('listing_1'),
         data: { status: 'ACTIVE' },
       });
+    });
+
+    it('relists a later checkout hold even when an earlier closed checkout still has an unreleased PaymentIntent', async () => {
+      const listingId = 'listing_1';
+      const laterCheckout = {
+        id: 'tx_later',
+        listingId,
+        orderStatus: 'PENDING_MEETUP',
+        paymentMethod: 'DIRECT',
+        stripePaymentIntentId: null,
+        listingHoldReleasedAt: null as Date | null,
+        paymentStatus: 'UNPAID_EXTERNAL',
+      };
+      const earlierCheckout = {
+        id: 'tx_earlier',
+        listingId,
+        orderStatus: 'REFUNDED',
+        paymentMethod: 'STRIPE',
+        stripePaymentIntentId: 'pi_earlier',
+        listingHoldReleasedAt: new Date() as Date | null,
+        paymentStatus: 'PAID_HELD',
+      };
+      let listingStatus = 'RESERVED';
+
+      prisma.listing.findUnique.mockImplementation(async () => ({ id: listingId, status: listingStatus }));
+      prisma.listing.updateMany.mockImplementation(async ({ where, data }: any) => {
+        if (
+          data?.status === 'ACTIVE'
+          && where?.id === listingId
+          && Array.isArray(where?.status?.in)
+          && where.AND?.some((part: any) => part.transactions?.some?.id === laterCheckout.id)
+        ) {
+          listingStatus = 'ACTIVE';
+          return { count: 1 };
+        }
+        return { count: 0 };
+      });
+      prisma.transaction.findMany.mockImplementation(async ({ where }: any) => {
+        if (where?.id?.not === laterCheckout.id && where?.stripePaymentIntentId?.not === null) {
+          return [{ ...earlierCheckout }];
+        }
+        if (where?.orderStatus === 'EXPIRED') return [];
+        return [];
+      });
+      prisma.transaction.findUnique.mockImplementation(async ({ where }: any) => {
+        if (where?.id === laterCheckout.id) return { ...laterCheckout };
+        if (where?.id === earlierCheckout.id) return { ...earlierCheckout };
+        return null;
+      });
+      prisma.transaction.updateMany.mockImplementation(async ({ where, data }: any) => {
+        if (data?.listingHoldReleasedAt) {
+          laterCheckout.listingHoldReleasedAt = data.listingHoldReleasedAt;
+          earlierCheckout.listingHoldReleasedAt = data.listingHoldReleasedAt;
+          return { count: 2 };
+        }
+        if (where?.id === laterCheckout.id && data?.orderStatus) {
+          laterCheckout.orderStatus = data.orderStatus;
+          return { count: 1 };
+        }
+        if (where?.id === earlierCheckout.id && data?.paymentStatus === 'UNPAID') {
+          earlierCheckout.paymentStatus = 'UNPAID';
+          return { count: 1 };
+        }
+        return { count: 1 };
+      });
+      mockStripe.paymentIntents.retrieve.mockResolvedValue({
+        id: 'pi_earlier',
+        status: 'requires_capture',
+      });
+      mockStripe.paymentIntents.cancel.mockResolvedValue({ id: 'pi_earlier', status: 'canceled' });
+
+      const claimed = await service.closeOwnedCheckoutHold(
+        laterCheckout.id,
+        listingId,
+        ['PENDING_MEETUP'],
+        { orderStatus: 'CANCELLED' },
+      );
+
+      expect(claimed).toBe(true);
+      expect(laterCheckout.orderStatus).toBe('CANCELLED');
+      expect(listingStatus).toBe('ACTIVE');
+      expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_earlier');
+    });
+
+    it('retries a closed Stripe checkout whose listing is already ACTIVE', async () => {
+      const closedTx = {
+        id: 'tx_closed',
+        listingId: 'listing_1',
+        stripePaymentIntentId: 'pi_closed',
+        orderStatus: 'REFUNDED',
+        paymentStatus: 'PAID_HELD',
+        paymentMethod: 'STRIPE',
+      };
+      prisma.transaction.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([closedTx]);
+      prisma.transaction.findUnique.mockResolvedValue(closedTx);
+      prisma.listing.findUnique.mockResolvedValue({ id: 'listing_1', status: 'ACTIVE' });
+      mockStripe.paymentIntents.retrieve.mockResolvedValue({ status: 'requires_capture' });
+      mockStripe.paymentIntents.cancel.mockResolvedValue({ status: 'canceled' });
+
+      await service.expireAbandonedCheckouts();
+
+      expect(mockStripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_closed');
     });
 
     it('relists a RESERVED hold on the close that still owns it', async () => {
@@ -2939,7 +3039,7 @@ describe('PaymentsService', () => {
       state.listingStatus = 'ACTIVE';
       state.listingStatus = 'RESERVED';
 
-      const result = await service.releaseListingIfUnowned('listing_direct', 'tx_live');
+      const result = await service.releaseListingIfUnowned('listing_direct');
 
       expect(result).toEqual({ count: 0 });
       expect(state.listingStatus).toBe('RESERVED');
@@ -2961,7 +3061,7 @@ describe('PaymentsService', () => {
       };
       installHoldReleaseState(prisma, state);
 
-      const result = await service.releaseListingIfUnowned('listing_direct', 'tx_closed');
+      const result = await service.releaseListingIfUnowned('listing_direct');
 
       expect(result).toEqual({ count: 0 });
       expect(state.listingStatus).toBe('RESERVED');

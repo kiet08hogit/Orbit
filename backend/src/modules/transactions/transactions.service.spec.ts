@@ -58,7 +58,7 @@ describe('TransactionsService', () => {
       capturePaymentAndPayout: jest.fn(),
       expireAbandonedCheckouts: jest.fn().mockResolvedValue({ expired: 0 }),
       relistUnownedListingHolds: jest.fn().mockResolvedValue(undefined),
-      listingHeldByUnreleasedClosedCheckout: jest.fn().mockResolvedValue(false),
+      retryClosedCheckoutStripeReleases: jest.fn().mockResolvedValue(undefined),
       releaseListingIfUnowned: jest.fn().mockResolvedValue({ count: 1 }),
       closeOwnedCheckoutHold: jest.fn().mockResolvedValue(true),
       releaseStripePayment: jest.fn().mockResolvedValue({ released: true, refunded: false }),
@@ -1036,7 +1036,8 @@ describe('TransactionsService', () => {
         where: { id: heldTx.id },
         data: expect.objectContaining({ orderStatus: 'REFUNDED', paymentStatus: 'UNPAID', meetupCode: null }),
       });
-      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(heldTx.listingId, heldTx.id);
+      expect(paymentsService.retryClosedCheckoutStripeReleases).toHaveBeenCalledWith(heldTx.listingId, heldTx.id);
+      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(heldTx.listingId);
       expect(result?.orderStatus).toBe('REFUNDED');
       expect(result?.paymentStatus).toBe('UNPAID');
     });
@@ -1167,7 +1168,8 @@ describe('TransactionsService', () => {
         where: { id: refundedTx.id },
         data: expect.objectContaining({ orderStatus: 'REFUNDED', paymentStatus: 'UNPAID' }),
       });
-      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(refundedTx.listingId, undefined);
+      expect(paymentsService.retryClosedCheckoutStripeReleases).toHaveBeenCalledWith(refundedTx.listingId, refundedTx.id);
+      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(refundedTx.listingId);
       expect(result?.orderStatus).toBe('REFUNDED');
     });
 
@@ -1182,7 +1184,7 @@ describe('TransactionsService', () => {
 
       await service.cancelReservation(buyer.clerkUserId, cancelledTx.id);
 
-      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(cancelledTx.listingId, undefined);
+      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(cancelledTx.listingId);
     });
 
     it('does not relist when a later completed sale still occupies the listing', async () => {
@@ -1197,10 +1199,10 @@ describe('TransactionsService', () => {
 
       await service.cancelReservation(buyer.clerkUserId, cancelledTx.id);
 
-      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(cancelledTx.listingId, undefined);
+      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(cancelledTx.listingId);
     });
 
-    it('does not relist when a closed checkout still holds an unreleased PaymentIntent', async () => {
+    it('retries an earlier closed checkout Stripe release when cancel is retried', async () => {
       const cancelledTx = { ...heldTx, paymentStatus: 'UNPAID', orderStatus: 'CANCELLED' };
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.transaction.findUnique
@@ -1208,12 +1210,11 @@ describe('TransactionsService', () => {
         .mockResolvedValueOnce(cancelledTx)
         .mockResolvedValueOnce(cancelledTx)
         .mockResolvedValueOnce({ ...cancelledTx, meetupCode: null });
-      paymentsService.releaseListingIfUnowned.mockResolvedValueOnce({ count: 0 });
 
       await service.cancelReservation(buyer.clerkUserId, cancelledTx.id);
 
-      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(cancelledTx.listingId, undefined);
-      expect(prisma.listing.updateMany).not.toHaveBeenCalled();
+      expect(paymentsService.retryClosedCheckoutStripeReleases).toHaveBeenCalledWith(cancelledTx.listingId, cancelledTx.id);
+      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(cancelledTx.listingId);
     });
 
     it('does not relist when a later checkout already holds the listing', async () => {
@@ -1228,7 +1229,7 @@ describe('TransactionsService', () => {
 
       await service.cancelReservation(buyer.clerkUserId, cancelledTx.id);
 
-      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(cancelledTx.listingId, undefined);
+      expect(paymentsService.releaseListingIfUnowned).toHaveBeenCalledWith(cancelledTx.listingId);
     });
 
     it('refunds and clears PAID_HELD when authorization lands after cancel loaded an unpaid checkout', async () => {
