@@ -6,8 +6,7 @@ import { ChatGateway } from '../chat/chat.gateway';
 import { OCCUPYING_ORDER_STATUSES, PaymentsService } from '../payments/payments.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import * as crypto from 'crypto';
-
-const LIVE_MEETUP_ORDER_STATUSES = ['PENDING_MEETUP', 'PAID_PENDING_MEETUP', 'MEETING_STARTED', 'MEETUP_CONFIRMED'] as const;
+import { LIVE_MEETUP_ORDER_STATUSES } from '../../common/checkout-hold';
 
 @Injectable()
 export class TransactionsService {
@@ -555,7 +554,7 @@ export class TransactionsService {
         });
         if (!transaction) throw new NotFoundException('Transaction not found');
         if (transaction.sellerId !== seller.id) throw new ForbiddenException('Only the seller can propose a meetup.');
-        if (!(LIVE_MEETUP_ORDER_STATUSES as readonly string[]).includes(transaction.orderStatus)) {
+        if (!LIVE_MEETUP_ORDER_STATUSES.includes(transaction.orderStatus)) {
             throw new BadRequestException('This reservation is no longer active');
         }
 
@@ -563,7 +562,7 @@ export class TransactionsService {
             where: {
                 id: transaction.id,
                 sellerId: seller.id,
-                orderStatus: { in: [...LIVE_MEETUP_ORDER_STATUSES] },
+                orderStatus: { in: LIVE_MEETUP_ORDER_STATUSES },
             },
             data: {
                 meetupLocation: location,
@@ -596,7 +595,7 @@ export class TransactionsService {
         if (!transaction) throw new NotFoundException('Transaction not found');
         if (transaction.buyerId !== buyer.id) throw new ForbiddenException('Only the buyer can accept the meetup.');
         if (transaction.meetupStatus !== 'PROPOSED') throw new BadRequestException('No proposed meetup to accept.');
-        if (!(LIVE_MEETUP_ORDER_STATUSES as readonly string[]).includes(transaction.orderStatus)) {
+        if (!LIVE_MEETUP_ORDER_STATUSES.includes(transaction.orderStatus)) {
             throw new BadRequestException('This reservation is no longer active');
         }
 
@@ -605,7 +604,7 @@ export class TransactionsService {
                 id: transaction.id,
                 buyerId: buyer.id,
                 meetupStatus: 'PROPOSED',
-                orderStatus: { in: [...LIVE_MEETUP_ORDER_STATUSES] },
+                orderStatus: { in: LIVE_MEETUP_ORDER_STATUSES },
             },
             data: { meetupStatus: 'ACCEPTED' }
         });
@@ -633,14 +632,14 @@ export class TransactionsService {
         if (transaction.buyerId !== user.id && transaction.sellerId !== user.id) {
             throw new ForbiddenException('You are not part of this transaction.');
         }
-        if (!(LIVE_MEETUP_ORDER_STATUSES as readonly string[]).includes(transaction.orderStatus)) {
+        if (!LIVE_MEETUP_ORDER_STATUSES.includes(transaction.orderStatus)) {
             throw new BadRequestException('This reservation is no longer active');
         }
 
         const cancelledMeetup = await this.prisma.transaction.updateMany({
             where: {
                 id: transaction.id,
-                orderStatus: { in: [...LIVE_MEETUP_ORDER_STATUSES] },
+                orderStatus: { in: LIVE_MEETUP_ORDER_STATUSES },
             },
             data: {
                 meetupLocation: null,
