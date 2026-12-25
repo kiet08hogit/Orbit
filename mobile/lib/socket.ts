@@ -43,6 +43,7 @@ export function connectSocket(token: string | null): Socket {
   });
   socket.on('connect', () => {
     socket?.emit('authenticate');
+    notifySocketReady();
   });
   notifySocketReady();
   return socket;
