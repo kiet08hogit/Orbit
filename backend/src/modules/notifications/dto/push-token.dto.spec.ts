@@ -13,4 +13,10 @@ describe('PushTokenDto', () => {
     const errors = await validate(dto);
     expect(errors.some((error) => error.property === 'token')).toBe(true);
   });
+
+  it('rejects the ExpoPushToken spelling', async () => {
+    const dto = plainToInstance(PushTokenDto, { token: 'ExpoPushToken[abc123]' });
+    const errors = await validate(dto);
+    expect(errors.some((error) => error.property === 'token')).toBe(true);
+  });
 });

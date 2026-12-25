@@ -7,14 +7,34 @@ const baseURL =
   'http://127.0.0.1:3000';
 
 let socket: Socket | null = null;
+let socketReady = false;
 const readyListeners = new Set<() => void>();
 
 function notifySocketReady() {
   readyListeners.forEach((listener) => listener());
 }
 
+function setSocketReady(ready: boolean) {
+  socketReady = ready;
+  notifySocketReady();
+}
+
+function joinPersonalRoom() {
+  if (!socket) return;
+  socketReady = false;
+  socket.emit('authenticate', () => {
+    if (!socket?.connected) return;
+    setSocketReady(true);
+  });
+}
+
+export function isSocketReady() {
+  return socketReady && !!socket;
+}
+
 export function subscribeSocketReady(listener: () => void) {
   readyListeners.add(listener);
+  if (socketReady) listener();
   return () => {
     readyListeners.delete(listener);
   };
@@ -27,13 +47,13 @@ export function subscribeSocketReady(listener: () => void) {
  */
 export function connectSocket(token: string | null): Socket {
   if (socket && socket.connected) {
-    notifySocketReady();
+    joinPersonalRoom();
     return socket;
   }
   if (socket) {
     socket.auth = token ? { token } : {};
+    socketReady = false;
     socket.connect();
-    notifySocketReady();
     return socket;
   }
   socket = io(baseURL, {
@@ -42,10 +62,11 @@ export function connectSocket(token: string | null): Socket {
     autoConnect: true,
   });
   socket.on('connect', () => {
-    socket?.emit('authenticate');
-    notifySocketReady();
+    joinPersonalRoom();
   });
-  notifySocketReady();
+  socket.on('disconnect', () => {
+    setSocketReady(false);
+  });
   return socket;
 }
 
@@ -56,5 +77,5 @@ export function getSocket(): Socket | null {
 export function disconnectSocket() {
   socket?.disconnect();
   socket = null;
-  notifySocketReady();
+  setSocketReady(false);
 }
