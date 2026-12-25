@@ -1,22 +1,25 @@
 import React, { useCallback, useState } from 'react';
 import {
-  ActivityIndicator,
-  Image,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { ChevronRight, Eye, Flame } from 'lucide-react-native';
+import { ArrowRight } from 'lucide-react-native';
 import { palette, radius, spacing, type } from '@/theme';
-import { Screen } from '@/components/ui';
+import { Button, EmptyState, Press, Screen, Skeleton } from '@/components/ui';
+import { CategoryChips } from '@/components/CategoryChips';
 import { GlobalHeader } from '@/components/GlobalHeader';
 import { ListingCard } from '@/components/ListingCard';
+import { SearchField } from '@/components/SearchField';
+import { useTabBarSpace } from '@/components/TabBar';
+import { useSavedListings } from '@/hooks/useSavedListings';
 import { listingsApi } from '@/lib/api';
-import type { Listing } from '@/lib/types';
+import type { Listing, ListingCategory } from '@/lib/types';
 
 interface Sections {
   recommended: Listing[];
@@ -27,23 +30,33 @@ interface Sections {
 
 export default function HomeTab() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const tabBarSpace = useTabBarSpace();
+  const saved = useSavedListings();
   const [sections, setSections] = useState<Sections | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [query, setQuery] = useState('');
 
   const load = useCallback(async () => {
+    let failures = 0;
+    const orEmpty = () => {
+      failures += 1;
+      return [] as Listing[];
+    };
     const [recommended, hot, viewed, latest] = await Promise.all([
-      listingsApi.recommended().catch(() => [] as Listing[]),
-      listingsApi.hot().catch(() => [] as Listing[]),
-      listingsApi.viewed().catch(() => [] as Listing[]),
-      listingsApi.all().catch(() => [] as Listing[]),
+      listingsApi.recommended().catch(orEmpty),
+      listingsApi.hot().catch(orEmpty),
+      listingsApi.viewed().catch(orEmpty),
+      listingsApi.all().catch(orEmpty),
     ]);
+    setFailed(failures === 4);
     setSections({ recommended, hot, viewed, latest });
   }, []);
 
   useFocusEffect(
     useCallback(() => {
-      load().finally(() => setLoading(false));
+      load();
     }, [load]),
   );
 
@@ -53,231 +66,217 @@ export default function HomeTab() {
     setRefreshing(false);
   };
 
-  const newListings = [...(sections?.latest ?? [])].sort(
+  const browse = (category?: ListingCategory, q?: string) => {
+    const params: Record<string, string> = {};
+    if (category) params.category = category;
+    if (q?.trim()) params.q = q.trim();
+    router.push({ pathname: '/listings', params } as any);
+  };
+
+  const latest = [...(sections?.latest ?? [])].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
   );
+  const forYou = sections?.recommended.length ? sections.recommended : sections?.latest ?? [];
+  const isEmpty =
+    !!sections && !forYou.length && !sections.hot.length && !sections.viewed.length && !latest.length;
+  const featureWidth = Math.min(width * 0.72, 320);
+  const gridWidth = (width - spacing.base * 2 - spacing.sm) / 2;
 
   return (
     <Screen padded={false}>
       <GlobalHeader />
-
-      {loading ? (
-        <View style={styles.loading}>
-          <ActivityIndicator color={palette.foreground} />
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: tabBarSpace + spacing.xl }}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={palette.foreground} />
+        }
+      >
+        <View style={styles.intro}>
+          <Text accessibilityRole="header" style={[type.displayLg, styles.headline]}>
+            What are you looking for?
+          </Text>
+          <SearchField
+            value={query}
+            onChangeText={setQuery}
+            onSubmit={() => browse(undefined, query)}
+            onClear={() => setQuery('')}
+          />
         </View>
-      ) : (
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: spacing.xxl }}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor={palette.foreground}
-            />
-          }
-        >
-          {/* Hero banner — mirrors web /home */}
-          <View style={styles.heroBanner}>
-            <View style={styles.heroLeft}>
-              <Text style={styles.heroHeadline}>Trying to pass down your items?</Text>
-              <Text style={styles.heroBody}>
-                Sell your items quickly and safely to other students on campus.
-              </Text>
-              <Pressable
-                onPress={() => router.push('/add-product')}
-                style={({ pressed }) => [styles.sellBtn, pressed && { opacity: 0.9 }]}
-              >
-                <Text style={styles.sellBtnLabel}>Sell now</Text>
-              </Pressable>
-            </View>
-            <Image
-              source={require('@/assets/images/landing/goods.jpg')}
-              style={styles.heroImage}
-              resizeMode="cover"
-            />
-          </View>
+        <CategoryChips onChange={(c) => browse(c)} />
 
-          <View style={styles.main}>
-            <ProductSection
-              title={
-                <Text style={styles.sectionTitle}>
-                  For you !
-                </Text>
-              }
-              listings={
-                (sections?.recommended?.length ?? 0) > 0
-                  ? sections!.recommended
-                  : sections?.latest ?? []
-              }
-              onViewMore={() => router.push('/listings' as any)}
-            />
-            <ProductSection
-              title={
-                <View style={styles.titleRow}>
-                  <Text style={styles.sectionTitle}>Hot @ UIC </Text>
-                  <Flame size={22} color={palette.foreground} strokeWidth={1.75} />
+        {!sections ? (
+          <HomeSkeleton width={featureWidth} />
+        ) : failed ? (
+          <EmptyState
+            title="Listings did not load"
+            body="Check your connection, then try again."
+            actionLabel="Try again"
+            onAction={load}
+          />
+        ) : isEmpty ? (
+          <EmptyState
+            title="No listings on campus yet"
+            body="Be the first to pass something on."
+            actionLabel="Sell an item"
+            onAction={() => router.push('/add-product')}
+          />
+        ) : (
+          <>
+            {forYou.length > 0 ? (
+              <Section title="For you" onSeeAll={() => browse()}>
+                <Rail snap={featureWidth + spacing.base}>
+                  {forYou.map((l) => (
+                    <ListingCard key={l.id} listing={l} initialSaved={saved.has(l.id)} variant="feature" style={{ width: featureWidth }} />
+                  ))}
+                </Rail>
+              </Section>
+            ) : null}
+
+            {sections.hot.length > 0 ? (
+              <Section title="Hot at UIC" onSeeAll={() => browse()}>
+                <Rail>
+                  {sections.hot.map((l) => (
+                    <ListingCard key={l.id} listing={l} initialSaved={saved.has(l.id)} style={{ width: 156 }} />
+                  ))}
+                </Rail>
+              </Section>
+            ) : null}
+
+            <SellPanel onPress={() => router.push('/add-product')} />
+
+            {sections.viewed.length > 0 ? (
+              <Section title="You viewed">
+                <Rail>
+                  {sections.viewed.map((l) => (
+                    <ListingCard key={l.id} listing={l} initialSaved={saved.has(l.id)} style={{ width: 156 }} />
+                  ))}
+                </Rail>
+              </Section>
+            ) : null}
+
+            {latest.length > 0 ? (
+              <Section title="New listings">
+                <View style={styles.grid}>
+                  {latest.slice(0, 6).map((l) => (
+                    <ListingCard key={l.id} listing={l} initialSaved={saved.has(l.id)} style={{ width: gridWidth }} />
+                  ))}
                 </View>
-              }
-              listings={sections?.hot ?? []}
-              onViewMore={() => router.push('/listings' as any)}
-            />
-            <ProductSection
-              title={
-                <View style={styles.titleRow}>
-                  <Text style={styles.sectionTitle}>You&apos;ve viewed </Text>
-                  <Eye size={22} color={palette.foreground} strokeWidth={1.8} />
-                </View>
-              }
-              listings={sections?.viewed ?? []}
-            />
-            <ProductSection
-              title={<Text style={styles.sectionTitle}>New Listings</Text>}
-              listings={newListings}
-              onViewMore={() => router.push('/listings' as any)}
-            />
-          </View>
-        </ScrollView>
-      )}
+                <Button
+                  label="See all listings"
+                  variant="outline"
+                  onPress={() => browse()}
+                  style={styles.seeAllButton}
+                />
+              </Section>
+            ) : null}
+          </>
+        )}
+      </ScrollView>
     </Screen>
   );
 }
 
-function ProductSection({
+function Section({
   title,
-  listings,
-  onViewMore,
+  onSeeAll,
+  children,
 }: {
-  title: React.ReactNode;
-  listings: Listing[];
-  onViewMore?: () => void;
+  title: string;
+  onSeeAll?: () => void;
+  children: React.ReactNode;
 }) {
-  if (listings.length === 0) return null;
   return (
     <View style={styles.section}>
-      <View style={styles.sectionHeader}>
-        {typeof title === 'string' ? (
-          <Text style={styles.sectionTitle}>{title}</Text>
-        ) : (
-          title
-        )}
-        {onViewMore ? (
-          <Pressable onPress={onViewMore} hitSlop={8} style={styles.viewMore}>
-            <Text style={styles.viewMoreText}>View More</Text>
-            <ChevronRight size={16} color={palette.link} strokeWidth={1.8} />
-          </Pressable>
+      <View style={styles.sectionHead}>
+        <Text accessibilityRole="header" style={[type.displayMd, { color: palette.foreground }]}>
+          {title}
+        </Text>
+        {onSeeAll ? (
+          <Press onPress={onSeeAll} accessibilityLabel={`See all, ${title}`} style={styles.seeAll}>
+            <Text style={[type.label, { color: palette.body }]}>See all</Text>
+            <ArrowRight size={15} color={palette.body} strokeWidth={1.8} />
+          </Press>
         ) : null}
       </View>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.rail}
-      >
-        {listings.map((l) => (
-          <View key={l.id} style={{ width: 160 }}>
-            <ListingCard listing={l} />
+      {children}
+    </View>
+  );
+}
+
+function Rail({ snap, children }: { snap?: number; children: React.ReactNode }) {
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      snapToInterval={snap}
+      decelerationRate={snap ? 'fast' : 'normal'}
+      contentContainerStyle={styles.rail}
+    >
+      {children}
+    </ScrollView>
+  );
+}
+
+function SellPanel({ onPress }: { onPress: () => void }) {
+  return (
+    <View style={[styles.section, styles.sell]}>
+      <Image
+        source={require('@/assets/images/landing/goods.jpg')}
+        style={styles.sellPhoto}
+        contentFit="cover"
+        accessible={false}
+      />
+      <Text style={[type.displayMd, styles.sellTitle]}>Trying to pass down your items?</Text>
+      <Text style={[type.body, styles.sellBody]}>Sell them to other students on campus.</Text>
+      <Button label="Sell now" onPress={onPress} style={styles.sellButton} />
+    </View>
+  );
+}
+
+function HomeSkeleton({ width }: { width: number }) {
+  return (
+    <View accessibilityLabel="Loading listings" style={[styles.section, { paddingHorizontal: spacing.base }]}>
+      <Skeleton style={{ width: 120, height: 26, marginBottom: spacing.md }} />
+      <View style={{ flexDirection: 'row', gap: spacing.base }}>
+        {[0, 1].map((i) => (
+          <View key={i} style={{ width, gap: spacing.xs }}>
+            <Skeleton style={{ aspectRatio: 0.92, borderRadius: radius.xl }} />
+            <Skeleton style={{ width: 72, height: 20, marginTop: spacing.xxs }} />
+            <Skeleton style={{ width: '70%', height: 14 }} />
           </View>
         ))}
-      </ScrollView>
-      {onViewMore ? (
-        <Pressable onPress={onViewMore} style={styles.viewMoreMobile}>
-          <Text style={styles.viewMoreMobileText}>View More</Text>
-        </Pressable>
-      ) : null}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  heroBanner: {
-    marginHorizontal: spacing.base,
-    marginTop: spacing.base,
-    marginBottom: spacing.lg,
-    borderRadius: 20,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: palette.heroBanner,
-  },
-  heroLeft: {
-    padding: spacing.lg,
-  },
-  heroHeadline: {
-    ...type.titleMd,
-    fontSize: 24,
-    lineHeight: 30,
-    fontFamily: type.titleMd.fontFamily,
-    color: palette.foreground,
-    marginBottom: spacing.sm,
-  },
-  heroBody: {
-    ...type.body,
-    color: palette.mutedForeground,
-    marginBottom: spacing.lg,
-    maxWidth: 320,
-  },
-  sellBtn: {
-    alignSelf: 'flex-start',
-    backgroundColor: palette.foreground,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 10,
-    borderRadius: radius.lg,
-  },
-  sellBtnLabel: {
-    ...type.button,
-    color: palette.background,
-    fontFamily: type.titleMd.fontFamily,
-  },
-  heroImage: {
-    width: '100%',
-    height: 180,
-  },
-  main: {
+  intro: { paddingHorizontal: spacing.base, paddingTop: spacing.xl, paddingBottom: spacing.sm },
+  headline: { color: palette.foreground, marginBottom: spacing.md },
+  section: { marginTop: spacing.xxl },
+  sectionHead: {
+    minHeight: 44,
     paddingHorizontal: spacing.base,
-    gap: spacing.section,
-  },
-  section: { marginBottom: spacing.lg },
-  sectionHeader: {
+    marginBottom: spacing.xs,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: spacing.base,
   },
-  sectionTitle: {
-    ...type.displaySm,
-    color: palette.foreground,
-    letterSpacing: -0.4,
-  },
-  titleRow: {
+  seeAll: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  rail: { paddingHorizontal: spacing.base, gap: spacing.base },
+  grid: {
+    paddingHorizontal: spacing.base,
     flexDirection: 'row',
-    alignItems: 'center',
+    flexWrap: 'wrap',
+    columnGap: spacing.sm,
+    rowGap: spacing.lg,
   },
-  viewMore: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-  },
-  viewMoreText: {
-    ...type.body,
-    color: palette.link,
-  },
-  rail: {
-    gap: spacing.base,
-    paddingBottom: spacing.sm,
-  },
-  viewMoreMobile: {
-    marginTop: spacing.base,
-    paddingVertical: spacing.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: palette.card,
-    borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: 14,
-  },
-  viewMoreMobileText: {
-    ...type.body,
-    color: palette.foreground,
-  },
+  seeAllButton: { marginHorizontal: spacing.base, marginTop: spacing.xl },
+  sell: { paddingHorizontal: spacing.base },
+  sellPhoto: { width: '100%', aspectRatio: 1.6, borderRadius: radius.xl },
+  sellTitle: { color: palette.foreground, marginTop: spacing.md },
+  sellBody: { color: palette.body, marginTop: spacing.xs },
+  sellButton: { marginTop: spacing.md, alignSelf: 'flex-start' },
 });

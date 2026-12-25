@@ -1,29 +1,39 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
-import { palette, radius, spacing, type } from '@/theme';
-import { Screen, AppHeader, EmptyState, Button, Card } from '@/components/ui';
+import { Alert, FlatList, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { palette, spacing, type } from '@/theme';
+import { Screen, AppHeader, EmptyState, LoadError, Button, Segmented, SkeletonRows } from '@/components/ui';
+import { ListingPhoto } from '@/components/ListingCard';
+import { MeetupCode, MeetupCodeEntry } from '@/components/MeetupCode';
 import { TransactionRow } from '@/components/TransactionRow';
 import { offersApi, transactionsApi } from '@/lib/api';
+import { formatPrice } from '@/lib/format';
 import type { Offer, Transaction } from '@/lib/types';
 
 type TabKey = 'buying' | 'selling';
 
+const TABS: { key: TabKey; label: string }[] = [
+  { key: 'buying', label: 'Buying' },
+  { key: 'selling', label: 'Selling' },
+];
+
 export default function PurchaseHistoryScreen() {
+  const router = useRouter();
   const [tab, setTab] = useState<TabKey>('buying');
   const [data, setData] = useState<{ buying: Transaction[]; selling: Transaction[] } | null>(null);
   const [offers, setOffers] = useState<{ sent: Offer[]; received: Offer[] }>({ sent: [], received: [] });
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [actingId, setActingId] = useState<string | null>(null);
   const [codes, setCodes] = useState<Record<string, string | null>>({});
   const [verifyCodes, setVerifyCodes] = useState<Record<string, string>>({});
 
   const load = useCallback(() => {
-    setLoading(true);
     transactionsApi
       .history()
       .then(async (history) => {
         setData(history);
+        setFailed(false);
         const nextCodes: Record<string, string | null> = {};
         await Promise.all(
           history.buying.map(async (transaction) => {
@@ -34,13 +44,16 @@ export default function PurchaseHistoryScreen() {
               const codeRes = await transactionsApi.activeMeetupCode(transaction.listingId, transaction.sellerId);
               nextCodes[transaction.id] = codeRes.activeCode?.code ?? null;
             } catch {
-              nextCodes[transaction.id] = null;
+              nextCodes[transaction.id] = 'failed';
             }
           }),
         );
         setCodes(nextCodes);
       })
-      .catch(() => setData({ buying: [], selling: [] }))
+      .catch(() => {
+        setData({ buying: [], selling: [] });
+        setFailed(true);
+      })
       .finally(() => setLoading(false));
 
     Promise.all([offersApi.mySentOffers(), offersApi.myReceivedOffers()])
@@ -106,106 +119,76 @@ export default function PurchaseHistoryScreen() {
     <Screen padded={false}>
       <AppHeader back title="Purchase history" />
       <View style={styles.tabs}>
-        {(['buying', 'selling'] as TabKey[]).map((t) => (
-          <Pressable
-            key={t}
-            onPress={() => setTab(t)}
-            style={[styles.tab, tab === t && styles.tabActive]}
-          >
-            <Text style={[type.button, { color: tab === t ? palette.background : palette.body }]}>
-              {t === 'buying' ? 'Buying' : 'Selling'}
-            </Text>
-          </Pressable>
-        ))}
+        <Segmented options={TABS} value={tab} onChange={setTab} />
       </View>
 
       {loading ? (
-        <View style={styles.loading}>
-          <ActivityIndicator color={palette.foreground} />
-        </View>
+        <SkeletonRows />
       ) : (
         <FlatList
           data={items}
           keyExtractor={(t) => t.id}
           contentContainerStyle={styles.list}
+          automaticallyAdjustKeyboardInsets
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
             visibleOffers.length > 0 ? (
-              <View style={{ marginBottom: spacing.base, gap: spacing.sm }}>
-                <Text style={[type.captionUpper, { color: palette.muted }]}>OFFERS</Text>
-                {visibleOffers.map((offer) => {
-                  const sellerName =
-                    offer.listing?.seller?.name ??
-                    offer.listing?.seller?.username ??
-                    offer.seller?.name ??
-                    offer.seller?.username;
-                  return (
-                  <Card key={offer.id} padded>
-                    <Text style={[type.bodyStrong, { color: palette.foreground }]}>
-                      {offer.listing?.title ?? 'Listing'}
-                    </Text>
-                    <Text style={[type.bodySm, { color: palette.body, marginTop: 2 }]}>
-                      ${offer.price} · {offer.status}
-                      {tab === 'selling'
-                        ? ` · ${offer.buyer?.name ?? offer.buyer?.username ?? 'Buyer'}`
-                        : sellerName
-                          ? ` · ${sellerName}`
-                          : ''}
-                    </Text>
-                    {offer.status === 'PENDING' && tab === 'selling' ? (
-                      <View style={styles.offerActions}>
-                        <Button
-                          label="Reject"
-                          variant="secondary"
-                          onPress={() => actOnOffer(offer.id, 'reject')}
-                          loading={actingId === offer.id}
-                          style={{ flex: 1 }}
-                        />
-                        <Button
-                          label="Accept"
-                          onPress={() => actOnOffer(offer.id, 'accept')}
-                          loading={actingId === offer.id}
-                          style={{ flex: 1 }}
-                        />
-                      </View>
-                    ) : null}
-                    {offer.status === 'PENDING' && tab === 'buying' ? (
-                      <Button
-                        label="Cancel offer"
-                        variant="secondary"
-                        onPress={() => actOnOffer(offer.id, 'cancel')}
-                        loading={actingId === offer.id}
-                        style={{ marginTop: spacing.sm }}
-                      />
-                    ) : null}
-                    {offer.status === 'ACCEPTED' && tab === 'buying' ? (
-                      <Text style={[type.bodySm, { color: palette.body, marginTop: spacing.sm }]}>
-                        Offer accepted. Reserve the listing to pay this price.
-                      </Text>
-                    ) : null}
-                  </Card>
-                  );
-                })}
+              <View style={styles.offers}>
+                <Text accessibilityRole="header" style={[type.titleMd, { color: palette.foreground }]}>
+                  Open offers
+                </Text>
+                {visibleOffers.map((offer, i) => (
+                  <View key={offer.id} style={i > 0 && styles.divided}>
+                    <OfferRow
+                      offer={offer}
+                      selling={tab === 'selling'}
+                      busy={actingId === offer.id}
+                      onAct={(action) => actOnOffer(offer.id, action)}
+                    />
+                  </View>
+                ))}
+                {items.length > 0 ? (
+                  <Text
+                    accessibilityRole="header"
+                    style={[type.titleMd, { color: palette.foreground, marginTop: spacing.xl }]}
+                  >
+                    {tab === 'buying' ? 'Purchases' : 'Sales'}
+                  </Text>
+                ) : null}
               </View>
             ) : null
           }
           ListEmptyComponent={
-            visibleOffers.length === 0 ? (
-              <EmptyState
-                eyebrow="NO HISTORY"
-                title={tab === 'buying' ? 'Nothing bought yet' : 'Nothing sold yet'}
-                body="Completed and past transactions live here."
-              />
+            failed ? (
+              <LoadError what="Purchase history" onRetry={load} />
+            ) : visibleOffers.length === 0 ? (
+              tab === 'buying' ? (
+                <EmptyState
+                  title="Nothing bought yet"
+                  body="Items you reserve show up here, with the code for your meetup."
+                  actionLabel="Browse listings"
+                  onAction={() => router.push('/listings' as any)}
+                />
+              ) : (
+                <EmptyState
+                  title="Nothing sold yet"
+                  body="When a student reserves your item, you run the meetup from here."
+                  actionLabel="Sell an item"
+                  onAction={() => router.push('/add-product')}
+                />
+              )
             ) : null
           }
-          ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
+          ItemSeparatorComponent={() => <View style={styles.separator} />}
           renderItem={({ item }) => (
-            <View style={{ gap: spacing.sm }}>
+            <View>
               <TransactionRow
                 transaction={item}
                 counterpartyLabel={
                   tab === 'buying'
-                    ? `Seller: ${item.seller?.name ?? item.seller?.username ?? '-'}`
-                    : `Buyer: ${item.buyer?.name ?? item.buyer?.username ?? '-'}`
+                    ? `From ${item.seller?.name ?? item.seller?.username ?? 'the seller'}`
+                    : `To ${item.buyer?.name ?? item.buyer?.username ?? 'the buyer'}`
                 }
               />
               {tab === 'selling' &&
@@ -215,34 +198,19 @@ export default function PurchaseHistoryScreen() {
                   label="Start meetup"
                   onPress={() => startMeetup(item)}
                   loading={actingId === item.id}
+                  style={{ marginBottom: spacing.sm }}
                 />
               ) : null}
               {tab === 'selling' && item.paymentMethod === 'STRIPE' && item.orderStatus === 'MEETING_STARTED' ? (
-                <View style={styles.codeRow}>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="6-digit code"
-                    placeholderTextColor={palette.muted}
-                    keyboardType="number-pad"
-                    maxLength={6}
-                    value={verifyCodes[item.id] || ''}
-                    onChangeText={(text) => setVerifyCodes((prev) => ({ ...prev, [item.id]: text }))}
-                  />
-                  <Button
-                    label="Verify"
-                    onPress={() => verifyMeetup(item)}
-                    loading={actingId === item.id}
-                    disabled={!verifyCodes[item.id] || verifyCodes[item.id].length !== 6}
-                  />
-                </View>
+                <MeetupCodeEntry
+                  value={verifyCodes[item.id] ?? ''}
+                  onChange={(text) => setVerifyCodes((prev) => ({ ...prev, [item.id]: text }))}
+                  onVerify={() => verifyMeetup(item)}
+                  loading={actingId === item.id}
+                />
               ) : null}
               {tab === 'buying' && item.paymentMethod === 'STRIPE' && item.orderStatus === 'MEETING_STARTED' ? (
-                <View style={styles.codeContainer}>
-                  <Text style={[type.caption, { color: palette.muted, textAlign: 'center' }]}>
-                    Show this 6-digit code to the seller:
-                  </Text>
-                  <Text style={styles.codeText}>{codes[item.id] || '------'}</Text>
-                </View>
+                <MeetupCode code={codes[item.id]} onRetry={load} />
               ) : null}
             </View>
           )}
@@ -252,60 +220,62 @@ export default function PurchaseHistoryScreen() {
   );
 }
 
+function OfferRow({
+  offer,
+  selling,
+  busy,
+  onAct,
+}: {
+  offer: Offer;
+  selling: boolean;
+  busy: boolean;
+  onAct: (action: 'accept' | 'reject' | 'cancel') => void;
+}) {
+  const seller = offer.listing?.seller ?? offer.seller;
+  const person = selling
+    ? offer.buyer?.name ?? offer.buyer?.username ?? 'Buyer'
+    : seller?.name ?? seller?.username;
+  const pending = offer.status === 'PENDING';
+  return (
+    <View style={styles.offer}>
+      <View style={styles.offerTop}>
+        <ListingPhoto url={offer.listing?.images?.[0]?.url} style={styles.offerPhoto} />
+        <View style={{ flex: 1 }}>
+          <Text numberOfLines={1} style={[type.titleSm, { color: palette.foreground }]}>
+            {offer.listing?.title ?? 'Listing'}
+          </Text>
+          <Text style={[type.body, { color: palette.body, marginTop: 2 }]}>
+            {[person, pending ? 'Waiting' : 'Accepted'].filter(Boolean).join(' · ')}
+          </Text>
+        </View>
+        <Text style={[type.titleMd, { color: palette.foreground }]}>{formatPrice(offer.price)}</Text>
+      </View>
+      {pending && selling ? (
+        <View style={styles.offerActions}>
+          <Button label="Decline" variant="secondary" onPress={() => onAct('reject')} disabled={busy} style={{ flex: 1 }} />
+          <Button label="Accept" onPress={() => onAct('accept')} loading={busy} style={{ flex: 1 }} />
+        </View>
+      ) : null}
+      {pending && !selling ? (
+        <Button label="Cancel offer" variant="secondary" onPress={() => onAct('cancel')} loading={busy} />
+      ) : null}
+      {!pending && !selling ? (
+        <Text style={[type.body, { color: palette.body }]}>
+          Offer accepted. Reserve the listing to pay this price.
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  tabs: {
-    flexDirection: 'row',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.hairline,
-  },
-  tab: {
-    paddingHorizontal: spacing.base,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: palette.hairlineStrong,
-  },
-  tabActive: {
-    backgroundColor: palette.foreground,
-    borderColor: palette.foreground,
-  },
-  list: { padding: spacing.base, paddingBottom: spacing.xxl },
-  offerActions: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  codeRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  input: {
-    flex: 1,
-    height: 48,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: palette.hairlineStrong,
-    color: palette.foreground,
-    paddingHorizontal: spacing.md,
-    fontSize: 16,
-  },
-  codeContainer: {
-    padding: spacing.sm,
-    backgroundColor: palette.accent + '10',
-    borderRadius: radius.md,
-    alignItems: 'center',
-  },
-  codeText: {
-    fontSize: 32,
-    fontWeight: '900',
-    color: palette.accent,
-    letterSpacing: 8,
-    marginTop: 4,
-  },
+  tabs: { padding: spacing.base },
+  list: { flexGrow: 1, paddingHorizontal: spacing.base, paddingBottom: spacing.xxl },
+  separator: { height: 1, backgroundColor: palette.border },
+  offers: { paddingTop: spacing.xs },
+  divided: { borderTopWidth: 1, borderTopColor: palette.border },
+  offer: { paddingVertical: spacing.base, gap: spacing.sm },
+  offerTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  offerPhoto: { width: 52, height: 52 },
+  offerActions: { flexDirection: 'row', gap: spacing.xs },
 });

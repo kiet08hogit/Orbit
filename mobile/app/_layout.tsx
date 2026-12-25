@@ -1,7 +1,7 @@
 import 'react-native-gesture-handler';
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
-import { Slot, useRouter, useSegments } from 'expo-router';
+import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -26,6 +26,7 @@ import {
   syncNotificationBadge,
   takeNotificationRoute,
 } from '@/lib/push';
+import { WelcomeMoment } from '@/components/WelcomeMoment';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -196,11 +197,30 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
     launchRouteRef.current = null;
 
     if (onboarded === false && root !== 'onboarding' && root !== 'privacy') {
-      router.replace('/onboarding');
+      // They may have just finished it, so ask again before sending them back.
+      let stale = false;
+      usersApi
+        .me()
+        .then((me) => {
+          if (stale) return;
+          if (me.onboardingComplete === false) router.replace('/onboarding');
+          else setOnboarded(true);
+        })
+        .catch(() => {
+          if (!stale) setOnboarded(true);
+        });
+      return () => {
+        stale = true;
+      };
     }
   }, [isLoaded, isSignedIn, onboarded, segments, router, launchCheckDone]);
 
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+      <WelcomeMoment isLoaded={isLoaded} isSignedIn={!!isSignedIn} />
+    </>
+  );
 }
 
 function MissingKeyScreen() {
@@ -214,7 +234,6 @@ function MissingKeyScreen() {
         padding: spacing.xl,
       }}
     >
-      <Text style={[type.captionUpper, { color: palette.accent }]}>CONFIGURATION</Text>
       <Text style={[type.displaySm, { color: palette.foreground, marginTop: spacing.sm, textAlign: 'center' }]}>
         Supabase key missing
       </Text>
@@ -260,7 +279,15 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: palette.background }}>
       <SafeAreaProvider>
         <StatusBar style="light" />
-        <Slot />
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: palette.background },
+          }}
+        >
+          <Stack.Screen name="(tabs)" options={{ gestureEnabled: false, animation: 'fade' }} />
+          <Stack.Screen name="onboarding" options={{ gestureEnabled: false, animation: 'fade' }} />
+        </Stack>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

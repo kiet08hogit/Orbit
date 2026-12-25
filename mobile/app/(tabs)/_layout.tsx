@@ -1,20 +1,15 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
-import { CategoryRail } from '@/components/CategoryRail';
+import { TabBar } from '@/components/TabBar';
 
 export default function TabsLayout() {
   return (
-    <Tabs
-      tabBar={() => <CategoryRail />}
-      screenOptions={{
-        headerShown: false,
-      }}
-    >
-      <Tabs.Screen name="home" options={{ title: 'HOME' }} />
-      <Tabs.Screen name="community" options={{ title: 'COMMUNITY' }} />
-      <Tabs.Screen name="swipe" options={{ title: 'MATCH' }} />
-      <Tabs.Screen name="chat" options={{ title: 'CHAT' }} />
-      <Tabs.Screen name="profile" options={{ title: 'YOU' }} />
+    <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false }}>
+      <Tabs.Screen name="home" options={{ title: 'Home' }} />
+      <Tabs.Screen name="community" options={{ title: 'Community' }} />
+      <Tabs.Screen name="swipe" options={{ title: 'Match' }} />
+      <Tabs.Screen name="chat" options={{ title: 'Chat' }} />
+      <Tabs.Screen name="profile" options={{ title: 'You' }} />
     </Tabs>
   );
 }

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   ScrollView,
@@ -12,7 +11,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { routeForNotificationLink } from '@/lib/notification-link';
 import { syncNotificationBadge } from '@/lib/push';
 import { palette, spacing, type } from '@/theme';
-import { Screen, AppHeader, Avatar, EmptyState, Pill } from '@/components/ui';
+import { Screen, AppHeader, Avatar, EmptyState, LoadError, Pill, SkeletonRows } from '@/components/ui';
 import { notificationsApi, getImageUrl } from '@/lib/api';
 import { getSocket, isSocketReady, subscribeSocketReady } from '@/lib/socket';
 import { formatRelative } from '@/lib/format';
@@ -32,6 +31,7 @@ export default function NotificationsScreen() {
   const router = useRouter();
   const [items, setItems] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState('ALL');
   const filterRef = useRef(filter);
   filterRef.current = filter;
@@ -43,8 +43,9 @@ export default function NotificationsScreen() {
       .then((data) => {
         if (requested !== filterRef.current) return;
         setItems((prev) => mergeNotifications(prev, data, requested));
+        setFailed(false);
       })
-      .catch(() => {})
+      .catch(() => setFailed(true))
       .finally(() => setLoading(false));
   }, [filter]);
 
@@ -109,16 +110,18 @@ export default function NotificationsScreen() {
         back
         title="Notifications"
         trailing={
-          <Pressable onPress={markAll} hitSlop={8}>
-            <Text style={[type.caption, { color: palette.accent }]}>Read all</Text>
-          </Pressable>
+          items.some((n) => !n.isRead) ? (
+            <Pressable onPress={markAll} accessibilityRole="button" style={styles.readAll}>
+              <Text style={[type.label, { color: palette.foreground }]}>Read all</Text>
+            </Pressable>
+          ) : null
         }
       />
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.filterRow}
-        style={{ flexGrow: 0 }}
+        style={{ flexGrow: 0, flexShrink: 0 }}
       >
         {FILTERS.map((f) => (
           <Pill key={f.key} label={f.label} selected={filter === f.key} onPress={() => setFilter(f.key)} />
@@ -126,14 +129,13 @@ export default function NotificationsScreen() {
       </ScrollView>
 
       {loading ? (
-        <View style={styles.loading}>
-          <ActivityIndicator color={palette.foreground} />
-        </View>
+        <SkeletonRows round />
+      ) : failed && items.length === 0 ? (
+        <LoadError what="Notifications" onRetry={load} />
       ) : items.length === 0 ? (
         <EmptyState
-          eyebrow="ALL CAUGHT UP"
-          title="No notifications"
-          body="Follows, likes, comments, and offers show up here."
+          title={filter === 'ALL' ? "You're all caught up" : 'Nothing here'}
+          body="Follows, likes, comments and offers show up here."
         />
       ) : (
         <FlatList
@@ -144,25 +146,23 @@ export default function NotificationsScreen() {
           renderItem={({ item }) => (
             <Pressable
               onPress={() => open(item)}
-              style={({ pressed }) => [
-                styles.row,
-                !item.isRead && styles.rowUnread,
-                pressed && { backgroundColor: palette.card },
-              ]}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.isRead ? '' : 'Unread. '}${item.title}`}
+              style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}
             >
               <Avatar
                 name={item.actor?.name ?? 'Orbit'}
                 uri={getImageUrl(item.actor?.avatarUrl) || undefined}
-                size={40}
+                size={44}
               />
               <View style={{ flex: 1, marginLeft: spacing.sm }}>
-                <Text style={[type.bodyStrong, { color: palette.foreground }]}>{item.title}</Text>
+                <Text style={[type.titleSm, { color: item.isRead ? palette.body : palette.foreground }]}>{item.title}</Text>
                 {item.content ? (
-                  <Text style={[type.bodySm, { color: palette.body, marginTop: 2 }]} numberOfLines={2}>
+                  <Text style={[type.body, { color: palette.body, marginTop: 2 }]} numberOfLines={2}>
                     {item.content}
                   </Text>
                 ) : null}
-                <Text style={[type.monoSm, { color: palette.muted, marginTop: 4 }]}>
+                <Text style={[type.bodySm, { color: palette.mutedForeground, marginTop: 4 }]}>
                   {formatRelative(item.createdAt)}
                 </Text>
               </View>
@@ -198,26 +198,16 @@ function mergeNotifications(
 }
 
 const styles = StyleSheet.create({
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  filterRow: {
-    flexDirection: 'row',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.sm,
-  },
-  separator: { height: 1, backgroundColor: palette.hairlineSoft },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.base,
-  },
-  rowUnread: { backgroundColor: `${palette.accent}0d` },
+  readAll: { minHeight: 44, paddingRight: spacing.sm, justifyContent: 'center' },
+  filterRow: { gap: spacing.xs, paddingHorizontal: spacing.base, paddingVertical: spacing.sm },
+  separator: { height: 1, marginLeft: spacing.base + 44 + spacing.sm, backgroundColor: palette.border },
+  row: { flexDirection: 'row', alignItems: 'flex-start', padding: spacing.base },
   dot: {
     width: 8,
     height: 8,
+    marginTop: 7,
+    marginLeft: spacing.xs,
     borderRadius: 4,
-    backgroundColor: palette.accent,
-    marginTop: 6,
+    backgroundColor: palette.foreground,
   },
 });

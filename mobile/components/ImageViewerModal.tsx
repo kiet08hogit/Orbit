@@ -19,10 +19,10 @@ export function ImageViewerModal({ visible, onClose, imageUrl }: ImageViewerModa
   if (!visible || !imageUrl) return null;
 
   return (
-    <Modal visible={visible} transparent animationType="fade">
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.overlay}>
         <View style={[styles.header, { paddingTop: Math.max(insets.top, 20) }]}>
-          <Pressable onPress={onClose} style={styles.closeBtn} hitSlop={hitSlop}>
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close photo" style={styles.closeBtn} hitSlop={hitSlop}>
             <View style={styles.closeBtnBg}>
               <X color="#fff" size={24} />
             </View>
@@ -62,7 +62,7 @@ export function ImageViewerModal({ visible, onClose, imageUrl }: ImageViewerModa
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.9)',
+    backgroundColor: 'rgba(0,0,0,0.96)',
   },
   header: {
     position: 'absolute',

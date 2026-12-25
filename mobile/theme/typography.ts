@@ -1,6 +1,6 @@
 /**
- * Type system — Inter as CursorGothic substitute, JetBrains Mono for data/code.
- * Display sits at weight 400 with negative tracking — magazine voice, never bold.
+ * Type system: Inter for everything, JetBrains Mono for the meetup code.
+ * Headings are Medium with tight tracking, the same setting as the landing page.
  */
 
 import { TextStyle } from 'react-native';
@@ -23,32 +23,34 @@ export const type = {
     letterSpacing: -1.7,
   },
   displayLg: {
-    fontFamily: fontFamily.display,
-    fontSize: 36,
-    lineHeight: 42,
-    letterSpacing: -0.72,
+    fontFamily: fontFamily.displayMedium,
+    fontSize: 34,
+    lineHeight: 37,
+    letterSpacing: -1.3,
   },
   displayMd: {
-    fontFamily: fontFamily.display,
+    fontFamily: fontFamily.displayMedium,
     fontSize: 26,
-    lineHeight: 32,
-    letterSpacing: -0.4,
+    lineHeight: 30,
+    letterSpacing: -0.9,
   },
   displaySm: {
-    fontFamily: fontFamily.display,
+    fontFamily: fontFamily.displayMedium,
     fontSize: 22,
-    lineHeight: 28,
-    letterSpacing: -0.2,
+    lineHeight: 26,
+    letterSpacing: -0.7,
   },
   titleMd: {
-    fontFamily: fontFamily.bodySemi,
-    fontSize: 18,
-    lineHeight: 24,
+    fontFamily: fontFamily.bodyMedium,
+    fontSize: 17,
+    lineHeight: 22,
+    letterSpacing: -0.3,
   },
   titleSm: {
-    fontFamily: fontFamily.bodySemi,
+    fontFamily: fontFamily.bodyMedium,
     fontSize: 16,
-    lineHeight: 22,
+    lineHeight: 21,
+    letterSpacing: -0.2,
   },
   bodyLg: {
     fontFamily: fontFamily.body,
@@ -62,9 +64,10 @@ export const type = {
     lineHeight: 22,
   },
   bodyStrong: {
-    fontFamily: fontFamily.bodySemi,
+    fontFamily: fontFamily.bodyMedium,
     fontSize: 15,
-    lineHeight: 22,
+    lineHeight: 21,
+    letterSpacing: -0.1,
   },
   bodySm: {
     fontFamily: fontFamily.body,
@@ -76,17 +79,18 @@ export const type = {
     fontSize: 12,
     lineHeight: 16,
   },
-  captionUpper: {
-    fontFamily: fontFamily.monoMedium,
-    fontSize: 11,
-    lineHeight: 14,
-    letterSpacing: 1.1,
-    textTransform: 'uppercase' as const,
+  /** Quiet heading for a group of rows or a form field. */
+  label: {
+    fontFamily: fontFamily.bodyMedium,
+    fontSize: 14,
+    lineHeight: 19,
+    letterSpacing: -0.1,
   },
   button: {
     fontFamily: fontFamily.bodyMedium,
-    fontSize: 14,
-    lineHeight: 18,
+    fontSize: 15,
+    lineHeight: 20,
+    letterSpacing: -0.1,
   },
   buttonLg: {
     fontFamily: fontFamily.bodyMedium,
@@ -105,10 +109,11 @@ export const type = {
     letterSpacing: 0.4,
   },
   price: {
-    fontFamily: fontFamily.monoMedium,
-    fontSize: 18,
+    fontFamily: fontFamily.bodyMedium,
+    fontSize: 17,
     lineHeight: 22,
-    letterSpacing: -0.2,
+    letterSpacing: -0.3,
+    fontVariant: ['tabular-nums' as const],
   },
 } as const satisfies Record<string, TextStyle>;
 

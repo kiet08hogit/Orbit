@@ -1,28 +1,43 @@
-import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Image } from 'expo-image';
-import { useFocusEffect } from 'expo-router';
+import React, { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import * as Haptics from 'expo-haptics';
 import Animated, {
+  Extrapolation,
+  interpolate,
   runOnJS,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { Heart, Sparkles, X } from 'lucide-react-native';
-import { palette, radius, spacing, type, categoryColors, categoryLabels } from '@/theme';
-import { Screen, Pill, Button } from '@/components/ui';
-import { listingsApi, getImageUrl } from '@/lib/api';
+import { Heart, X } from 'lucide-react-native';
+import { categoryLabels, fontFamily, palette, radius, spacing, type } from '@/theme';
+import { EmptyState, LoadError, Press, Screen, ScreenTitle, Skeleton } from '@/components/ui';
+import { ListingPhoto } from '@/components/ListingCard';
+import { useTabBarSpace } from '@/components/TabBar';
+import { listingsApi } from '@/lib/api';
 import { formatPrice } from '@/lib/format';
 import type { Listing } from '@/lib/types';
 
 const SWIPE_THRESHOLD = 120;
+const SETTLE = { damping: 26, stiffness: 240, mass: 0.9 };
+
+type Direction = 'left' | 'right';
+interface CardHandle {
+  fling: (dir: Direction) => void;
+}
 
 export default function SwipeTab() {
+  const router = useRouter();
+  const tabBarSpace = useTabBarSpace();
   const [data, setData] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [index, setIndex] = useState(0);
+  const top = useRef<CardHandle>(null);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -31,8 +46,12 @@ export default function SwipeTab() {
       .then((listings) => {
         setData(listings);
         setIndex(0);
+        setFailed(false);
       })
-      .catch(() => setData([]))
+      .catch(() => {
+        setData([]);
+        setFailed(true);
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -42,243 +61,212 @@ export default function SwipeTab() {
     }, [load]),
   );
 
-  const x = useSharedValue(0);
-  const y = useSharedValue(0);
-
-  const commitSwipe = (swipedIndex: number, dir: 'left' | 'right') => {
-    const listing = data[swipedIndex];
-    if (listing) {
-      listingsApi.swipe(listing.id, dir === 'right' ? 'LIKE' : 'SKIP').catch(() => {});
-    }
-    setIndex(swipedIndex + 1);
-  };
-
-  const advance = (dir: 'left' | 'right' | 'reset') => {
-    if (dir === 'reset') {
-      x.value = withSpring(0);
-      y.value = withSpring(0);
-      return;
-    }
-    const current = index;
-    x.value = withTiming(dir === 'right' ? 500 : -500, { duration: 220 }, () => {
-      runOnJS(commitSwipe)(current, dir);
-      x.value = 0;
-      y.value = 0;
-    });
-  };
-
-  const pan = Gesture.Pan()
-    .onChange((e) => {
-      x.value = e.translationX;
-      y.value = e.translationY;
-    })
-    .onEnd(() => {
-      if (Math.abs(x.value) > SWIPE_THRESHOLD) {
-        runOnJS(advance)(x.value > 0 ? 'right' : 'left');
-      } else {
-        runOnJS(advance)('reset');
-      }
-    });
-
-  const cardStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: x.value },
-      { translateY: y.value },
-      { rotate: `${x.value / 16}deg` },
-    ],
-  }));
-
-  const likeStyle = useAnimatedStyle(() => ({
-    opacity: Math.max(0, x.value / 100),
-  }));
-
-  const nopeStyle = useAnimatedStyle(() => ({
-    opacity: Math.max(0, -x.value / 100),
-  }));
-
   const current = data[index];
   const next = data[index + 1];
 
+  const commitSwipe = (listing: Listing, dir: Direction) => {
+    listingsApi.swipe(listing.id, dir === 'right' ? 'LIKE' : 'SKIP').catch(() => {});
+    setIndex((i) => i + 1);
+  };
+
   return (
     <Screen padded={false}>
-      <View style={styles.header}>
-        <Text style={[type.captionUpper, { color: palette.muted }]}>MATCH YOUR NEEDS</Text>
-        <Text style={[type.displayLg, { color: palette.foreground }]}>
-          One at a time.
-        </Text>
-      </View>
-
-      <View style={styles.deck}>
+      <ScreenTitle title="Match your needs" />
+      <View style={[styles.body, { paddingBottom: tabBarSpace + spacing.base }]}>
         {loading ? (
-          <ActivityIndicator color={palette.foreground} />
+          <Skeleton style={styles.loading} />
+        ) : failed ? (
+          <LoadError what="Listings" onRetry={load} />
         ) : !current ? (
-          <View style={styles.empty}>
-            <Sparkles color={palette.accent} size={32} strokeWidth={1.5} />
-            <Text style={[type.displaySm, { color: palette.foreground, marginTop: spacing.base }]}>
-              That's all for now
-            </Text>
-            <Text style={[type.body, { color: palette.body, textAlign: 'center', marginTop: spacing.xs }]}>
-              You've seen every new listing. Fresh items land every few hours.
-            </Text>
-            <View style={{ marginTop: spacing.lg }}>
-              <Button label="Check again" onPress={load} variant="secondary" />
-            </View>
-          </View>
+          <EmptyState
+            title="That's all for now"
+            body="You have seen every new listing. Saved ones are in your wishlist."
+            actionLabel="Check again"
+            onAction={load}
+          />
         ) : (
           <>
-            {next ? (
-              <View style={[styles.card, styles.cardBack]}>
-                <Image
-                  source={{ uri: getImageUrl(next.images?.[0]?.url) }}
-                  style={styles.cardImage}
-                  contentFit="cover"
-                />
-              </View>
-            ) : null}
-
-            <GestureDetector gesture={pan}>
-              <Animated.View style={[styles.card, cardStyle]}>
-                <Image
-                  source={{ uri: getImageUrl(current.images?.[0]?.url) }}
-                  style={styles.cardImage}
-                  contentFit="cover"
-                />
-                <Animated.View style={[styles.badge, styles.like, likeStyle]}>
-                  <Text style={[type.captionUpper, { color: palette.success }]}>LIKE</Text>
-                </Animated.View>
-                <Animated.View style={[styles.badge, styles.nope, nopeStyle]}>
-                  <Text style={[type.captionUpper, { color: palette.error }]}>SKIP</Text>
-                </Animated.View>
-                <View style={styles.cardBody}>
-                  <Pill
-                    label={categoryLabels[current.category] ?? current.category}
-                    tone="category"
-                    color={categoryColors[current.category]}
-                    dot
-                  />
-                  <Text style={[type.displaySm, { color: palette.foreground, marginTop: spacing.sm }]} numberOfLines={1}>
-                    {current.title}
-                  </Text>
-                  <Text style={[type.price, { color: palette.foreground, marginTop: spacing.xxs }]}>
-                    {formatPrice(current.price)}
-                  </Text>
-                  <Text style={[type.body, { color: palette.body, marginTop: spacing.xs }]} numberOfLines={2}>
-                    {current.description}
-                  </Text>
+            <View style={styles.deck}>
+              {next ? (
+                <View style={[styles.card, styles.cardBack]} accessibilityElementsHidden>
+                  <CardFace listing={next} />
                 </View>
-              </Animated.View>
-            </GestureDetector>
+              ) : null}
+              <SwipeCard
+                key={current.id}
+                ref={top}
+                listing={current}
+                onOpen={() => router.push(`/listings/${current.id}` as any)}
+                onSwiped={(dir) => commitSwipe(current, dir)}
+              />
+            </View>
+            <View style={styles.controls}>
+              <Press
+                onPress={() => top.current?.fling('left')}
+                scaleTo={0.92}
+                accessibilityLabel="Skip"
+                style={[styles.round, styles.roundQuiet]}
+              >
+                <X color={palette.foreground} size={24} strokeWidth={1.8} />
+              </Press>
+              <Press
+                onPress={() => top.current?.fling('right')}
+                scaleTo={0.92}
+                accessibilityLabel="Save to wishlist"
+                style={styles.round}
+              >
+                <Heart color={palette.onAccent} fill={palette.onAccent} size={24} strokeWidth={1.8} />
+              </Press>
+            </View>
           </>
         )}
-      </View>
-
-      <View style={styles.controls}>
-        <RoundButton onPress={() => current && advance('left')} label="Skip">
-          <X color={palette.body} size={22} strokeWidth={1.6} />
-        </RoundButton>
-        <RoundButton onPress={() => current && advance('right')} label="Like" accent>
-          <Heart color={palette.background} size={22} strokeWidth={2} fill={palette.background} />
-        </RoundButton>
       </View>
     </Screen>
   );
 }
 
-function RoundButton({
-  children,
-  onPress,
-  label,
-  accent,
-}: {
-  children: React.ReactNode;
-  onPress: () => void;
-  label: string;
-  accent?: boolean;
-}) {
+const SwipeCard = forwardRef<
+  CardHandle,
+  { listing: Listing; onOpen: () => void; onSwiped: (dir: Direction) => void }
+>(function SwipeCard({ listing, onOpen, onSwiped }, ref) {
+  const { width } = useWindowDimensions();
+  const reduceMotion = useReducedMotion();
+  const x = useSharedValue(0);
+  const y = useSharedValue(0);
+  const opacity = useSharedValue(1);
+  const leaving = useRef(false);
+
+  const fling = (dir: Direction, velocity = 0) => {
+    if (leaving.current) return;
+    leaving.current = true;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    const done = (finished?: boolean) => {
+      'worklet';
+      if (finished) runOnJS(onSwiped)(dir);
+    };
+    if (reduceMotion) {
+      opacity.value = withTiming(0, { duration: 160 }, done);
+      return;
+    }
+    // A harder throw leaves sooner, so the card keeps the speed of the finger.
+    const target = (dir === 'right' ? 1 : -1) * width * 1.3;
+    const duration = Math.max(140, Math.min(260, (Math.abs(target) / Math.max(Math.abs(velocity), 1)) * 1000));
+    x.value = withTiming(target, { duration }, done);
+  };
+
+  useImperativeHandle(ref, () => ({ fling }));
+
+  const pan = Gesture.Pan()
+    .activeOffsetX([-10, 10])
+    .onChange((e) => {
+      x.value = e.translationX;
+      y.value = e.translationY * 0.4;
+    })
+    .onEnd((e) => {
+      const projected = x.value + e.velocityX * 0.15;
+      if (Math.abs(projected) > SWIPE_THRESHOLD) {
+        runOnJS(fling)(projected > 0 ? 'right' : 'left', e.velocityX);
+        return;
+      }
+      x.value = withSpring(0, { ...SETTLE, velocity: e.velocityX });
+      y.value = withSpring(0, SETTLE);
+    });
+
+  const tap = Gesture.Tap().onEnd(() => {
+    runOnJS(onOpen)();
+  });
+
+  const cardStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ translateX: x.value }, { translateY: y.value }, { rotate: `${x.value / 26}deg` }],
+  }));
+  const saveStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(x.value, [20, SWIPE_THRESHOLD], [0, 1], Extrapolation.CLAMP),
+  }));
+  const skipStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(-x.value, [20, SWIPE_THRESHOLD], [0, 1], Extrapolation.CLAMP),
+  }));
+
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      hitSlop={6}
-      style={({ pressed }) => [
-        styles.round,
-        accent
-          ? { backgroundColor: palette.accent }
-          : { backgroundColor: palette.card, borderWidth: 1, borderColor: palette.hairlineStrong },
-        pressed && { transform: [{ scale: 0.94 }] },
-      ]}
-    >
-      {children}
-    </Pressable>
+    <GestureDetector gesture={Gesture.Exclusive(pan, tap)}>
+      <Animated.View
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={`${listing.title}, ${formatPrice(listing.price)}. Open listing`}
+        accessibilityActions={[{ name: 'activate' }]}
+        onAccessibilityAction={onOpen}
+        style={[styles.card, cardStyle]}
+      >
+        <CardFace listing={listing} />
+        <Animated.View style={[styles.verdict, styles.save, saveStyle]}>
+          <Text style={styles.verdictSave}>Save</Text>
+        </Animated.View>
+        <Animated.View style={[styles.verdict, styles.skip, skipStyle]}>
+          <Text style={styles.verdictSkip}>Skip</Text>
+        </Animated.View>
+      </Animated.View>
+    </GestureDetector>
+  );
+});
+
+function CardFace({ listing }: { listing: Listing }) {
+  return (
+    <>
+      <ListingPhoto url={listing.images?.[0]?.url} style={styles.photo} />
+      <View style={styles.copy}>
+        <View style={styles.titleRow}>
+          <Text style={[type.displaySm, styles.title]} numberOfLines={2}>
+            {listing.title}
+          </Text>
+          <Text style={[type.displaySm, { color: palette.foreground }]}>{formatPrice(listing.price)}</Text>
+        </View>
+        <Text style={[type.body, { color: palette.body }]} numberOfLines={2}>
+          {listing.description || categoryLabels[listing.category]}
+        </Text>
+      </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
-    paddingHorizontal: spacing.base,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.lg,
-  },
-  deck: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.base,
-  },
+  body: { flex: 1, paddingHorizontal: spacing.base },
+  loading: { flex: 1, borderRadius: radius.xxl },
+  deck: { flex: 1 },
   card: {
-    width: '100%',
-    aspectRatio: 0.72,
-    borderRadius: radius.xl,
-    backgroundColor: palette.card,
-    borderWidth: 1,
-    borderColor: palette.hairline,
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     overflow: 'hidden',
+    borderRadius: radius.xxl,
+    backgroundColor: palette.card,
+  },
+  cardBack: { transform: [{ scale: 0.96 }], opacity: 0.5 },
+  photo: { flex: 1, borderRadius: 0 },
+  copy: { minHeight: 108, padding: spacing.md, gap: spacing.xxs },
+  titleRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
+  title: { flex: 1, color: palette.foreground },
+  verdict: {
     position: 'absolute',
-  },
-  cardBack: {
-    transform: [{ scale: 0.94 }],
-    opacity: 0.55,
-  },
-  cardImage: {
-    width: '100%',
-    height: '68%',
-  },
-  cardBody: {
-    padding: spacing.lg,
-  },
-  badge: {
-    position: 'absolute',
-    top: spacing.lg,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
+    top: spacing.md,
+    minHeight: 40,
+    paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
-    borderWidth: 2,
-  },
-  like: {
-    right: spacing.lg,
-    borderColor: palette.success,
-  },
-  nope: {
-    left: spacing.lg,
-    borderColor: palette.error,
-  },
-  controls: {
-    flexDirection: 'row',
     justifyContent: 'center',
-    gap: spacing.xl,
-    paddingVertical: spacing.lg,
   },
+  save: { left: spacing.md, backgroundColor: palette.primary },
+  skip: { right: spacing.md, backgroundColor: palette.scrimStrong },
+  verdictSave: { fontFamily: fontFamily.bodyMedium, fontSize: 16, color: palette.onAccent },
+  verdictSkip: { fontFamily: fontFamily.bodyMedium, fontSize: 16, color: palette.foreground },
+  controls: { flexDirection: 'row', justifyContent: 'center', gap: spacing.lg, paddingTop: spacing.base },
   round: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: palette.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  empty: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.xl,
-  },
+  roundQuiet: { backgroundColor: palette.secondary },
 });

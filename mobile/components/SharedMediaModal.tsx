@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Modal, View, Text, StyleSheet, Pressable, FlatList, Linking } from 'react-native';
+import { FlatList, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
-import { X, ExternalLink, Image as ImageIcon } from 'lucide-react-native';
+import { ExternalLink } from 'lucide-react-native';
 import { palette, radius, spacing, type } from '@/theme';
+import { EmptyState, Segmented, Sheet } from '@/components/ui';
 import { getImageUrl } from '@/lib/api';
 import type { Message } from '@/lib/types';
 import { ImageViewerModal } from '@/components/ImageViewerModal';
@@ -34,137 +35,77 @@ export function SharedMediaModal({ visible, onClose, messages }: SharedMediaModa
   const [activeTab, setActiveTab] = useState<'media' | 'links'>('media');
   const [enlargedImage, setEnlargedImage] = useState<string | null>(null);
 
+  const showMedia = activeTab === 'media';
+
   return (
-    <Modal visible={visible} animationType="slide" transparent>
-      <View style={styles.overlay}>
-        <View style={styles.content}>
-          <View style={styles.header}>
-            <Text style={[type.titleMd, { color: palette.foreground }]}>Shared Media</Text>
-            <Pressable onPress={onClose} hitSlop={8}>
-              <X color={palette.muted} size={24} />
-            </Pressable>
-          </View>
-          
-          <View style={styles.tabs}>
-            <Pressable 
-              style={[styles.tab, activeTab === 'media' && styles.tabActive]} 
-              onPress={() => setActiveTab('media')}
-            >
-              <Text style={[styles.tabText, activeTab === 'media' && styles.tabTextActive]}>
-                Pictures ({images.length})
-              </Text>
-            </Pressable>
-            <Pressable 
-              style={[styles.tab, activeTab === 'links' && styles.tabActive]} 
-              onPress={() => setActiveTab('links')}
-            >
-              <Text style={[styles.tabText, activeTab === 'links' && styles.tabTextActive]}>
-                URLs ({links.length})
-              </Text>
-            </Pressable>
-          </View>
-          
-          <FlatList
-            data={activeTab === 'media' ? images : links}
-            keyExtractor={(item, index) => `${item}-${index}`}
-            renderItem={({ item }) => {
-              if (activeTab === 'media') {
-                return (
-                  <Pressable onPress={() => setEnlargedImage(item)}>
-                    <Image
-                      source={{ uri: getImageUrl(item) }}
-                      style={styles.image}
-                      contentFit="cover"
-                    />
-                  </Pressable>
-                );
-              }
-              if (activeTab === 'links') {
-                return (
-                  <Pressable onPress={() => Linking.openURL(item).catch(() => {})} style={styles.linkRow}>
-                    <ExternalLink color={palette.accent} size={20} />
-                    <Text style={[type.body, { color: palette.accent, marginLeft: spacing.sm }]} numberOfLines={1}>
-                      {item}
-                    </Text>
-                  </Pressable>
-                );
-              }
-              return null;
-            }}
-            contentContainerStyle={styles.list}
-          />
-        </View>
+    <Sheet visible={visible} onClose={onClose} title="Shared">
+      <View style={styles.tabs}>
+        <Segmented
+          value={activeTab}
+          onChange={setActiveTab}
+          options={[
+            { key: 'media', label: `Photos ${images.length || ''}`.trim() },
+            { key: 'links', label: `Links ${links.length || ''}`.trim() },
+          ]}
+        />
       </View>
-      
+      <FlatList
+        key={activeTab}
+        data={showMedia ? images : links}
+        numColumns={showMedia ? 3 : 1}
+        columnWrapperStyle={showMedia ? { gap: spacing.xxs } : undefined}
+        keyExtractor={(item, index) => `${item}-${index}`}
+        contentContainerStyle={styles.list}
+        ListEmptyComponent={
+          <EmptyState
+            title={showMedia ? 'No photos yet' : 'No links yet'}
+            body="Anything shared in this chat is collected here."
+          />
+        }
+        renderItem={({ item }) =>
+          showMedia ? (
+            <Pressable
+              onPress={() => setEnlargedImage(item)}
+              accessibilityRole="imagebutton"
+              accessibilityLabel="View photo"
+              style={styles.cell}
+            >
+              <Image source={{ uri: getImageUrl(item) }} style={styles.image} contentFit="cover" />
+            </Pressable>
+          ) : (
+            <Pressable
+              onPress={() => Linking.openURL(item).catch(() => {})}
+              accessibilityRole="link"
+              style={styles.link}
+            >
+              <Text style={[type.body, { flex: 1, color: palette.foreground }]} numberOfLines={1}>
+                {item}
+              </Text>
+              <ExternalLink color={palette.body} size={18} strokeWidth={1.7} />
+            </Pressable>
+          )
+        }
+      />
       <ImageViewerModal
         visible={!!enlargedImage}
         onClose={() => setEnlargedImage(null)}
         imageUrl={enlargedImage ? getImageUrl(enlargedImage) : null}
       />
-    </Modal>
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-  },
-  content: {
-    backgroundColor: palette.background,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    height: '85%',
-  },
-  header: {
+  tabs: { paddingHorizontal: spacing.md, paddingBottom: spacing.base },
+  list: { flexGrow: 1, paddingHorizontal: spacing.md, paddingBottom: spacing.xxl, gap: spacing.xxs },
+  cell: { width: '32.4%', aspectRatio: 1 },
+  image: { width: '100%', height: '100%', borderRadius: radius.md, backgroundColor: palette.secondary },
+  link: {
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: spacing.base,
+    gap: spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: palette.hairline,
-  },
-  tabs: {
-    flexDirection: 'row',
-    borderBottomWidth: 1,
-    borderBottomColor: palette.hairline,
-  },
-  tab: {
-    flex: 1,
-    paddingVertical: spacing.md,
-    alignItems: 'center',
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
-  },
-  tabActive: {
-    borderBottomColor: palette.foreground,
-  },
-  tabText: {
-    ...type.body,
-    fontWeight: '600',
-    color: palette.muted,
-  },
-  tabTextActive: {
-    color: palette.foreground,
-  },
-  list: {
-    paddingHorizontal: spacing.base,
-    paddingTop: spacing.base,
-    paddingBottom: spacing.xxl,
-  },
-  image: {
-    width: '100%',
-    height: 200,
-    borderRadius: radius.md,
-    marginBottom: spacing.sm,
-    backgroundColor: palette.card,
-  },
-  linkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.hairlineSoft,
+    borderBottomColor: palette.border,
   },
 });

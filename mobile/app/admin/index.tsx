@@ -29,7 +29,7 @@ export default function AdminDashboard() {
 
   return (
     <Screen padded={false}>
-      <AppHeader back title="Admin" eyebrow="ORBIT CONTROL" />
+      <AppHeader back title="Admin" />
       {loading ? (
         <View style={styles.loading}>
           <ActivityIndicator color={palette.foreground} />
@@ -80,7 +80,7 @@ export default function AdminDashboard() {
                 backgroundGradientTo: palette.card,
                 decimalPlaces: 0,
                 color: (opacity = 1) => palette.accent,
-                labelColor: (opacity = 1) => palette.muted,
+                labelColor: (opacity = 1) => palette.body,
                 propsForDots: { r: '4', strokeWidth: '2', stroke: palette.accent },
               }}
               bezier
@@ -105,7 +105,7 @@ export default function AdminDashboard() {
                 backgroundGradientTo: palette.card,
                 decimalPlaces: 0,
                 color: (opacity = 1) => palette.foreground,
-                labelColor: (opacity = 1) => palette.muted,
+                labelColor: (opacity = 1) => palette.body,
               }}
               style={{ borderRadius: radius.md, marginVertical: spacing.xs }}
             />
@@ -129,7 +129,7 @@ function StatCard({ icon, label, value }: { icon: React.ReactNode; label: string
       <Text style={[type.displayMd, { color: palette.foreground, marginTop: spacing.xs }]}>
         {value}
       </Text>
-      <Text style={[type.captionUpper, { color: palette.muted, marginTop: 2 }]}>{label}</Text>
+      <Text style={[type.label, { color: palette.body, marginTop: 2 }]}>{label}</Text>
     </View>
   );
 }
@@ -141,7 +141,7 @@ function NavRow({ label, onPress }: { label: string; onPress: () => void }) {
       style={({ pressed }) => [styles.navRow, pressed && { backgroundColor: palette.surfaceElevated }]}
     >
       <Text style={[type.body, { color: palette.foreground, flex: 1 }]}>{label}</Text>
-      <ChevronRight color={palette.muted} size={16} strokeWidth={1.6} />
+      <ChevronRight color={palette.body} size={16} strokeWidth={1.6} />
     </Pressable>
   );
 }

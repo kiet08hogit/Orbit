@@ -46,7 +46,8 @@ export const palette = {
   hairlineSoft: '#1a1a1a',
 
   success: '#1f8a65',
-  error: '#cf2d56',
+  /** Lighter than `destructive` so small text stays readable on black. */
+  error: '#e5486d',
   warning: '#c08532',
 
   // timeline pastels (DESIGN-cursor.md — category tags only)

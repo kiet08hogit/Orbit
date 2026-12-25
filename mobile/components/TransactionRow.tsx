@@ -1,16 +1,16 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Image } from 'expo-image';
+import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { palette, radius, spacing, type } from '@/theme';
-import { getImageUrl } from '@/lib/api';
+import { Press } from '@/components/ui';
+import { ListingPhoto } from '@/components/ListingCard';
 import { formatPrice, formatRelative } from '@/lib/format';
 import type { Transaction } from '@/lib/types';
 
 const STATUS_LABEL: Record<string, string> = {
   PENDING_PAYMENT: 'Awaiting payment',
   PENDING_MEETUP: 'Meetup pending',
-  PAID_PENDING_MEETUP: 'Paid · meetup pending',
+  PAID_PENDING_MEETUP: 'Paid, meetup pending',
   MEETING_STARTED: 'Meetup in progress',
   MEETUP_CONFIRMED: 'Meetup confirmed',
   COMPLETED_BY_SELLER: 'Marked sold',
@@ -22,82 +22,59 @@ const STATUS_LABEL: Record<string, string> = {
   DECLINED: 'Declined',
 };
 
-const STATUS_COLOR: Record<string, string> = {
-  COMPLETED: palette.success,
-  MEETUP_CONFIRMED: palette.success,
-  COMPLETED_BY_SELLER: palette.success,
-  CANCELLED: palette.error,
-  DECLINED: palette.error,
-  EXPIRED: palette.error,
-  DISPUTED: palette.warning,
-  REFUNDED: palette.warning,
-};
+/** Closed deals read quieter than ones that still need something. */
+const CLOSED = ['COMPLETED', 'COMPLETED_BY_SELLER', 'CANCELLED', 'REFUNDED', 'EXPIRED', 'DECLINED'];
 
-export function TransactionRow({
-  transaction,
-  counterpartyLabel,
-}: {
+interface Props {
   transaction: Transaction;
   counterpartyLabel?: string;
-}) {
+  /** Off inside sheets, where opening a listing would leave the sheet on top. */
+  linked?: boolean;
+}
+
+export function TransactionRow({ transaction, counterpartyLabel, linked = true }: Props) {
   const router = useRouter();
   const listing = transaction.listing;
-  const statusLabel = STATUS_LABEL[transaction.orderStatus] ?? transaction.orderStatus;
-  const statusColor = STATUS_COLOR[transaction.orderStatus] ?? palette.warning;
+  const status = STATUS_LABEL[transaction.orderStatus] ?? transaction.orderStatus;
+  const price = formatPrice(transaction.amount / 100);
 
   return (
-    <Pressable
+    <Press
+      scaleTo={0.99}
+      disabled={!linked || !listing}
+      accessibilityLabel={`${listing?.title ?? 'Listing'}, ${price}, ${status}`}
       onPress={() => listing && router.push(`/listings/${listing.id}` as any)}
-      style={({ pressed }) => [styles.row, pressed && { backgroundColor: palette.surfaceElevated }]}
+      style={styles.row}
     >
-      <Image
-        source={{ uri: getImageUrl(listing?.images?.[0]?.url) }}
-        style={styles.image}
-        contentFit="cover"
-      />
-      <View style={{ flex: 1, marginLeft: spacing.sm }}>
-        <Text style={[type.bodyStrong, { color: palette.foreground }]} numberOfLines={1}>
-          {listing?.title ?? 'Listing'}
-        </Text>
-        {counterpartyLabel ? (
-          <Text style={[type.caption, { color: palette.muted, marginTop: 2 }]} numberOfLines={1}>
-            {counterpartyLabel}
+      <ListingPhoto url={listing?.images?.[0]?.url} style={styles.photo} />
+      <View style={{ flex: 1 }}>
+        <View style={styles.top}>
+          <Text style={[type.titleSm, styles.title]} numberOfLines={1}>
+            {listing?.title ?? 'Listing'}
           </Text>
-        ) : null}
-        <View style={styles.metaRow}>
-          <Text style={[type.captionUpper, { color: statusColor }]}>{statusLabel}</Text>
-          <Text style={[type.caption, { color: palette.muted }]}>
-            · {formatRelative(transaction.updatedAt)}
-          </Text>
+          <Text style={[type.titleSm, styles.price]}>{price}</Text>
         </View>
+        <Text
+          style={[
+            type.body,
+            { color: CLOSED.includes(transaction.orderStatus) ? palette.body : palette.foreground },
+          ]}
+        >
+          {status}
+        </Text>
+        <Text style={[type.bodySm, styles.meta]} numberOfLines={1}>
+          {[counterpartyLabel, formatRelative(transaction.updatedAt)].filter(Boolean).join(' · ')}
+        </Text>
       </View>
-      <Text style={[type.price, { color: palette.foreground }]}>
-        {formatPrice(listing?.price ?? transaction.amount / 100)}
-      </Text>
-    </Pressable>
+    </Press>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: spacing.base,
-    backgroundColor: palette.card,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: palette.hairline,
-  },
-  image: {
-    width: 56,
-    height: 56,
-    borderRadius: radius.md,
-    backgroundColor: palette.surfaceElevated,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginTop: 4,
-  },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.base, paddingVertical: spacing.sm },
+  photo: { width: 72, height: 72, borderRadius: radius.md },
+  top: { flexDirection: 'row', gap: spacing.sm },
+  title: { flex: 1, color: palette.foreground },
+  price: { color: palette.foreground, fontVariant: ['tabular-nums'] },
+  meta: { color: palette.mutedForeground, marginTop: 2 },
 });
