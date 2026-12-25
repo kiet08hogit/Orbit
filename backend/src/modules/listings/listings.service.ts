@@ -9,6 +9,7 @@ import { AiService } from '../ai/ai.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { Prisma } from '@prisma/client';
 import { OPEN_CHECKOUT_ORDER_STATUSES } from '../../common/checkout-hold';
+import { UsersService } from '../users/users.service';
 
 const publicSeller = {
     select: {
@@ -32,6 +33,7 @@ export class ListingsService {
         private aiService: AiService,
         private chatGateway: ChatGateway,
         @Inject(CACHE_MANAGER) private cache: Cache,
+        private usersService: UsersService,
     ) { }
 
     private async clearListingCache() {
@@ -45,12 +47,7 @@ export class ListingsService {
     }
 
     async create(clerkUserId: string, email: string, data: CreateListingDto, files?: any[]) {
-        let dbuser = await this.prisma.user.findUnique({ where: { clerkUserId } });
-        if (!dbuser) {
-            dbuser = await this.prisma.user.create({
-                data: { clerkUserId, email }
-            });
-        }
+        const dbuser = await this.usersService.syncUser(clerkUserId, email);
 
         const imageUrls: string[] = [];
         if (files && files.length > 0) {

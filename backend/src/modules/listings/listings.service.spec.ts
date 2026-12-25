@@ -5,8 +5,9 @@ import { StorageService } from '../storage/storage.service';
 import { AiService } from '../ai/ai.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { InteractionType, ListingStatus, ListingCategory } from '@prisma/client';
+import { UsersService } from '../users/users.service';
 
 describe('ListingsService', () => {
   let service: ListingsService;
@@ -15,6 +16,7 @@ describe('ListingsService', () => {
   let aiService: any;
   let chatGateway: any;
   let cache: { clear: jest.Mock };
+  let usersService: { syncUser: jest.Mock };
 
   beforeEach(async () => {
     const mockPrisma = {
@@ -64,6 +66,7 @@ describe('ListingsService', () => {
     };
 
     cache = { clear: jest.fn() };
+    usersService = { syncUser: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -73,6 +76,7 @@ describe('ListingsService', () => {
         { provide: AiService, useValue: mockAiService },
         { provide: ChatGateway, useValue: mockChatGateway },
         { provide: CACHE_MANAGER, useValue: cache },
+        { provide: UsersService, useValue: usersService },
       ],
     }).compile();
 
@@ -101,7 +105,7 @@ describe('ListingsService', () => {
       const mockUser = { id: 'db_user_123', clerkUserId };
       const mockListing = { id: 'listing_123', ...createDto, sellerId: mockUser.id };
 
-      prisma.user.findUnique.mockResolvedValueOnce(mockUser);
+      usersService.syncUser.mockResolvedValueOnce(mockUser);
       prisma.listing.create.mockResolvedValueOnce(mockListing);
       aiService.generateEmbedding.mockResolvedValueOnce([0.1, 0.2, 0.3]);
       storageService.saveFile.mockResolvedValueOnce('/uploads/img.jpg');
@@ -124,6 +128,25 @@ describe('ListingsService', () => {
       expect(prisma.$executeRaw).toHaveBeenCalled();
       expect(storageService.saveFile).toHaveBeenCalledWith(files[0]);
       expect(cache.clear).toHaveBeenCalled();
+    });
+
+    it('refuses a reused email instead of creating a seller row', async () => {
+      usersService.syncUser.mockRejectedValueOnce(
+        new ConflictException('This email is already associated with an existing Orbit account.'),
+      );
+
+      await expect(
+        service.create('new-supabase-uuid', 'alex@uic.edu', {
+          title: 'Lamp',
+          description: 'Warm light',
+          price: 20,
+          category: ListingCategory.OTHER,
+        } as any),
+      ).rejects.toThrow(ConflictException);
+
+      expect(usersService.syncUser).toHaveBeenCalledWith('new-supabase-uuid', 'alex@uic.edu');
+      expect(prisma.user.create).not.toHaveBeenCalled();
+      expect(prisma.listing.create).not.toHaveBeenCalled();
     });
   });
 

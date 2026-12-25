@@ -5,6 +5,7 @@ import { useAuth } from "@/lib/auth";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { LayoutDashboard, Users, AlertTriangle } from "lucide-react";
+import { toast } from "sonner";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { getToken } = useAuth();
@@ -32,6 +33,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             router.push("/");
           }
         } else {
+          if (res.status === 409) {
+            const body = await res.json().catch(() => ({}));
+            toast.error(typeof body.message === "string" ? body.message : "This email is already associated with an existing Orbit account.");
+          }
           router.push("/");
         }
       } catch (error) {

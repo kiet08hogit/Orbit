@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { palette, radius, spacing, type } from '@/theme';
@@ -39,7 +39,15 @@ export default function SettingsScreen() {
     usersApi
       .me()
       .then(setMe)
-      .catch(() => {})
+      .catch((e: any) => {
+        if (e?.response?.status === 409) {
+          const message = e.response?.data?.message;
+          Alert.alert(
+            'Account unavailable',
+            typeof message === 'string' ? message : 'This email is already associated with an existing Orbit account.',
+          );
+        }
+      })
       .finally(() => setLoading(false));
   }, []);
 

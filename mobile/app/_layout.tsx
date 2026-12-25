@@ -1,6 +1,6 @@
 import 'react-native-gesture-handler';
 import React, { useEffect, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { Slot, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -72,7 +72,17 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
     usersApi
       .me()
       .then((me) => setOnboarded(me.onboardingComplete !== false))
-      .catch(() => setOnboarded(true));
+      .catch((e: any) => {
+        if (e?.response?.status === 409) {
+          const message = e.response?.data?.message;
+          Alert.alert(
+            'Account unavailable',
+            typeof message === 'string' ? message : 'This email is already associated with an existing Orbit account.',
+          );
+          return;
+        }
+        setOnboarded(true);
+      });
   }, [isSignedIn]);
 
   useEffect(() => {

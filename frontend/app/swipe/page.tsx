@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Backlight } from "@/components/ui/backlight";
+import { toast } from "sonner";
 
 interface Seller {
   id: string;
@@ -69,7 +70,12 @@ export default function SwipePage() {
             headers: { Authorization: `Bearer ${token}` },
           });
           setUserProfile(userRes.data);
-        } catch {}
+        } catch (e: any) {
+          if (e.response?.status === 409) {
+            const message = e.response?.data?.message;
+            toast.error(typeof message === "string" ? message : "This email is already associated with an existing Orbit account.");
+          }
+        }
 
         const res = await axios.get("http://127.0.0.1:3000/listings", {
           headers: { Authorization: `Bearer ${token}` },

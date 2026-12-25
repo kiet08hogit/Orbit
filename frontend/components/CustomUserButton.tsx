@@ -13,6 +13,7 @@ import { LogOut, User, ListOrdered, Settings, Shield } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
+import { toast } from "sonner";
 
 export function CustomUserButton() {
   const { user } = useUser();
@@ -37,6 +38,9 @@ export function CustomUserButton() {
           if (dbUser.role === "ADMIN") {
             setIsAdmin(true);
           }
+        } else if (res.status === 409) {
+          const body = await res.json().catch(() => ({}));
+          toast.error(typeof body.message === "string" ? body.message : "This email is already associated with an existing Orbit account.");
         }
       } catch (error) {
         console.error("Failed to fetch user role", error);

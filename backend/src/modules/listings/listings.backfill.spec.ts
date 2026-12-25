@@ -101,6 +101,7 @@ describe('backfillEmbeddings', () => {
       aiService as any,
       {} as any,
       { clear: jest.fn() } as any,
+      {} as any,
     );
 
     await service.backfillEmbeddings();

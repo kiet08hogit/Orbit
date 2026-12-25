@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth-context';
 import { Check, Filter, Search } from 'lucide-react-native';
@@ -85,7 +85,16 @@ export default function BrowseListings() {
     usersApi
       .me()
       .then((user) => setCampusName(user.university ?? undefined))
-      .catch(() => setCampusName(undefined));
+      .catch((e: any) => {
+        if (e?.response?.status === 409) {
+          const message = e.response?.data?.message;
+          Alert.alert(
+            'Account unavailable',
+            typeof message === 'string' ? message : 'This email is already associated with an existing Orbit account.',
+          );
+        }
+        setCampusName(undefined);
+      });
   }, [isSignedIn]);
 
   const load = useCallback(async () => {

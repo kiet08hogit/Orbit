@@ -55,7 +55,15 @@ export function Sidebar({ isOpen, onClose, wishlistCount = 0, unreadNotification
             reviewsApi.forUser(user.id).then(setReviews).catch(() => {});
           }
         })
-        .catch(() => {});
+        .catch((e: any) => {
+          if (e?.response?.status === 409) {
+            const message = e.response?.data?.message;
+            Alert.alert(
+              'Account unavailable',
+              typeof message === 'string' ? message : 'This email is already associated with an existing Orbit account.',
+            );
+          }
+        });
       listingsApi.myListings().then(setMyListings).catch(() => {});
       paymentsApi
         .connectStatus()

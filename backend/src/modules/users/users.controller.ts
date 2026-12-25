@@ -43,6 +43,7 @@ export class UsersController {
             throw new UnauthorizedException('Invalid or expired token');
         }
 
+        await deleteSupabaseUser(verified.sub);
         try {
             await this.usersService.deleteUserByClerkId(verified.sub);
         } catch (error: any) {
@@ -50,7 +51,6 @@ export class UsersController {
                 throw error;
             }
         }
-        await deleteSupabaseUser(verified.sub);
         return { success: true };
     }
 
