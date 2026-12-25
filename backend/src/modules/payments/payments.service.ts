@@ -59,7 +59,25 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         await this.cache.clear();
     }
 
-    async createStripeConnectAccount(clerkUserId: string) {
+    private frontendBaseUrl() {
+        return (process.env.FRONTEND_URL || 'http://localhost:3001').replace(/\/$/, '');
+    }
+
+    private connectAccountLinkUrls(clerkUserId: string, client?: string) {
+        const base = this.frontendBaseUrl();
+        if (client === 'ios') {
+            return {
+                refresh_url: `${base}/stripe/connect/refresh?client=ios`,
+                return_url: `${base}/stripe/connect/return?client=ios`,
+            };
+        }
+        return {
+            refresh_url: `${base}/profile/${clerkUserId}?stripe_refresh=true`,
+            return_url: `${base}/profile/${clerkUserId}?stripe_return=true`,
+        };
+    }
+
+    async createStripeConnectAccount(clerkUserId: string, client?: string) {
         const user = await this.prisma.user.findUnique({
             where: { clerkUserId },
         });
@@ -87,8 +105,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
         const accountLink = await this.stripe.accountLinks.create({
             account: accountId,
-            refresh_url: `${process.env.FRONTEND_URL || 'http://localhost:3001'}/profile/${clerkUserId}?stripe_refresh=true`,
-            return_url: `${process.env.FRONTEND_URL || 'http://localhost:3001'}/profile/${clerkUserId}?stripe_return=true`,
+            ...this.connectAccountLinkUrls(clerkUserId, client),
             type: 'account_onboarding',
         });
 

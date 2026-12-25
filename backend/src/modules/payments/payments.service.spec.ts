@@ -211,6 +211,7 @@ describe('PaymentsService', () => {
   let prisma: any;
   let notificationsService: any;
   const originalWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  const originalFrontendUrl = process.env.FRONTEND_URL;
 
   beforeEach(async () => {
     const mockPrisma = {
@@ -264,6 +265,11 @@ describe('PaymentsService', () => {
   afterEach(() => {
     jest.clearAllMocks();
     process.env.STRIPE_WEBHOOK_SECRET = originalWebhookSecret;
+    if (originalFrontendUrl === undefined) {
+      delete process.env.FRONTEND_URL;
+    } else {
+      process.env.FRONTEND_URL = originalFrontendUrl;
+    }
   });
 
   describe('createStripeConnectAccount', () => {
@@ -303,6 +309,36 @@ describe('PaymentsService', () => {
     it('throws NotFound for an unknown user', async () => {
       prisma.user.findUnique.mockResolvedValueOnce(null);
       await expect(service.createStripeConnectAccount('nobody')).rejects.toThrow(NotFoundException);
+    });
+
+    it('keeps web Connect onboarding on the seller profile', async () => {
+      process.env.FRONTEND_URL = 'https://shopwithorbit.vercel.app';
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'u1', stripeAccountId: 'acct_existing' });
+      mockStripe.accountLinks.create.mockResolvedValueOnce({ url: 'https://connect.stripe.com/web' });
+
+      await service.createStripeConnectAccount('clerk_1');
+
+      expect(mockStripe.accountLinks.create).toHaveBeenCalledWith({
+        account: 'acct_existing',
+        type: 'account_onboarding',
+        refresh_url: 'https://shopwithorbit.vercel.app/profile/clerk_1?stripe_refresh=true',
+        return_url: 'https://shopwithorbit.vercel.app/profile/clerk_1?stripe_return=true',
+      });
+    });
+
+    it('returns iOS Connect onboarding through the Orbit app handoff pages', async () => {
+      process.env.FRONTEND_URL = 'https://shopwithorbit.vercel.app/';
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'u1', stripeAccountId: 'acct_existing' });
+      mockStripe.accountLinks.create.mockResolvedValueOnce({ url: 'https://connect.stripe.com/ios' });
+
+      await service.createStripeConnectAccount('clerk_1', 'ios');
+
+      expect(mockStripe.accountLinks.create).toHaveBeenCalledWith({
+        account: 'acct_existing',
+        type: 'account_onboarding',
+        refresh_url: 'https://shopwithorbit.vercel.app/stripe/connect/refresh?client=ios',
+        return_url: 'https://shopwithorbit.vercel.app/stripe/connect/return?client=ios',
+      });
     });
   });
 
