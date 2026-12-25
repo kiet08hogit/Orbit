@@ -7,6 +7,18 @@ const baseURL =
   'http://127.0.0.1:3000';
 
 let socket: Socket | null = null;
+const readyListeners = new Set<() => void>();
+
+function notifySocketReady() {
+  readyListeners.forEach((listener) => listener());
+}
+
+export function subscribeSocketReady(listener: () => void) {
+  readyListeners.add(listener);
+  return () => {
+    readyListeners.delete(listener);
+  };
+}
 
 /**
  * Connect (or reconnect) with a Supabase session JWT.
@@ -14,10 +26,14 @@ let socket: Socket | null = null;
  * then `authenticate` joins the user's room.
  */
 export function connectSocket(token: string | null): Socket {
-  if (socket && socket.connected) return socket;
+  if (socket && socket.connected) {
+    notifySocketReady();
+    return socket;
+  }
   if (socket) {
     socket.auth = token ? { token } : {};
     socket.connect();
+    notifySocketReady();
     return socket;
   }
   socket = io(baseURL, {
@@ -28,6 +44,7 @@ export function connectSocket(token: string | null): Socket {
   socket.on('connect', () => {
     socket?.emit('authenticate');
   });
+  notifySocketReady();
   return socket;
 }
 
@@ -38,4 +55,5 @@ export function getSocket(): Socket | null {
 export function disconnectSocket() {
   socket?.disconnect();
   socket = null;
+  notifySocketReady();
 }

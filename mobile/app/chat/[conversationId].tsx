@@ -20,7 +20,7 @@ import { AppHeader, Input, Avatar } from '@/components/ui';
 import { ImageViewerModal } from '@/components/ImageViewerModal';
 import { chatApi, listingsApi, getImageUrl } from '@/lib/api';
 import { formatRelative } from '@/lib/format';
-import { getSocket } from '@/lib/socket';
+import { getSocket, subscribeSocketReady } from '@/lib/socket';
 import type { Listing, Message, User } from '@/lib/types';
 import { LinkPreview } from '@/components/LinkPreview';
 import { SharedMediaModal } from '@/components/SharedMediaModal';
@@ -72,29 +72,42 @@ export default function Thread() {
   }, [load]);
 
   useEffect(() => {
-    const socket = getSocket();
-    if (!socket) return;
-    const onMessage = (msg: Message) => {
-      if (msg.conversationId !== id) return;
-      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+    let detach = () => {};
+    const attach = () => {
+      detach();
+      const socket = getSocket();
+      if (!socket) {
+        detach = () => {};
+        return;
+      }
+      const onMessage = (msg: Message) => {
+        if (msg.conversationId !== id) return;
+        setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+        socket.emit('mark_read', { conversationId: id });
+      };
+      const onImages = (msg: Message) => {
+        if (msg.conversationId !== id) return;
+        setMessages((prev) => {
+          const idx = prev.findIndex((m) => m.id === msg.id);
+          if (idx === -1) return [...prev, msg];
+          const next = [...prev];
+          next[idx] = msg;
+          return next;
+        });
+      };
+      socket.on('receive_message', onMessage);
+      socket.on('message_images_uploaded', onImages);
       socket.emit('mark_read', { conversationId: id });
+      detach = () => {
+        socket.off('receive_message', onMessage);
+        socket.off('message_images_uploaded', onImages);
+      };
     };
-    const onImages = (msg: Message) => {
-      if (msg.conversationId !== id) return;
-      setMessages((prev) => {
-        const idx = prev.findIndex((m) => m.id === msg.id);
-        if (idx === -1) return [...prev, msg];
-        const next = [...prev];
-        next[idx] = msg;
-        return next;
-      });
-    };
-    socket.on('receive_message', onMessage);
-    socket.on('message_images_uploaded', onImages);
-    socket.emit('mark_read', { conversationId: id });
+    attach();
+    const unsubscribe = subscribeSocketReady(attach);
     return () => {
-      socket.off('receive_message', onMessage);
-      socket.off('message_images_uploaded', onImages);
+      unsubscribe();
+      detach();
     };
   }, [id]);
 

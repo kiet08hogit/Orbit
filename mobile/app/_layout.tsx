@@ -24,7 +24,6 @@ import {
   readLaunchNotificationRoute,
   registerForPushNotifications,
   syncNotificationBadge,
-  unregisterPushNotifications,
 } from '@/lib/push';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -72,7 +71,6 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
         await registerForPushNotifications();
       } else {
         disconnectSocket();
-        await unregisterPushNotifications();
       }
     })();
   }, [isLoaded, isSignedIn, getToken]);

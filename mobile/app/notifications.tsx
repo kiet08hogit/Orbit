@@ -14,7 +14,7 @@ import { syncNotificationBadge } from '@/lib/push';
 import { palette, spacing, type } from '@/theme';
 import { Screen, AppHeader, Avatar, EmptyState, Pill } from '@/components/ui';
 import { notificationsApi, getImageUrl } from '@/lib/api';
-import { getSocket } from '@/lib/socket';
+import { getSocket, subscribeSocketReady } from '@/lib/socket';
 import { formatRelative } from '@/lib/format';
 import type { AppNotification } from '@/lib/types';
 
@@ -49,12 +49,25 @@ export default function NotificationsScreen() {
   );
 
   useEffect(() => {
-    const socket = getSocket();
-    if (!socket) return;
-    const onNew = () => load();
-    socket.on('new_notification', onNew);
+    let detach = () => {};
+    const attach = () => {
+      detach();
+      const socket = getSocket();
+      if (!socket) {
+        detach = () => {};
+        return;
+      }
+      const onNew = () => load();
+      socket.on('new_notification', onNew);
+      detach = () => {
+        socket.off('new_notification', onNew);
+      };
+    };
+    attach();
+    const unsubscribe = subscribeSocketReady(attach);
     return () => {
-      socket.off('new_notification', onNew);
+      unsubscribe();
+      detach();
     };
   }, [load]);
 
