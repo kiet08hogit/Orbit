@@ -579,8 +579,7 @@ sequenceDiagram
     participant St as Stripe
     participant DB as PostgreSQL
 
-    Note over API,St: Seller has already completed Stripe Connect onboarding.
-    iOS onboarding returns through FRONTEND_URL /stripe/connect/return, then orbit://stripe-connect.
+    Note over API,St: Seller has already completed Stripe Connect onboarding.<br/>iOS onboarding returns through FRONTEND_URL /stripe/connect/return, then orbit://stripe-connect.
 
     B->>FE: Open checkout
     FE->>API: POST /payments/intent {listingId}

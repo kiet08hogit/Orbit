@@ -108,7 +108,7 @@ Endpoints used:
 | `POST /payments/connect` | Stripe Connect onboarding. The iOS app sends `{ "client": "ios" }` so Stripe returns through `/stripe/connect/return` and `orbit://stripe-connect`. |
 | `POST /payments/intent` | Create or reuse a PaymentIntent for Payment Sheet checkout |
 
-Protected checkout uses Stripe Payment Sheet and needs a development or TestFlight build. Expo Go cannot host the native Stripe module. The iOS beta accepts `pk_test_` and `sk_test_` keys only.
+Protected checkout uses Stripe Payment Sheet and needs a development or TestFlight build. Expo Go cannot host the native Stripe module. The iOS beta accepts `pk_test_` publishable keys only.
 
 If the backend is unreachable, the hooks gracefully fall back to mock data so the UI never
 shows a blank screen during local development.
