@@ -104,8 +104,10 @@ export default function Thread() {
   const send = () => {
     const content = draft.trim();
     if (!content) return;
+    const socket = getSocket();
+    if (!socket || !isSocketReady()) return;
     setDraft('');
-    getSocket()?.emit('send_message', { conversationId: id, content });
+    socket.emit('send_message', { conversationId: id, content });
     setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 50);
   };
 
