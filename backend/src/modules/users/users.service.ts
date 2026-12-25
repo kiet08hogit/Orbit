@@ -31,24 +31,37 @@ export class UsersService {
         else if (email.endsWith('.edu')) defaultUniversity = email.split('@')[1];
 
         if (!user) {
-            user = await this.prisma.user.create({
-                data: { clerkUserId, email, university: defaultUniversity },
-            });
-        } else {
-            let updateData: any = {};
-            if (user.clerkUserId !== clerkUserId) {
-                updateData.clerkUserId = clerkUserId;
-            }
-            if (!user.university && defaultUniversity) {
-                updateData.university = defaultUniversity;
-            }
-            
-            if (Object.keys(updateData).length > 0) {
-                user = await this.prisma.user.update({
-                    where: { email },
-                    data: updateData,
+            try {
+                return await this.prisma.user.create({
+                    data: { clerkUserId, email, university: defaultUniversity },
                 });
+            } catch (error: any) {
+                if (error?.code !== 'P2002') throw error;
+                user = await this.prisma.user.findFirst({
+                    where: { 
+                        OR: [
+                            { clerkUserId },
+                            { email }
+                        ]
+                    },
+                });
+                if (!user) throw error;
             }
+        }
+
+        let updateData: any = {};
+        if (user.clerkUserId !== clerkUserId) {
+            updateData.clerkUserId = clerkUserId;
+        }
+        if (!user.university && defaultUniversity) {
+            updateData.university = defaultUniversity;
+        }
+        
+        if (Object.keys(updateData).length > 0) {
+            user = await this.prisma.user.update({
+                where: { email },
+                data: updateData,
+            });
         }
 
         return user;

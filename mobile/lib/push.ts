@@ -13,6 +13,7 @@ Notifications.setNotificationHandler({
 });
 
 let registeredToken: string | null = null;
+let registerInFlight: Promise<string | null> | null = null;
 
 function projectId() {
   return (
@@ -30,8 +31,18 @@ export async function syncNotificationBadge() {
   }
 }
 
-export async function registerForPushNotifications() {
+export function registerForPushNotifications() {
+  if (!registerInFlight) {
+    registerInFlight = registerPushToken().finally(() => {
+      registerInFlight = null;
+    });
+  }
+  return registerInFlight;
+}
+
+async function registerPushToken() {
   if (Platform.OS === 'web') return null;
+  if (registeredToken) return registeredToken;
 
   const existing = await Notifications.getPermissionsAsync();
   let status = existing.status;
@@ -41,18 +52,22 @@ export async function registerForPushNotifications() {
   }
   if (status !== 'granted') return null;
 
-  try {
-    const id = projectId();
-    const token = (
-      await Notifications.getExpoPushTokenAsync(id ? { projectId: id } : undefined)
-    ).data;
-    await notificationsApi.registerPushToken(token);
-    registeredToken = token;
-    await syncNotificationBadge();
-    return token;
-  } catch {
-    return null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const id = projectId();
+      const token = (
+        await Notifications.getExpoPushTokenAsync(id ? { projectId: id } : undefined)
+      ).data;
+      await notificationsApi.registerPushToken(token);
+      registeredToken = token;
+      await syncNotificationBadge();
+      return token;
+    } catch {
+      if (attempt === 2) return null;
+      await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+    }
   }
+  return null;
 }
 
 async function currentPushToken() {

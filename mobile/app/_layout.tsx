@@ -124,7 +124,12 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
     checkedRef.current = true;
     usersApi
       .me()
-      .then((me) => setOnboarded(me.onboardingComplete !== false))
+      .then((me) => {
+        setOnboarded(me.onboardingComplete !== false);
+        registerForPushNotifications()
+          .then((token) => (token ? token : registerForPushNotifications()))
+          .catch(() => {});
+      })
       .catch(() => setOnboarded(true)); // don't block the app if backend is unreachable
   }, [isSignedIn]);
 

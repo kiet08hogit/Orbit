@@ -17,13 +17,13 @@ jest.mock('resend', () => ({
 describe('UsersService', () => {
   let service: UsersService;
   let prisma: {
-    user: { update: jest.Mock; findUnique: jest.Mock; delete: jest.Mock };
+    user: { update: jest.Mock; findUnique: jest.Mock; findFirst: jest.Mock; create: jest.Mock; delete: jest.Mock };
     verificationCode: { create: jest.Mock; findFirst: jest.Mock; deleteMany: jest.Mock };
   };
 
   beforeEach(async () => {
     prisma = {
-      user: { update: jest.fn(), findUnique: jest.fn(), delete: jest.fn() },
+      user: { update: jest.fn(), findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn(), delete: jest.fn() },
       verificationCode: { create: jest.fn(), findFirst: jest.fn(), deleteMany: jest.fn() },
     };
     resendSend.mockReset();
@@ -39,6 +39,26 @@ describe('UsersService', () => {
     }).compile();
 
     service = module.get(UsersService);
+  });
+
+  describe('syncUser', () => {
+    it('re-reads the user after a unique create conflict', async () => {
+      const existing = {
+        id: 'user-1',
+        clerkUserId: 'clerk-1',
+        email: 'ada@school.edu',
+        university: 'school.edu',
+      };
+      prisma.user.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(existing);
+      prisma.user.create.mockRejectedValue({ code: 'P2002' });
+
+      await expect(service.syncUser('clerk-1', 'ada@school.edu')).resolves.toEqual(existing);
+
+      expect(prisma.user.create).toHaveBeenCalled();
+      expect(prisma.user.findFirst).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('updateUser', () => {
