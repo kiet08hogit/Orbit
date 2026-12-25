@@ -10,6 +10,7 @@ describe('NotificationsService', () => {
   let prisma: any;
   let expoPush: { sendToUser: jest.Mock };
   let chatGateway: { server: { to: jest.Mock } };
+  let pushTokens: { save: jest.Mock; remove: jest.Mock };
 
   const recipient = {
     id: 'user-2',
@@ -29,6 +30,7 @@ describe('NotificationsService', () => {
       },
     };
     expoPush = { sendToUser: jest.fn() };
+    pushTokens = { save: jest.fn(), remove: jest.fn() };
     chatGateway = {
       server: {
         to: jest.fn().mockReturnValue({ emit: jest.fn() }),
@@ -40,7 +42,7 @@ describe('NotificationsService', () => {
         NotificationsService,
         { provide: PrismaService, useValue: prisma },
         { provide: ChatGateway, useValue: chatGateway },
-        { provide: PushTokenStore, useValue: { save: jest.fn(), remove: jest.fn() } },
+        { provide: PushTokenStore, useValue: pushTokens },
         { provide: ExpoPushService, useValue: expoPush },
       ],
     }).compile();
@@ -79,6 +81,42 @@ describe('NotificationsService', () => {
         type: 'COMMENT',
       },
     });
+  });
+
+  it('returns the inbox row without waiting for Expo push', async () => {
+    prisma.user.findUnique.mockResolvedValue(recipient);
+    prisma.notification.create.mockResolvedValue({
+      id: 'n1',
+      title: 'New message from Ada',
+      content: 'Hello',
+      linkUrl: '/chat/convo-1',
+      type: 'COMMENT',
+    });
+    let finishPush: () => void = () => {};
+    expoPush.sendToUser.mockReturnValue(new Promise<void>((resolve) => {
+      finishPush = resolve;
+    }));
+
+    const result = await service.createNotification({
+      userId: recipient.id,
+      type: 'COMMENT',
+      title: 'New message from Ada',
+      content: 'Hello',
+      actorId: 'user-1',
+      linkUrl: '/chat/convo-1',
+    });
+
+    expect(result?.id).toBe('n1');
+    expect(expoPush.sendToUser).toHaveBeenCalled();
+    finishPush();
+  });
+
+  it('unregisters only the signed-in user token', async () => {
+    prisma.user.findUnique.mockResolvedValue(recipient);
+
+    await service.unregisterPushToken(recipient.clerkUserId, 'ExponentPushToken[abc]');
+
+    expect(pushTokens.remove).toHaveBeenCalledWith(recipient.id, 'ExponentPushToken[abc]');
   });
 
   it('skips chat notifications when notifyMessages is off', async () => {

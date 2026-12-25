@@ -49,7 +49,7 @@ export class NotificationsService {
     const unreadCount = await this.prisma.notification.count({
       where: { userId: user.id, isRead: false }
     });
-    await this.expoPush.sendToUser(user.id, {
+    void this.expoPush.sendToUser(user.id, {
       title: notification.title,
       body: notification.content ?? undefined,
       badge: unreadCount,
@@ -70,8 +70,10 @@ export class NotificationsService {
     return { success: true };
   }
 
-  async unregisterPushToken(token: string) {
-    await this.pushTokens.removeToken(token);
+  async unregisterPushToken(clerkUserId: string, token: string) {
+    const user = await this.prisma.user.findUnique({ where: { clerkUserId } });
+    if (!user) throw new NotFoundException('User not found');
+    await this.pushTokens.remove(user.id, token);
     return { success: true };
   }
 

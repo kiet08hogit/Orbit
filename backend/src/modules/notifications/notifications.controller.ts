@@ -29,8 +29,10 @@ export class NotificationsController {
   }
 
   @Delete('push-token')
-  async unregisterPushToken(@Body() body: PushTokenDto) {
-    return this.notificationsService.unregisterPushToken(body.token);
+  @UseGuards(ClerkAuthGuard)
+  async unregisterPushToken(@Req() req, @Body() body: PushTokenDto) {
+    const clerkUserId = req.user.clerkUserId;
+    return this.notificationsService.unregisterPushToken(clerkUserId, body.token);
   }
 
   @Patch('read-all')
