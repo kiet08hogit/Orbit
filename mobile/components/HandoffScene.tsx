@@ -9,6 +9,8 @@ type SceneState = {
   wrong: boolean;
   waiting: boolean;
   reduced: boolean;
+  active: boolean;
+  runId: number;
 };
 
 function page(reduced: boolean) {
@@ -73,8 +75,7 @@ const paidEl = document.getElementById("paid");
 const ctx = canvas.getContext("2d");
 const grid = document.createElement("canvas");
 const gridCtx = grid.getContext("2d", { willReadFrequently: true });
-const scene = { start: performance.now(), verifiedAt: Infinity, typed: "", wrong: false, reduced: ${reduced ? 'true' : 'false'}, gap: GAP.away };
-if (scene.reduced) scene.start = Number.NEGATIVE_INFINITY;
+const scene = { start: ${reduced ? 'Number.NEGATIVE_INFINITY' : 'Number.POSITIVE_INFINITY'}, verifiedAt: Infinity, typed: "", wrong: false, reduced: ${reduced ? 'true' : 'false'}, gap: GAP.away, runId: 0 };
 const seller = new Image(); seller.src = ${JSON.stringify(SELLER_SRC)};
 const buyer = new Image(); buyer.src = ${JSON.stringify(BUYER_SRC)};
 let dpr = 1, scale = 1, cell = 8, atlas = grid, noteWidth = 176;
@@ -109,6 +110,17 @@ window.orbitSet = (next) => {
   scene.typed = next.typed || "";
   scene.wrong = !!next.wrong;
   scene.reduced = !!next.reduced;
+  if (typeof next.runId === "number" && next.runId !== scene.runId) {
+    scene.runId = next.runId;
+    scene.gap = GAP.away;
+    scene.start = Number.POSITIVE_INFINITY;
+    scene.verifiedAt = Infinity;
+    scene.typed = "";
+    scene.wrong = false;
+    note.classList.remove("show");
+  }
+  if (scene.reduced) scene.start = Number.NEGATIVE_INFINITY;
+  else if (next.active && scene.start === Number.POSITIVE_INFINITY) scene.start = performance.now();
   if (next.verified) {
     if (scene.verifiedAt === Infinity) scene.verifiedAt = performance.now();
     note.classList.add("show");
@@ -206,10 +218,10 @@ requestAnimationFrame(frame);
 </html>`;
 }
 
-export function HandoffScene({ typed, verified, wrong, waiting, reduced }: SceneState) {
+export function HandoffScene({ typed, verified, wrong, waiting, reduced, active, runId }: SceneState) {
   const ref = useRef<WebView>(null);
-  const state = useRef({ typed, verified, wrong, waiting, reduced });
-  state.current = { typed, verified, wrong, waiting, reduced };
+  const state = useRef({ typed, verified, wrong, waiting, reduced, active, runId });
+  state.current = { typed, verified, wrong, waiting, reduced, active, runId };
 
   const push = () => {
     ref.current?.injectJavaScript(
@@ -219,7 +231,7 @@ export function HandoffScene({ typed, verified, wrong, waiting, reduced }: Scene
 
   useEffect(() => {
     push();
-  }, [typed, verified, wrong, waiting, reduced]);
+  }, [typed, verified, wrong, waiting, reduced, active, runId]);
 
   return (
     <View pointerEvents="none" style={styles.wrap}>

@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@clerk/clerk-expo';
-import { Check, Filter } from 'lucide-react-native';
+import { Check, Filter, Search } from 'lucide-react-native';
 import { palette, spacing, type, categoryLabels, radius } from '@/theme';
-import { Screen, EmptyState, AppHeader } from '@/components/ui';
+import { Screen, EmptyState, AppHeader, Input } from '@/components/ui';
 import { ListingCard } from '@/components/ListingCard';
 import { listingsApi, usersApi } from '@/lib/api';
 import type { Listing, ListingCategory } from '@/lib/types';
@@ -61,6 +61,7 @@ export default function BrowseListings() {
   const category = parseCategory(params.category);
   const submittedQuery = params.q ?? '';
   const { isSignedIn } = useAuth();
+  const [query, setQuery] = useState(submittedQuery);
   const [data, setData] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +71,10 @@ export default function BrowseListings() {
   const [campusName, setCampusName] = useState<string | undefined>();
 
   const router = useRouter();
+
+  useEffect(() => {
+    setQuery(params.q ?? '');
+  }, [params.q]);
 
   useEffect(() => {
     if (!isSignedIn) {
@@ -115,11 +120,27 @@ export default function BrowseListings() {
   );
 
   const copy = CATEGORY_COPY[category ?? 'ALL'] ?? CATEGORY_COPY.ALL;
-  const filtersActive = priceFilter !== 'all' || campusFilter === 'campus' || Boolean(category);
+  const filtersActive = priceFilter !== 'all' || campusFilter === 'campus';
+
+  const submitSearch = () => {
+    router.setParams({ q: query.trim() });
+  };
 
   return (
     <Screen padded={false}>
       <AppHeader back />
+      <View style={styles.searchWrap}>
+        <Input
+          variant="pill"
+          placeholder="Search products…"
+          value={query}
+          onChangeText={setQuery}
+          returnKeyType="search"
+          onSubmitEditing={submitSearch}
+          accessibilityLabel="Search products"
+          leadingIcon={<Search color={palette.mutedForeground} size={16} strokeWidth={1.6} />}
+        />
+      </View>
       <Pressable
         onPress={() => setShowFilters((open) => !open)}
         style={styles.filterBar}
@@ -134,7 +155,12 @@ export default function BrowseListings() {
       </Pressable>
 
       {showFilters ? (
-        <View style={styles.filters}>
+        <ScrollView
+          style={styles.filtersScroll}
+          contentContainerStyle={styles.filters}
+          nestedScrollEnabled
+          keyboardShouldPersistTaps="handled"
+        >
           <Text style={styles.legend}>CAMPUS</Text>
           <FilterRow
             label="All"
@@ -170,7 +196,7 @@ export default function BrowseListings() {
               onPress={() => router.setParams({ category: cat })}
             />
           ))}
-        </View>
+        </ScrollView>
       ) : null}
 
       {loading ? (
@@ -190,6 +216,7 @@ export default function BrowseListings() {
           }
           actionLabel="Clear filters"
           onAction={() => {
+            setQuery('');
             setPriceFilter('all');
             setCampusFilter('all');
             router.setParams({ category: '', q: '' });
@@ -283,9 +310,16 @@ const styles = StyleSheet.create({
   filterLabel: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   filterText: { ...type.body, color: palette.foreground, fontWeight: '500' },
   filterState: { ...type.bodySm, color: palette.mutedForeground },
+  searchWrap: {
+    paddingHorizontal: spacing.base,
+    paddingTop: spacing.sm,
+  },
+  filtersScroll: {
+    maxHeight: '42%',
+    marginTop: spacing.base,
+  },
   filters: {
     marginHorizontal: spacing.base,
-    marginTop: spacing.base,
     paddingBottom: spacing.sm,
   },
   legend: {

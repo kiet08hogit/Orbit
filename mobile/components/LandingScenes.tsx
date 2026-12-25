@@ -212,6 +212,8 @@ export function AsciiMeetup({ children }: { children?: React.ReactNode }) {
           wrong={error}
           waiting={phase === 'waiting'}
           reduced={reduced}
+          active={inView}
+          runId={runId}
         />
       </View>
 
