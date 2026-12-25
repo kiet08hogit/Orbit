@@ -9,8 +9,9 @@ same backend (NestJS at `:3000`), same Clerk auth, same Socket.IO chat.
 - **Expo SDK 51** + **Expo Router** (file-based routing)
 - **TypeScript** strict
 - **Clerk Expo** for auth, **Stripe React Native** for protected payments
-- **Reanimated** for swipe gestures and the about-page orbital hero
+- **Reanimated** for swipe gestures
 - **Inter** (open-source CursorGothic substitute) + **JetBrains Mono** via `@expo-google-fonts`
+- **Instrument Serif Italic** for landing category panel titles
 - **Lucide React Native** for icons (no emoji as icons)
 - **Axios** + **Socket.IO** sharing the same backend as the web client
 
@@ -38,11 +39,11 @@ mobile/
 │  ├─ index.tsx         # landing — dark catalog, preview, meetup, FAQ
 │  ├─ sign-in.tsx       # Clerk sign-in (or demo continue)
 │  ├─ (tabs)/           # bottom tab nav (browse · discover · chat · saved · you)
-│  │  ├─ listings.tsx   # marketplace grid + category rail + search
 │  │  ├─ swipe.tsx      # tinder-style discovery deck (gesture + spring)
 │  │  ├─ chat.tsx       # conversations inbox
 │  │  ├─ wishlist.tsx   # saved listings
 │  │  └─ profile.tsx    # current user — stats, payouts, listings, settings
+│  ├─ listings/index.tsx # Filters, All products, Sell now, and search
 │  ├─ listings/[id].tsx # detail — gallery, specs, trust, sticky CTA bar
 │  ├─ add-product.tsx   # new listing flow with image picker
 │  ├─ chat/[conversationId].tsx  # thread with Socket.IO live updates
@@ -54,14 +55,19 @@ mobile/
 │  ├─ ui/               # Button, Input, Card, Pill, Avatar, Divider, Screen, AppHeader, EmptyState
 │  ├─ ListingCard.tsx
 │  ├─ CategoryRail.tsx
-│  ├─ LandingScenes.tsx # landing product preview and ASCII meetup
-│  ├─ OrbitHero.tsx     # 3 concentric orbital rings, used on About
+│  ├─ LandingScenes.tsx # landing product preview and meetup handoff
+│  ├─ HeroBeams.tsx     # landing hero light
+│  ├─ CategoryPanels.tsx
+│  ├─ TradeCards.tsx
+│  ├─ HandoffScene.tsx  # canvas meetup handoff
+│  ├─ OrbitHero.tsx     # 3 concentric orbital rings
 │  ├─ Meteors.tsx       # ambient background motion
 │  └─ ShinyText.tsx     # subtle headline shimmer
 ├─ theme/               # colors, typography, spacing — single source of truth
 ├─ lib/                 # api (axios + Clerk Bearer), socket, auth, types, format
 ├─ hooks/               # useListings, useListing, useConversations, useMessages
 ├─ data/mock.ts         # fallback when backend is offline
+├─ assets/fonts/        # Instrument Serif Italic
 └─ assets/images/       # orbit logo, hero, and landing photos
 ```
 
@@ -75,7 +81,8 @@ Defined in `theme/colors.ts`. Dark surfaces, primary, and ring follow `frontend/
 - **Primary / accent:** `#f7f7f4` with `#14120b` labels — primary CTAs and active states
 - **Category tones:** peach / mint / blue / lavender / gold pastels (timeline palette reused as category tags)
 - **Type:** Inter at weight 400 for display with negative tracking (magazine voice, never bold);
-  JetBrains Mono for prices, timestamps, and small caps labels
+  JetBrains Mono for prices, timestamps, and small caps labels;
+  Instrument Serif Italic for landing category panel titles
 - **Depth:** hairline-only — no drop shadows, surfaces separated by `#262626` / `#3a3833` 1px borders
 - **Radii:** 8 (buttons / inputs), 12 (cards), pill (chips & accent-y CTAs)
 
