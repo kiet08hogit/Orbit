@@ -4,12 +4,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useStripe } from '@stripe/stripe-react-native';
+import Constants from 'expo-constants';
+import * as Linking from 'expo-linking';
 import { ShieldCheck } from 'lucide-react-native';
 import { palette, radius, spacing, type } from '@/theme';
 import { AppHeader, Button, Card, Divider } from '@/components/ui';
 import { listingsApi, offersApi, paymentsApi, getImageUrl } from '@/lib/api';
 import { formatPrice } from '@/lib/format';
-import { stripePublishableKey } from '@/lib/auth';
+import { stripePublishableKey, stripeTestMode } from '@/lib/auth';
 import type { Listing } from '@/lib/types';
 
 export default function Checkout() {
@@ -68,12 +70,24 @@ export default function Checkout() {
       );
       return;
     }
+    if (!stripeTestMode) {
+      Alert.alert('Test payments only', 'The iOS beta uses Stripe test keys only.');
+      return;
+    }
+    if (Constants.appOwnership === 'expo') {
+      Alert.alert(
+        'Development build required',
+        'Stripe Payment Sheet needs a development or TestFlight build. Expo Go cannot host native checkout.',
+      );
+      return;
+    }
     setBusy(true);
     try {
       const { clientSecret } = await paymentsApi.createIntent(data.id);
       const init = await initPaymentSheet({
         paymentIntentClientSecret: clientSecret,
         merchantDisplayName: 'Orbit',
+        returnURL: Linking.createURL('stripe-redirect'),
         defaultBillingDetails: {},
       });
       if (init.error) throw new Error(init.error.message);
