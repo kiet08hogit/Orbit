@@ -221,6 +221,9 @@ export default function AboutPage() {
             <Link href="/faqs" className="inline-flex min-h-11 items-center text-[15px] text-muted-foreground hover:text-foreground">
               Read the FAQs
             </Link>
+            <Link href="/privacy" className="inline-flex min-h-11 items-center text-[15px] text-muted-foreground hover:text-foreground">
+              Privacy
+            </Link>
           </div>
         </section>
       </div>

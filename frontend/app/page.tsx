@@ -72,6 +72,7 @@ const FOOTER = [
       ["About", "/about"],
       ["Community", "/community"],
       ["FAQs", "/faqs"],
+      ["Privacy", "/privacy"],
     ],
   },
 ];

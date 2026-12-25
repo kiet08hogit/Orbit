@@ -64,6 +64,18 @@ export function SellerVerificationModal({ visible, onClose, buyerId }: SellerVer
     }
   };
 
+  const handleStartMeetup = async (listingId: string, buyerId: string, transactionId: string) => {
+    setActionLoading((prev) => ({ ...prev, [transactionId]: true }));
+    try {
+      await transactionsApi.startMeetup(listingId, buyerId);
+      await fetchTransactions();
+    } catch (e) {
+      console.warn('Failed to start meetup', e);
+    } finally {
+      setActionLoading((prev) => ({ ...prev, [transactionId]: false }));
+    }
+  };
+
   return (
     <Modal visible={visible} animationType="slide" transparent>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.overlay}>
@@ -131,7 +143,15 @@ export function SellerVerificationModal({ visible, onClose, buyerId }: SellerVer
                         style={{ backgroundColor: palette.success }}
                       />
                     )}
-                    {item.paymentMethod === 'STRIPE' && item.orderStatus !== 'COMPLETED_BY_SELLER' && (
+                    {item.paymentMethod === 'STRIPE' &&
+                      (item.orderStatus === 'PENDING_MEETUP' || item.orderStatus === 'PAID_PENDING_MEETUP') && (
+                      <Button
+                        label="Start meetup"
+                        onPress={() => handleStartMeetup(item.listingId, item.buyerId, item.id)}
+                        loading={actionLoading[item.id]}
+                      />
+                    )}
+                    {item.paymentMethod === 'STRIPE' && item.orderStatus === 'MEETING_STARTED' && (
                       <View style={styles.codeRow}>
                         <TextInput
                           style={styles.input}

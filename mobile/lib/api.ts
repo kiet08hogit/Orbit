@@ -152,6 +152,12 @@ export const offersApi = {
     (await api.post<Offer>('/offers', payload)).data,
   mySentOffers: async (): Promise<Offer[]> =>
     (await api.get<Offer[]>('/offers/me/sent')).data,
+  myReceivedOffers: async (): Promise<Offer[]> =>
+    (await api.get<Offer[]>('/offers/me/received')).data,
+  accept: async (id: string): Promise<Offer> =>
+    (await api.patch<Offer>(`/offers/${id}/accept`)).data,
+  reject: async (id: string): Promise<Offer> =>
+    (await api.patch<Offer>(`/offers/${id}/reject`)).data,
   cancel: async (id: string) => api.delete(`/offers/${id}`),
 };
 
@@ -171,7 +177,13 @@ export const transactionsApi = {
     (await api.get('/transactions/active/seller')).data,
   activeAsBuyer: async (): Promise<Transaction[]> =>
     (await api.get('/transactions/active/buyer')).data,
-  activeMeetupCode: async (listingId: string, sellerId: string) =>
+  activeMeetupCode: async (
+    listingId: string,
+    sellerId: string,
+  ): Promise<{
+    activeCode: { transactionId: string; code: string | null; expiresAt: string | null } | null;
+    message?: string;
+  }> =>
     (await api.get('/transactions/active-meetup-code', { params: { listingId, sellerId } })).data,
   directReservation: async (listingId: string): Promise<Transaction> =>
     (await api.post('/transactions/direct-reservation', { listingId })).data,

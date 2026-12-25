@@ -15,7 +15,7 @@ import {
 } from 'lucide-react-native';
 import { useAuth } from '@clerk/clerk-expo';
 import { palette, spacing, type } from '@/theme';
-import { Screen, Avatar, Card, Button, Divider } from '@/components/ui';
+import { Screen, Avatar, Card, Button, Divider, Input } from '@/components/ui';
 import { ListingCard } from '@/components/ListingCard';
 import { listingsApi, paymentsApi, reviewsApi, usersApi, getImageUrl } from '@/lib/api';
 import { disconnectSocket } from '@/lib/socket';
@@ -29,6 +29,9 @@ export default function ProfileTab() {
   const [reviews, setReviews] = useState<ReviewsResponse | null>(null);
   const [stripeLinked, setStripeLinked] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  const [eduCode, setEduCode] = useState('');
+  const [eduSent, setEduSent] = useState(false);
+  const [eduBusy, setEduBusy] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -48,6 +51,33 @@ export default function ProfileTab() {
         .catch(() => {});
     }, []),
   );
+
+  const sendEduCode = async () => {
+    setEduBusy(true);
+    try {
+      await usersApi.sendEduCode();
+      setEduSent(true);
+      Alert.alert('Code sent', 'Check your .edu inbox for a six-digit code.');
+    } catch (e) {
+      Alert.alert('Could not send code', e instanceof Error ? e.message : 'Try again.');
+    } finally {
+      setEduBusy(false);
+    }
+  };
+
+  const verifyEduCode = async () => {
+    setEduBusy(true);
+    try {
+      await usersApi.verifyEduCode(eduCode.trim());
+      setMe((prev) => (prev ? { ...prev, isEduVerified: true } : prev));
+      setEduSent(false);
+      setEduCode('');
+    } catch (e) {
+      Alert.alert('Could not verify', e instanceof Error ? e.message : 'Try again.');
+    } finally {
+      setEduBusy(false);
+    }
+  };
 
   const startStripeConnect = async () => {
     setConnecting(true);
@@ -98,6 +128,39 @@ export default function ProfileTab() {
           />
         </View>
       </View>
+
+      {me && !me.isEduVerified ? (
+        <View style={styles.section}>
+          <Text style={[type.captionUpper, styles.sectionLabel]}>EDU EMAIL</Text>
+          <Card padded>
+            <Text style={[type.bodyStrong, { color: palette.foreground }]}>
+              Verify your .edu email
+            </Text>
+            <Text style={[type.bodySm, { color: palette.body, marginTop: 2 }]}>
+              Orbit sends a six-digit code to the university email on this account.
+            </Text>
+            {eduSent ? (
+              <Input
+                label="CODE"
+                placeholder="123456"
+                value={eduCode}
+                onChangeText={setEduCode}
+                keyboardType="number-pad"
+                maxLength={6}
+                containerStyle={{ marginTop: spacing.base }}
+              />
+            ) : null}
+            <Button
+              label={eduSent ? 'Verify code' : 'Send code'}
+              variant="secondary"
+              loading={eduBusy}
+              onPress={eduSent ? verifyEduCode : sendEduCode}
+              disabled={eduSent && eduCode.trim().length !== 6}
+              style={{ marginTop: spacing.base }}
+            />
+          </Card>
+        </View>
+      ) : null}
 
       {/* Stripe Connect card */}
       <View style={styles.section}>

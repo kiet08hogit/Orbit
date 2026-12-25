@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { palette, radius, spacing, type } from '@/theme';
 import { AppHeader, Card, Divider } from '@/components/ui';
 import { usersApi } from '@/lib/api';
@@ -29,6 +30,7 @@ const NOTIFICATION_PREFS: { key: PrefKey; title: string; body: string }[] = [
 ];
 
 export default function SettingsScreen() {
+  const router = useRouter();
   const [me, setMe] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [savingKey, setSavingKey] = useState<PrefKey | null>(null);
@@ -98,6 +100,13 @@ export default function SettingsScreen() {
               Signed in as {me.email}
               {me.isEduVerified ? ' · .edu verified' : ''}
             </Text>
+            <Pressable
+              onPress={() => router.push('/privacy' as any)}
+              style={{ marginTop: spacing.base }}
+              accessibilityRole="link"
+            >
+              <Text style={[type.bodyStrong, { color: palette.foreground }]}>Privacy policy</Text>
+            </Pressable>
           </View>
         </ScrollView>
       )}
