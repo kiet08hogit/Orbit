@@ -1,14 +1,12 @@
 import { ExecutionContext, ForbiddenException, UnauthorizedException } from '@nestjs/common';
-import { verifyToken } from '@clerk/backend';
+import { verifySupabaseAccessToken } from '../auth/supabase-jwt';
 import { AdminGuard } from './admin.guard';
 
-const mockGetUser = jest.fn();
-jest.mock('@clerk/backend', () => ({
-  verifyToken: jest.fn(),
-  createClerkClient: jest.fn(() => ({ users: { getUser: mockGetUser } })),
+jest.mock('../auth/supabase-jwt', () => ({
+  verifySupabaseAccessToken: jest.fn(),
 }));
 
-const mockVerifyToken = verifyToken as jest.Mock;
+const mockVerify = verifySupabaseAccessToken as jest.Mock;
 
 function contextFor(headers: Record<string, string>) {
   const request: any = { headers };
@@ -26,12 +24,7 @@ describe('AdminGuard', () => {
     jest.clearAllMocks();
     prisma = { user: { findUnique: jest.fn() } };
     guard = new AdminGuard(prisma);
-    mockVerifyToken.mockResolvedValue({ sub: 'user_123' });
-    mockGetUser.mockResolvedValue({
-      id: 'user_123',
-      primaryEmailAddressId: 'email_1',
-      emailAddresses: [{ id: 'email_1', emailAddress: 'admin@uni.edu' }],
-    });
+    mockVerify.mockResolvedValue({ sub: 'user_123', email: 'admin@uni.edu' });
   });
 
   it('rejects unauthenticated requests before checking the role', async () => {

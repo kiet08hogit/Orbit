@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, type ReactNode } from "react";
-import { useAuth } from "@clerk/nextjs";
+import { useAuth } from "@/lib/auth";
 import { Check, Filter, Loader2, Tag, BadgeCheck } from "lucide-react";
 import axios from "axios";
 import Link from "next/link";

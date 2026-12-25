@@ -34,7 +34,7 @@ This README documents how Orbit is actually built — the services, the data mod
 
 | Feature | What it does |
 |---|---|
-| **Verified access** | Clerk authentication, with `.edu` enforcement in both the auth guard and the signup webhook |
+| **Verified access** | Supabase Auth, with `.edu` enforcement in sign-up, the signed-in layout, and the auth guard |
 | **Marketplace listings** | Eight categories, multi-image uploads to S3, offers, and price negotiation |
 | **AI listing assistant** | Upload a photo and Gemini drafts the title, description, price, and category |
 | **Semantic search** | Natural-language queries matched against pgvector embeddings, not keywords |
@@ -57,7 +57,7 @@ This README documents how Orbit is actually built — the services, the data mod
 | **Backend** | NestJS 11, TypeScript, Socket.io |
 | **Database** | PostgreSQL with the `pgvector` extension, via Prisma 7 (Amazon RDS) |
 | **Cache / Queue** | Amazon ElastiCache (Redis) — response cache, rate-limit store, and BullMQ broker |
-| **Auth** | Clerk (`@clerk/backend`, `@clerk/nextjs`, `@clerk/clerk-expo`) |
+| **Auth** | Supabase Auth (`@supabase/ssr`, `@supabase/supabase-js`) |
 | **Payments** | Stripe Connect with manual capture |
 | **AI** | Google Gemini — embeddings, vision, and LangChain structured output |
 | **Storage** | Amazon S3 with presigned URLs |
@@ -90,7 +90,7 @@ graph TB
     end
 
     subgraph external["External Services"]
-        Clerk["Clerk"]
+        Auth["Supabase Auth"]
         Stripe["Stripe Connect"]
         Gemini["Google Gemini"]
     end
@@ -108,10 +108,10 @@ graph TB
     WS --> PG
     Workers --> Redis
 
-    REST -.->|"verify JWT"| Clerk
+    REST -.->|"verify JWT"| Auth
     REST -.->|"payment intents"| Stripe
     REST -.->|"embed · vision"| Gemini
-    Clerk -.->|"user webhooks"| REST
+    Auth -.->|"user webhooks"| REST
     Stripe -.->|"payment webhooks"| REST
 ```
 
@@ -146,7 +146,7 @@ Each domain is a self-contained Nest module with its own controller and service.
 graph LR
     subgraph core["Identity and Access"]
         Users["UsersModule<br/>profiles · follows · .edu codes"]
-        Webhooks["WebhooksModule<br/>Clerk sync"]
+        Webhooks["WebhooksModule<br/>Supabase Auth sync"]
         Admin["AdminModule<br/>stats · bans · reports"]
     end
 
@@ -197,7 +197,7 @@ flowchart TD
     Throttle -->|"within limit"| Auth{"Route has ClerkAuthGuard?"}
 
     Auth -->|"no · public route"| Cache
-    Auth -->|"yes"| Verify["Verify Clerk JWT<br/>fetch user · require .edu"]
+    Auth -->|"yes"| Verify["Verify Supabase JWT<br/>require .edu"]
     Verify -->|"invalid"| R401["401 Unauthorized"]
     Verify -->|"non-.edu email"| R403["403 Forbidden"]
     Verify -->|"ok"| Attach["Attach req.user<br/>clerkUserId + email"]
@@ -389,39 +389,35 @@ Uniqueness constraints keep the data honest: `Interaction` and `ListingView` are
 
 ### Authentication and .edu Gating
 
-Orbit never stores passwords. Clerk issues the JWT, and the backend enforces the student-only rule in two independent places.
+Orbit never stores passwords. Supabase Auth issues the JWT, and the backend enforces the student-only rule in two independent places.
 
 ```mermaid
 sequenceDiagram
     participant U as Student
     participant FE as Next.js
-    participant C as Clerk
+    participant A as Supabase Auth
     participant API as NestJS
     participant DB as PostgreSQL
 
-    U->>C: Sign up with university email
-    C-->>API: Webhook user.created (svix-signed)
-    API->>API: Verify signature, inspect primary email
-    alt Email does not end in .edu
-        API->>C: deleteUser(id)
-        API-->>C: Account removed
-    else Valid .edu
-        API-->>C: Accept
-    end
-
-    U->>FE: Open the app
-    FE->>C: Get session token
-    C-->>FE: JWT
+    U->>FE: Sign up with university email
+    FE->>FE: Reject if email does not end in .edu
+    FE->>A: Create session
+    A-->>FE: Access token
     FE->>API: GET /users/me (Bearer JWT)
-    API->>C: verifyToken + fetch user
-    C-->>API: Clerk user and primary email
+    API->>A: Verify JWT via JWKS
     API->>API: Reject if email is not .edu (403)
     API->>DB: Upsert local user by clerkUserId
     DB-->>API: User row
     API-->>FE: Profile
 ```
 
-Deletions flow the other way too: a Clerk `user.deleted` webhook anonymizes the matching Postgres user instead of deleting the row and keeps that user's listings, posts, and messages. The handler rewrites `clerkUserId`, `email`, `name`, `username`, `bio`, `avatarUrl`, and the Stripe account fields.
+Account deletion anonymizes the matching Postgres user instead of deleting the row and keeps that user's listings, posts, and messages. The handler rewrites `clerkUserId`, `email`, `name`, `username`, `bio`, `avatarUrl`, and the Stripe account fields. The Supabase Auth user is then removed with the backend secret key.
+
+Supabase Auth is the sign-in provider on web, Expo, and NestJS.
+The NestJS API verifies the Supabase access token and still rejects non-`.edu` emails.
+Marketplace rows stay on the shared RDS database.
+`User.clerkUserId` stores the Supabase user UUID.
+Setup lives in `supabase/README.md`.
 
 ### Creating a Listing
 
@@ -494,7 +490,7 @@ Plain browsing (`GET /listings/all`) stays a straightforward indexed Prisma quer
 
 ### Real-Time Chat
 
-Messages travel over Socket.io. Each authenticated socket joins a private room named after its Clerk user ID, so the server can push to a specific person across devices.
+Messages travel over Socket.io. Each authenticated socket joins a private room named after its auth user ID, so the server can push to a specific person across devices.
 
 ```mermaid
 sequenceDiagram
@@ -678,7 +674,7 @@ Listing cache entries use the `listings` namespace, so clearing them after a lis
 
 ## API Reference
 
-All routes are served from the backend root (`http://localhost:3000` in development). Routes marked 🔒 require a Clerk Bearer token from a `.edu` account.
+All routes are served from the backend root (`http://localhost:3000` in development). Routes marked 🔒 require a Supabase Bearer token from a `.edu` account.
 
 ### Users and auth
 
@@ -691,7 +687,8 @@ All routes are served from the backend root (`http://localhost:3000` in developm
 | `GET` | `/users/:id/followers` · `/following` 🔒 | Follow graph |
 | `POST` | `/users/:id/follow` 🔒 | Toggle follow |
 | `POST` | `/users/verify-edu/send` · `/verify` 🔒 | Send and check a 6-digit `.edu` verification code |
-| `POST` | `/webhooks/clerk` | Clerk user sync (svix-signed) |
+| `DELETE` | `/users/me` | Delete the signed-in Auth account and anonymize the local row |
+| `POST` | `/webhooks/supabase` | Supabase Auth user sync |
 | `GET` | `/health` | Liveness probe |
 
 ### Listings
@@ -764,7 +761,7 @@ All routes are served from the backend root (`http://localhost:3000` in developm
 
 - Node.js 18+ (verified on v24)
 - Docker, for local Postgres. Redis is Amazon ElastiCache (`infra/elasticache-waf.yml`). A machine without AWS can use Homebrew Redis with `REDIS_HOST=localhost` and `REDIS_TLS=false`.
-- API keys: Clerk, Stripe, Google Gemini, AWS S3, Mapbox
+- API keys: Supabase Auth, Stripe, Google Gemini, AWS S3, and Mapbox
 
 ### 1. Clone and start infrastructure
 
@@ -907,6 +904,6 @@ flowchart LR
     Push --> M1
 ```
 
-Most backend unit tests mock Prisma, Stripe, Clerk, S3, and Gemini. The backend-test job still starts pgvector Postgres and Redis because the migration, cache, and queue tests need those services.
+Most backend unit tests mock Prisma, Stripe, Supabase, S3, and Gemini. The backend-test job still starts pgvector Postgres and Redis because the migration, cache, and queue tests need those services.
 
 The production target is AWS: Amplify for the web client, ECS Fargate or App Runner for the API, AWS WAF on the load balancer, RDS for Postgres, ElastiCache for Redis, and S3 for uploads. `infra/elasticache-waf.yml` is the ElastiCache replication group and the regional web ACL.

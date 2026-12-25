@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useAuth } from "@clerk/nextjs";
+import { useAuth } from "@/lib/auth";
 import { motion } from "framer-motion";
 import axios from "axios";
 import { Loader2, Heart, Tag, ArrowLeft } from "lucide-react";

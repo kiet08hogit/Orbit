@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useAuth } from "@clerk/nextjs";
+import { useAuth } from "@/lib/auth";
 import { toast } from "sonner";
 import { WarningModal } from "../../../components/admin/WarningModal";
 

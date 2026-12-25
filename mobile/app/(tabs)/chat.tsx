@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useUser } from '@clerk/clerk-expo';
+import { useUser } from '@/lib/auth-context';
 import { palette, spacing, type } from '@/theme';
 import { Screen, Avatar, EmptyState } from '@/components/ui';
 import { chatApi, getImageUrl } from '@/lib/api';

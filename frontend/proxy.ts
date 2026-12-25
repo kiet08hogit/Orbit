@@ -1,20 +1,12 @@
-import { clerkMiddleware } from '@clerk/nextjs/server'
-import { NextResponse } from 'next/server'
+import { type NextRequest } from "next/server";
+import { updateSession } from "@/utils/supabase/proxy";
 
-export default clerkMiddleware(async (auth, req) => {
-  if (req.nextUrl.pathname === '/') {
-    const { userId } = await auth()
-    if (userId) {
-      return NextResponse.redirect(new URL('/home', req.url))
-    }
-  }
-})
+export async function proxy(request: NextRequest) {
+  return await updateSession(request);
+}
 
 export const config = {
   matcher: [
-    '/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
-    // Always run for Clerk's auto-proxy path
-    '/__clerk/(.*)',
-    '/(api|trpc)(.*)',
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
-}
+};

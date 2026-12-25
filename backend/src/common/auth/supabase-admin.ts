@@ -1,0 +1,45 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+
+function supabaseSecretKey() {
+    return process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+}
+
+export function createSupabaseAdmin(): SupabaseClient | null {
+    const url = process.env.SUPABASE_URL;
+    const secretKey = supabaseSecretKey();
+    if (!url || !secretKey) {
+        return null;
+    }
+
+    return createClient(url, secretKey, {
+        auth: {
+            persistSession: false,
+            autoRefreshToken: false,
+            detectSessionInUrl: false,
+        },
+    });
+}
+
+export async function deleteSupabaseUser(userId: string) {
+    const admin = createSupabaseAdmin();
+    if (!admin) {
+        return;
+    }
+    const { error } = await admin.auth.admin.deleteUser(userId);
+    if (error) {
+        throw error;
+    }
+}
+
+export async function setSupabaseUserBan(userId: string, isBanned: boolean) {
+    const admin = createSupabaseAdmin();
+    if (!admin) {
+        return;
+    }
+    const { error } = await admin.auth.admin.updateUserById(userId, {
+        ban_duration: isBanned ? '876000h' : 'none',
+    });
+    if (error) {
+        throw error;
+    }
+}

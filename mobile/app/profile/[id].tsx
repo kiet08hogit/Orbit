@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useUser } from '@clerk/clerk-expo';
+import { useUser } from '@/lib/auth-context';
 import { BadgeCheck, Star } from 'lucide-react-native';
 import { palette, spacing, type } from '@/theme';
 import { Screen, AppHeader, Avatar, Divider, Button } from '@/components/ui';

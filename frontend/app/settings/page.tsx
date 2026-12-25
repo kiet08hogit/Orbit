@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/select";
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
-import { useAuth } from "@clerk/nextjs";
+import { useAuth } from "@/lib/auth";
 import axios from "axios";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";

@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { Search, ChevronDown } from "lucide-react";
-import { SignInButton, Show } from "@clerk/nextjs";
+import { SignInButton, Show } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CustomUserButton } from "@/components/CustomUserButton";

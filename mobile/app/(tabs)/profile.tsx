@@ -13,7 +13,7 @@ import {
   Tag,
   Wallet,
 } from 'lucide-react-native';
-import { useAuth } from '@clerk/clerk-expo';
+import { useAuth } from '@/lib/auth-context';
 import { palette, spacing, type } from '@/theme';
 import { Screen, Avatar, Card, Button, Divider, Input } from '@/components/ui';
 import { ListingCard } from '@/components/ListingCard';

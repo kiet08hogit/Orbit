@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useAuth } from '@clerk/clerk-expo';
+import { useAuth } from '@/lib/auth-context';
 import { Check, Filter, Search } from 'lucide-react-native';
 import { palette, spacing, type, categoryLabels, radius } from '@/theme';
 import { Screen, EmptyState, AppHeader, Input } from '@/components/ui';

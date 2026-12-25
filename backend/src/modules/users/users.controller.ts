@@ -1,10 +1,13 @@
-import { Controller, Get, Patch, UseGuards, Param, Body, NotFoundException, ConflictException, Query, Post, Delete } from '@nestjs/common';
+import { Controller, Get, Patch, UseGuards, Param, Body, NotFoundException, ConflictException, Query, Post, Delete, Req, UnauthorizedException } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import { Request } from 'express';
 import { UsersService } from './users.service';
 import { ClerkAuthGuard } from '../../common/guards/clerk-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthUser } from '../../common/types/auth-user.type';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { deleteSupabaseUser } from '../../common/auth/supabase-admin';
+import { verifySupabaseAccessToken } from '../../common/auth/supabase-jwt';
 
 @Controller('users')
 export class UsersController {
@@ -18,6 +21,31 @@ export class UsersController {
             clerkUser.email,
         );
         return dbUser;
+    }
+
+    @Delete('me')
+    async deleteMe(@Req() req: Request) {
+        const authHeader = req.headers.authorization;
+        if (!authHeader || !authHeader.startsWith('Bearer ')) {
+            throw new UnauthorizedException('Missing token');
+        }
+
+        let verified;
+        try {
+            verified = await verifySupabaseAccessToken(authHeader.split(' ')[1]);
+        } catch {
+            throw new UnauthorizedException('Invalid or expired token');
+        }
+
+        try {
+            await this.usersService.deleteUserByClerkId(verified.sub);
+        } catch (error: any) {
+            if (error.code !== 'P2025') {
+                throw error;
+            }
+        }
+        await deleteSupabaseUser(verified.sub);
+        return { success: true };
     }
 
     @Patch('me')

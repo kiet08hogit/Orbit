@@ -17,7 +17,7 @@ import {
   BadgeCheck,
 } from "lucide-react";
 import axios from "axios";
-import { useAuth } from "@clerk/nextjs";
+import { useAuth } from "@/lib/auth";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";

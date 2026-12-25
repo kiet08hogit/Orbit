@@ -43,8 +43,7 @@
       "typedRoutes": true
     },
     "extra": {
-      "apiUrl": "http://127.0.0.1:3000",
-      "clerkPublishableKey": ""
+      "apiUrl": "http://127.0.0.1:3000"
     }
   }
 }

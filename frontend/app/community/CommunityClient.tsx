@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { SignInButton, useAuth } from "@clerk/nextjs";
+import { SignInButton, useAuth } from "@/lib/auth";
 import axios from "axios";
 import { io, Socket } from "socket.io-client";
 import {

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { Show } from "@clerk/nextjs";
-import { currentUser } from "@clerk/nextjs/server";
+import { Show } from "@/lib/auth";
+import { currentUser } from "@/lib/auth-server";
 import { Shield } from "lucide-react";
 import { ClientNav } from "./ClientNav";
 import "./globals.css";
@@ -13,7 +13,7 @@ import { GlobalNav } from "@/components/GlobalNav";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { MiniChatWidget } from "@/components/MiniChatWidget";
-import { ClerkThemeProvider } from "@/components/ClerkThemeProvider";
+import { AuthProvider } from "@/lib/auth";
 import { INTRO_SCRIPT } from "@/lib/intro-script";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
@@ -50,7 +50,7 @@ export default async function RootLayout({
     >
       <body className="min-h-full bg-background dark:bg-card text-[17px] text-foreground antialiased selection:bg-primary selection:text-primary-foreground">
         <script dangerouslySetInnerHTML={{ __html: INTRO_SCRIPT }} />
-        <ClerkThemeProvider>
+        <AuthProvider>
           <ThemeProvider
             attribute="class"
             defaultTheme="system"
@@ -118,7 +118,7 @@ export default async function RootLayout({
           </ThemeProvider>
           <MiniChatWidget />
           <Toaster />
-        </ClerkThemeProvider>
+        </AuthProvider>
       </body>
     </html>
   );

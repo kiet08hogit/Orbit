@@ -9,16 +9,16 @@ import { useFonts as useInter, Inter_400Regular, Inter_500Medium, Inter_600SemiB
 import { useFonts as useMono, JetBrainsMono_400Regular, JetBrainsMono_500Medium } from '@expo-google-fonts/jetbrains-mono';
 import { useFonts as useSerif } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
-import { ClerkProvider, ClerkLoaded, useAuth } from '@clerk/clerk-expo';
 import { StripeProvider } from '@stripe/stripe-react-native';
 import { palette, spacing, type } from '@/theme';
-import { tokenCache, clerkPublishableKey, stripePublishableKey } from '@/lib/auth';
+import { stripePublishableKey } from '@/lib/auth';
+import { AuthProvider, useAuth } from '@/lib/auth-context';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { registerTokenGetter, usersApi } from '@/lib/api';
 import { connectSocket, disconnectSocket } from '@/lib/socket';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-// Routes that require a signed-in session (mirrors the web app's guards).
 const PROTECTED_ROOTS = [
   '(tabs)',
   'add-product',
@@ -61,7 +61,6 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
     })();
   }, [isSignedIn, getToken]);
 
-  // Onboarding gate — same as web's OnboardingCheck.
   useEffect(() => {
     if (!isSignedIn) {
       checkedRef.current = false;
@@ -73,7 +72,7 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
     usersApi
       .me()
       .then((me) => setOnboarded(me.onboardingComplete !== false))
-      .catch(() => setOnboarded(true)); // don't block the app if backend is unreachable
+      .catch(() => setOnboarded(true));
   }, [isSignedIn]);
 
   useEffect(() => {
@@ -89,7 +88,6 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    // Signed in: keep them out of auth screens / marketing landing (web: / → /home).
     if (inAuthGroup || isLanding) {
       router.replace('/(tabs)/home');
       return;
@@ -116,10 +114,10 @@ function MissingKeyScreen() {
     >
       <Text style={[type.captionUpper, { color: palette.accent }]}>CONFIGURATION</Text>
       <Text style={[type.displaySm, { color: palette.foreground, marginTop: spacing.sm, textAlign: 'center' }]}>
-        Clerk key missing
+        Supabase key missing
       </Text>
       <Text style={[type.body, { color: palette.body, marginTop: spacing.xs, textAlign: 'center' }]}>
-        Set EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY in mobile/.env and restart the dev server.
+        Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY in mobile/.env and restart the dev server.
       </Text>
     </View>
   );
@@ -147,7 +145,7 @@ export default function RootLayout() {
 
   if (!interReady || !monoReady || !serifReady) return null;
 
-  if (!clerkPublishableKey) {
+  if (!isSupabaseConfigured()) {
     return (
       <SafeAreaProvider>
         <StatusBar style="light" />
@@ -174,10 +172,8 @@ export default function RootLayout() {
   }
 
   return (
-    <ClerkProvider tokenCache={tokenCache} publishableKey={clerkPublishableKey}>
-      <ClerkLoaded>
-        <AuthBridge>{inner}</AuthBridge>
-      </ClerkLoaded>
-    </ClerkProvider>
+    <AuthProvider>
+      <AuthBridge>{inner}</AuthBridge>
+    </AuthProvider>
   );
 }

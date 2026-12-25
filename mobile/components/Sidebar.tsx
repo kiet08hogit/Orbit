@@ -17,7 +17,7 @@ import {
   X,
   User as UserIcon,
 } from 'lucide-react-native';
-import { useAuth } from '@clerk/clerk-expo';
+import { useAuth } from '@/lib/auth-context';
 import { palette, spacing, type, radius } from '@/theme';
 import { Avatar, Card, Button, Divider } from '@/components/ui';
 import { listingsApi, paymentsApi, reviewsApi, usersApi, getImageUrl } from '@/lib/api';

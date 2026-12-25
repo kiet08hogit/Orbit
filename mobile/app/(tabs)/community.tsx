@@ -13,7 +13,7 @@ import {
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useUser } from '@clerk/clerk-expo';
+import { useUser } from '@/lib/auth-context';
 import { ChevronDown, Ghost, Heart, ImagePlus, MessageCircle, Send, Trash2, X } from 'lucide-react-native';
 import { palette, radius, spacing, type } from '@/theme';
 import { Screen, Avatar, EmptyState, Input, Pill } from '@/components/ui';

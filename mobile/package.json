@@ -11,12 +11,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@clerk/clerk-expo": "^2.4.0",
     "@expo-google-fonts/inter": "^0.2.3",
     "@expo-google-fonts/jetbrains-mono": "^0.2.3",
     "@expo/vector-icons": "^14.0.4",
     "@react-native-async-storage/async-storage": "1.23.1",
     "@stripe/stripe-react-native": "0.38.6",
+    "@supabase/supabase-js": "2.121.0",
     "axios": "^1.7.7",
     "expo": "~51.0.39",
     "expo-auth-session": "~5.5.2",

@@ -1,26 +1,16 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
-import { verifyToken, createClerkClient } from '@clerk/backend';
 import { WsException } from '@nestjs/websockets';
+import { verifySupabaseAccessToken } from '../auth/supabase-jwt';
 
 @Injectable()
 export class WsClerkAuthGuard implements CanActivate {
-  private clerkClient;
-
-  constructor() {
-    this.clerkClient = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
-  }
-
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    // 1. Get the Socket.io client from the context
     const client = context.switchToWs().getClient();
 
-    // 2. If we already authenticated this socket connection, skip re-verification!
-    //    This prevents token expiration from killing messages mid-session.
     if (client.user) {
       return true;
     }
-    
-    // 3. Extract the token from the handshake auth object
+
     const token = client.handshake.auth?.token;
 
     if (!token) {
@@ -28,34 +18,24 @@ export class WsClerkAuthGuard implements CanActivate {
     }
 
     try {
-      // 4. Verify the token using Clerk
-      const verifiedSession = await verifyToken(token, {
-        secretKey: process.env.CLERK_SECRET_KEY,
-      });
+      const verified = await verifySupabaseAccessToken(token);
 
-      // 5. Fetch the user details to enforce UIC domain
-      const clerkUser = await this.clerkClient.users.getUser(verifiedSession.sub);
-      
-      const primaryEmail = clerkUser.emailAddresses.find(
-        (email) => email.id === clerkUser.primaryEmailAddressId
-      )?.emailAddress;
-
-      if (!primaryEmail || !primaryEmail.endsWith('.edu')) {
-         throw new WsException('Only .edu emails are allowed.');
+      if (!verified.email || !verified.email.endsWith('.edu')) {
+        throw new WsException('Only .edu emails are allowed.');
       }
 
-      // 6. Cache the user info on the socket client for the entire connection lifetime!
-      //    Future events on this socket will hit the early return above.
       client.user = {
-        clerkUserId: clerkUser.id,
-        email: primaryEmail,
+        clerkUserId: verified.sub,
+        email: verified.email,
       };
 
       return true;
     } catch (error: any) {
+      if (error instanceof WsException) {
+        throw error;
+      }
       console.error('WS Auth failed:', error.message || error);
       throw new WsException('Invalid or expired token');
     }
   }
 }
-

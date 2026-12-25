@@ -1,55 +1,44 @@
 import React, { useState } from 'react';
 import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useSignUp } from '@clerk/clerk-expo';
 import { palette, spacing, type } from '@/theme';
 import { Screen, Button, Input } from '@/components/ui';
+import { supabase } from '@/lib/supabase';
+import { isEduEmail } from '@/lib/edu';
 
 export default function SignUpScreen() {
-  const { signUp, setActive, isLoaded } = useSignUp();
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [code, setCode] = useState('');
-  const [pendingVerification, setPendingVerification] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
 
   const eduError =
-    email.length > 3 && !email.trim().toLowerCase().endsWith('.edu')
+    email.length > 3 && !isEduEmail(email)
       ? 'Orbit is for students — use your .edu email.'
       : undefined;
 
   const submit = async () => {
-    if (!isLoaded) return;
-    if (eduError) {
-      Alert.alert('University email required', eduError);
+    if (eduError || !isEduEmail(email)) {
+      Alert.alert('University email required', eduError || 'Orbit is for students — use your .edu email.');
       return;
     }
     setBusy(true);
     try {
-      await signUp.create({ emailAddress: email.trim(), password });
-      await signUp.prepareEmailAddressVerification({ strategy: 'email_code' });
-      setPendingVerification(true);
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+      });
+      if (error) {
+        throw error;
+      }
+      if (data.session) {
+        router.replace('/onboarding');
+        return;
+      }
+      setNotice('Check your university inbox to confirm the account, then sign in.');
     } catch (e) {
       Alert.alert('Could not sign up', e instanceof Error ? e.message : 'Try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const verify = async () => {
-    if (!isLoaded) return;
-    setBusy(true);
-    try {
-      const attempt = await signUp.attemptEmailAddressVerification({ code: code.trim() });
-      if (attempt.status === 'complete') {
-        await setActive({ session: attempt.createdSessionId });
-        router.replace('/onboarding');
-      } else {
-        Alert.alert('Almost there', 'Verification incomplete — check the code and try again.');
-      }
-    } catch (e) {
-      Alert.alert('Invalid code', e instanceof Error ? e.message : 'Try again.');
     } finally {
       setBusy(false);
     }
@@ -68,68 +57,42 @@ export default function SignUpScreen() {
         </Text>
       </View>
 
-      {pendingVerification ? (
-        <>
-          <Text style={[type.displayLg, styles.title]}>Check your inbox</Text>
-          <Text style={[type.bodyLg, styles.subtitle]}>
-            We sent a 6-digit code to {email.trim()}.
-          </Text>
-          <Input
-            label="VERIFICATION CODE"
-            placeholder="123456"
-            value={code}
-            onChangeText={setCode}
-            keyboardType="number-pad"
-            maxLength={6}
-            autoComplete="one-time-code"
-            textContentType="oneTimeCode"
-          />
-          <Button
-            label={busy ? 'Verifying…' : 'Verify and continue'}
-            loading={busy}
-            onPress={verify}
-            fullWidth
-            size="lg"
-            style={{ marginTop: spacing.lg }}
-          />
-        </>
-      ) : (
-        <>
-          <Text style={[type.displayLg, styles.title]}>Create your Orbit account</Text>
-          <Text style={[type.bodyLg, styles.subtitle]}>
-            Join your campus marketplace — .edu email required.
-          </Text>
-          <Input
-            label="UNIVERSITY EMAIL"
-            placeholder="you@uni.edu"
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            autoComplete="email"
-            keyboardType="email-address"
-            textContentType="emailAddress"
-            error={eduError}
-          />
-          <Input
-            label="PASSWORD"
-            placeholder="At least 8 characters"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            autoComplete="password-new"
-            textContentType="newPassword"
-            containerStyle={{ marginTop: spacing.base }}
-          />
-          <Button
-            label={busy ? 'Creating account…' : 'Create account'}
-            loading={busy}
-            onPress={submit}
-            fullWidth
-            size="lg"
-            style={{ marginTop: spacing.lg }}
-          />
-        </>
-      )}
+      <Text style={[type.displayLg, styles.title]}>Create your Orbit account</Text>
+      <Text style={[type.bodyLg, styles.subtitle]}>
+        Join your campus marketplace — .edu email required.
+      </Text>
+      <Input
+        label="UNIVERSITY EMAIL"
+        placeholder="you@uni.edu"
+        value={email}
+        onChangeText={setEmail}
+        autoCapitalize="none"
+        autoComplete="email"
+        keyboardType="email-address"
+        textContentType="emailAddress"
+        error={eduError}
+      />
+      <Input
+        label="PASSWORD"
+        placeholder="At least 8 characters"
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry
+        autoComplete="password-new"
+        textContentType="newPassword"
+        containerStyle={{ marginTop: spacing.base }}
+      />
+      {notice ? (
+        <Text style={[type.body, { color: palette.body, marginTop: spacing.base }]}>{notice}</Text>
+      ) : null}
+      <Button
+        label={busy ? 'Creating account…' : 'Create account'}
+        loading={busy}
+        onPress={submit}
+        fullWidth
+        size="lg"
+        style={{ marginTop: spacing.lg }}
+      />
 
       <Pressable
         onPress={() => router.replace('/sign-in')}
