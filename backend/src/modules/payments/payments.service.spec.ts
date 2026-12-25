@@ -336,8 +336,8 @@ describe('PaymentsService', () => {
       expect(mockStripe.accountLinks.create).toHaveBeenCalledWith({
         account: 'acct_existing',
         type: 'account_onboarding',
-        refresh_url: 'https://shopwithorbit.vercel.app/stripe/connect/refresh?client=ios',
-        return_url: 'https://shopwithorbit.vercel.app/stripe/connect/return?client=ios',
+        refresh_url: 'https://shopwithorbit.vercel.app/stripe/connect/refresh',
+        return_url: 'https://shopwithorbit.vercel.app/stripe/connect/return',
       });
     });
   });

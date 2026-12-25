@@ -67,8 +67,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         const base = this.frontendBaseUrl();
         if (client === 'ios') {
             return {
-                refresh_url: `${base}/stripe/connect/refresh?client=ios`,
-                return_url: `${base}/stripe/connect/return?client=ios`,
+                refresh_url: `${base}/stripe/connect/refresh`,
+                return_url: `${base}/stripe/connect/return`,
             };
         }
         return {
