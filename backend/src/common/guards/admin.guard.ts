@@ -4,8 +4,8 @@ import { PrismaService } from '../../database/prisma.service';
 
 @Injectable()
 export class AdminGuard extends ClerkAuthGuard implements CanActivate {
-  constructor(private readonly prisma: PrismaService) {
-    super();
+  constructor(prisma: PrismaService) {
+    super(prisma);
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {

@@ -18,10 +18,12 @@ function contextFor(headers: Record<string, string>) {
 
 describe('ClerkAuthGuard', () => {
   let guard: ClerkAuthGuard;
+  let prisma: any;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    guard = new ClerkAuthGuard();
+    prisma = { user: { findUnique: jest.fn().mockResolvedValue(null) } };
+    guard = new ClerkAuthGuard(prisma);
   });
 
   it('rejects a request with no Authorization header', async () => {
@@ -75,5 +77,18 @@ describe('ClerkAuthGuard', () => {
 
     await expect(guard.canActivate(context)).resolves.toBe(true);
     expect(request.user).toEqual({ clerkUserId: 'user_123', email: 'student@uni.edu' });
+  });
+
+  it('forbids a banned user whose access token still verifies', async () => {
+    mockVerify.mockResolvedValue({ sub: 'user_123', email: 'student@uni.edu' });
+    prisma.user.findUnique.mockResolvedValue({ isBanned: true });
+    const { context, request } = contextFor({ authorization: 'Bearer good' });
+
+    await expect(guard.canActivate(context)).rejects.toThrow(ForbiddenException);
+    expect(prisma.user.findUnique).toHaveBeenCalledWith({
+      where: { clerkUserId: 'user_123' },
+      select: { isBanned: true },
+    });
+    expect(request.user).toBeUndefined();
   });
 });

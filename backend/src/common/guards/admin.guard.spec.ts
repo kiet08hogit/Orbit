@@ -51,7 +51,7 @@ describe('AdminGuard', () => {
   });
 
   it('allows admins', async () => {
-    prisma.user.findUnique.mockResolvedValue({ role: 'ADMIN' });
+    prisma.user.findUnique.mockResolvedValue({ role: 'ADMIN', isBanned: false });
     const { context } = contextFor({ authorization: 'Bearer good' });
     await expect(guard.canActivate(context)).resolves.toBe(true);
   });
