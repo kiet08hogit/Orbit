@@ -105,7 +105,6 @@ export function takeNotificationRoute(
   const identifier = response.notification.request.identifier;
   if (identifier && handledNotificationIds.has(identifier)) return null;
   const route = linkFromNotificationResponse(response);
-  if (!route) return null;
   if (identifier) handledNotificationIds.add(identifier);
   return route;
 }
@@ -133,5 +132,5 @@ export function linkFromNotificationResponse(
   response: Notifications.NotificationResponse | null | undefined,
 ): string | null {
   const linkUrl = response?.notification.request.content.data?.linkUrl;
-  return typeof linkUrl === 'string' ? routeForNotificationLink(linkUrl) : null;
+  return routeForNotificationLink(typeof linkUrl === 'string' ? linkUrl : null);
 }

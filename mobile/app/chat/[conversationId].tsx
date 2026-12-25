@@ -132,7 +132,7 @@ export default function Thread() {
         } as unknown as Blob);
       });
       const msg = await chatApi.sendImages(id, form);
-      // Let the socket handle updating the UI for consistency, but we can optimistically scroll
+      setMessages((prev) => mergeThread(prev, [msg]));
       setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 50);
     } catch {
       // ignore
