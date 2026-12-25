@@ -219,6 +219,7 @@ html[data-intro] .orbit-intro {
 }
 html[data-intro]:has(.orbit-intro) .orbit-nav-mark {
   opacity: 0;
+  animation: orbit-nav-mark-failsafe 0s 7s forwards;
 }
 .orbit-facet {
   transform-box: fill-box;
@@ -239,6 +240,11 @@ html[data-intro]:has(.orbit-intro) .orbit-nav-mark {
 @keyframes orbit-intro-failsafe {
   to {
     visibility: hidden;
+  }
+}
+@keyframes orbit-nav-mark-failsafe {
+  to {
+    opacity: 1;
   }
 }
 @keyframes orbit-facet {

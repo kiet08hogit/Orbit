@@ -50,14 +50,15 @@ export default function OrbitIntro() {
 
     let live = true;
     const end = () => {
-      if (live) delete html.dataset.intro;
+      if (live && root.isConnected) delete html.dataset.intro;
     };
     const skip = () => {
-      root.animate({ opacity: [1, 0] }, { duration: 200, fill: "forwards" }).finished.then(end, () => {});
+      root.animate({ opacity: [1, 0] }, { duration: 200, fill: "forwards" }).finished.then(end, end);
     };
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && skip();
     root.addEventListener("click", skip);
     window.addEventListener("keydown", onKey);
+    const failsafe = window.setTimeout(end, 7000);
 
     // Once the mark is built, it flies into its place in the header.
     Promise.all(mark.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => {
@@ -77,13 +78,17 @@ export default function OrbitIntro() {
           { transform: ["none", `translate(${dx}px, ${dy}px) scale(${target.width / from.width})`] },
           { duration: FLY_MS, easing: "cubic-bezier(0.7, 0, 0.15, 1)", fill: "forwards" },
         )
-        .finished.then(end, () => {});
-    }, () => {});
+        .finished.then(end, end);
+    }, end);
 
     return () => {
       live = false;
+      window.clearTimeout(failsafe);
       root.removeEventListener("click", skip);
       window.removeEventListener("keydown", onKey);
+      window.setTimeout(() => {
+        if (!document.querySelector(".orbit-intro")) delete html.dataset.intro;
+      }, 0);
     };
   }, []);
 
