@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { NotificationsService } from './notifications.service';
 import { PrismaService } from '../../database/prisma.service';
 import { ChatGateway } from '../chat/chat.gateway';
+import { UsersService } from '../users/users.service';
 import { PushTokenStore } from './push-token.store';
 import { ExpoPushService } from './expo-push.service';
 
@@ -11,6 +12,7 @@ describe('NotificationsService', () => {
   let expoPush: { sendToUser: jest.Mock };
   let chatGateway: { server: { to: jest.Mock } };
   let pushTokens: { save: jest.Mock; remove: jest.Mock };
+  let usersService: { syncUser: jest.Mock };
 
   const recipient = {
     id: 'user-2',
@@ -31,6 +33,7 @@ describe('NotificationsService', () => {
     };
     expoPush = { sendToUser: jest.fn() };
     pushTokens = { save: jest.fn(), remove: jest.fn() };
+    usersService = { syncUser: jest.fn() };
     chatGateway = {
       server: {
         to: jest.fn().mockReturnValue({ emit: jest.fn() }),
@@ -44,6 +47,7 @@ describe('NotificationsService', () => {
         { provide: ChatGateway, useValue: chatGateway },
         { provide: PushTokenStore, useValue: pushTokens },
         { provide: ExpoPushService, useValue: expoPush },
+        { provide: UsersService, useValue: usersService },
       ],
     }).compile();
 
@@ -111,11 +115,21 @@ describe('NotificationsService', () => {
     finishPush();
   });
 
+  it('registers a push token after syncing a missing user', async () => {
+    usersService.syncUser.mockResolvedValue(recipient);
+
+    await service.registerPushToken(recipient.clerkUserId, 'ada@school.edu', 'ExponentPushToken[abc]');
+
+    expect(usersService.syncUser).toHaveBeenCalledWith(recipient.clerkUserId, 'ada@school.edu');
+    expect(pushTokens.save).toHaveBeenCalledWith(recipient.id, 'ExponentPushToken[abc]');
+  });
+
   it('unregisters only the signed-in user token', async () => {
-    prisma.user.findUnique.mockResolvedValue(recipient);
+    usersService.syncUser.mockResolvedValue(recipient);
 
-    await service.unregisterPushToken(recipient.clerkUserId, 'ExponentPushToken[abc]');
+    await service.unregisterPushToken(recipient.clerkUserId, 'ada@school.edu', 'ExponentPushToken[abc]');
 
+    expect(usersService.syncUser).toHaveBeenCalledWith(recipient.clerkUserId, 'ada@school.edu');
     expect(pushTokens.remove).toHaveBeenCalledWith(recipient.id, 'ExponentPushToken[abc]');
   });
 

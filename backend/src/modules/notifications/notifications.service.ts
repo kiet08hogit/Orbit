@@ -1,7 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Inject, forwardRef } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { ChatGateway } from '../chat/chat.gateway';
 import { NotificationType } from '@prisma/client';
+import { UsersService } from '../users/users.service';
 import { ExpoPushService } from './expo-push.service';
 import { PushTokenStore } from './push-token.store';
 
@@ -23,6 +24,8 @@ export class NotificationsService {
     private chatGateway: ChatGateway,
     private pushTokens: PushTokenStore,
     private expoPush: ExpoPushService,
+    @Inject(forwardRef(() => UsersService))
+    private usersService: UsersService,
   ) {}
 
   async createNotification(data: NotificationInput) {
@@ -63,16 +66,14 @@ export class NotificationsService {
     return notification;
   }
 
-  async registerPushToken(clerkUserId: string, token: string) {
-    const user = await this.prisma.user.findUnique({ where: { clerkUserId } });
-    if (!user) throw new NotFoundException('User not found');
+  async registerPushToken(clerkUserId: string, email: string, token: string) {
+    const user = await this.usersService.syncUser(clerkUserId, email);
     await this.pushTokens.save(user.id, token);
     return { success: true };
   }
 
-  async unregisterPushToken(clerkUserId: string, token: string) {
-    const user = await this.prisma.user.findUnique({ where: { clerkUserId } });
-    if (!user) throw new NotFoundException('User not found');
+  async unregisterPushToken(clerkUserId: string, email: string, token: string) {
+    const user = await this.usersService.syncUser(clerkUserId, email);
     await this.pushTokens.remove(user.id, token);
     return { success: true };
   }

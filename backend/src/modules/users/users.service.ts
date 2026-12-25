@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, BadRequestException, ConflictException, Inject, forwardRef } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import * as crypto from 'crypto';
@@ -9,6 +9,7 @@ import { sendOrbitEmail } from '../../common/mail/send-orbit-email';
 export class UsersService {
     constructor(
         private prisma: PrismaService,
+        @Inject(forwardRef(() => NotificationsService))
         private notificationsService: NotificationsService
     ) { }
 
