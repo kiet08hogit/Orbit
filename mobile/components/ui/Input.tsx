@@ -17,6 +17,7 @@ interface Props extends TextInputProps {
   trailingIcon?: React.ReactNode;
   containerStyle?: ViewStyle;
   variant?: 'default' | 'pill';
+  inputRef?: React.Ref<TextInput>;
 }
 
 export function Input({
@@ -27,6 +28,7 @@ export function Input({
   trailingIcon,
   containerStyle,
   variant = 'default',
+  inputRef,
   ...rest
 }: Props) {
   const [focused, setFocused] = useState(false);
@@ -34,7 +36,7 @@ export function Input({
 
   return (
     <View style={containerStyle}>
-      {label ? <Text style={[type.captionUpper, styles.label]}>{label}</Text> : null}
+      {label ? <Text style={[type.label, styles.label]}>{label}</Text> : null}
       <View
         style={[
           styles.field,
@@ -45,6 +47,10 @@ export function Input({
       >
         {leadingIcon ? <View style={styles.iconLeft}>{leadingIcon}</View> : null}
         <TextInput
+          ref={inputRef}
+          keyboardAppearance="dark"
+          selectionColor={palette.foreground}
+          accessibilityLabel={label}
           {...rest}
           onFocus={(e) => {
             setFocused(true);
@@ -54,12 +60,11 @@ export function Input({
             setFocused(false);
             rest.onBlur?.(e);
           }}
-          placeholderTextColor={palette.muted}
+          placeholderTextColor={palette.mutedForeground}
           style={[
             styles.input,
-            type.body,
-            { color: palette.foreground },
-            rest.multiline && { paddingTop: spacing.sm, minHeight: 96 },
+            styles.text,
+            rest.multiline && styles.multiline,
             rest.style,
           ]}
         />
@@ -70,7 +75,7 @@ export function Input({
           {error}
         </Text>
       ) : showHint ? (
-        <Text style={[type.caption, { color: palette.muted, marginTop: spacing.xs }]}>
+        <Text style={[type.caption, { color: palette.body, marginTop: spacing.xs }]}>
           {hint}
         </Text>
       ) : null}
@@ -80,14 +85,14 @@ export function Input({
 
 const styles = StyleSheet.create({
   label: {
-    color: palette.muted,
+    color: palette.foreground,
     marginBottom: spacing.xs,
   },
   field: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: palette.hairlineStrong,
+    borderColor: palette.border,
     backgroundColor: palette.card,
     borderRadius: radius.md,
     paddingHorizontal: spacing.base,
@@ -99,8 +104,10 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    paddingVertical: 0,
+    paddingVertical: spacing.sm,
   },
+  text: { fontFamily: type.body.fontFamily, fontSize: 16, color: palette.foreground },
+  multiline: { minHeight: 112, lineHeight: 22, textAlignVertical: 'top' },
   iconLeft: { marginRight: spacing.xs },
   iconRight: { marginLeft: spacing.xs },
 });

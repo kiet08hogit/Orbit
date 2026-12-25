@@ -10,7 +10,7 @@ import type { Report } from '@/lib/types';
 const STATUS_COLOR: Record<string, string> = {
   PENDING: palette.warning,
   RESOLVED: palette.success,
-  DISMISSED: palette.muted,
+  DISMISSED: palette.body,
 };
 
 export default function AdminReports() {
@@ -42,13 +42,13 @@ export default function AdminReports() {
 
   return (
     <Screen padded={false}>
-      <AppHeader back title="Reports" eyebrow="ADMIN" />
+      <AppHeader back title="Reports" />
       {loading ? (
         <View style={styles.loading}>
           <ActivityIndicator color={palette.foreground} />
         </View>
       ) : reports.length === 0 ? (
-        <EmptyState eyebrow="ALL CLEAR" title="No reports" body="Nothing needs review right now." />
+        <EmptyState title="No reports" body="Nothing needs review right now." />
       ) : (
         <FlatList
           data={reports}
@@ -60,13 +60,13 @@ export default function AdminReports() {
               <View style={styles.cardTop}>
                 <Text
                   style={[
-                    type.captionUpper,
-                    { color: STATUS_COLOR[item.status] ?? palette.muted },
+                    type.label,
+                    { color: STATUS_COLOR[item.status] ?? palette.body },
                   ]}
                 >
                   {item.status}
                 </Text>
-                <Text style={[type.caption, { color: palette.muted }]}>
+                <Text style={[type.caption, { color: palette.body }]}>
                   {formatRelative(item.createdAt)}
                 </Text>
               </View>
@@ -78,7 +78,7 @@ export default function AdminReports() {
                     : 'Report'}
               </Text>
               <Text style={[type.body, { color: palette.body, marginTop: 4 }]}>{item.reason}</Text>
-              <Text style={[type.caption, { color: palette.muted, marginTop: spacing.xs }]}>
+              <Text style={[type.caption, { color: palette.body, marginTop: spacing.xs }]}>
                 Reported by {item.reporter?.name ?? item.reporter?.email ?? 'unknown'}
               </Text>
               {item.status === 'PENDING' ? (

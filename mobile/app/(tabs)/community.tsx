@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
+  Alert,
   FlatList,
   Image as RNImage,
   Pressable,
@@ -14,9 +14,25 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useUser } from '@/lib/auth-context';
-import { ChevronDown, Ghost, Heart, ImagePlus, MessageCircle, Send, Trash2, X } from 'lucide-react-native';
+import * as Haptics from 'expo-haptics';
+import { ArrowUp, Heart, ImagePlus, MessageCircle, Trash2, X } from 'lucide-react-native';
 import { palette, radius, spacing, type } from '@/theme';
-import { Screen, Avatar, EmptyState, Input, Pill } from '@/components/ui';
+import {
+  Avatar,
+  Button,
+  EmptyState, LoadError,
+  IconButton,
+  Input,
+  ListGroup,
+  Pill,
+  Press,
+  Screen,
+  ScreenTitle,
+  Sheet,
+  SkeletonRows,
+  ToggleRow,
+} from '@/components/ui';
+import { useTabBarSpace } from '@/components/TabBar';
 import { postsApi, getImageUrl } from '@/lib/api';
 import { getSocket } from '@/lib/socket';
 import { formatRelative } from '@/lib/format';
@@ -32,8 +48,11 @@ const POST_TYPES: { key: PostType | 'ALL'; label: string }[] = [
 
 export default function CommunityTab() {
   const { user } = useUser();
+  const tabBarSpace = useTabBarSpace();
+  const [composing, setComposing] = useState(false);
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<PostType | 'ALL'>('ALL');
 
@@ -41,8 +60,10 @@ export default function CommunityTab() {
     try {
       const data = await postsApi.list(filter === 'ALL' ? undefined : filter);
       setPosts(data);
+      setFailed(false);
     } catch {
       // keep whatever we have
+      setFailed(true);
     }
   }, [filter]);
 
@@ -83,64 +104,78 @@ export default function CommunityTab() {
 
   return (
     <Screen padded={false}>
-      <View style={styles.header}>
-        <Text style={[type.captionUpper, { color: palette.muted }]}>CAMPUS FEED</Text>
-        <Text style={[type.displayLg, { color: palette.foreground }]}>Community</Text>
-      </View>
-
+      <ScreenTitle
+        title="Community"
+        trailing={
+          <Press
+            onPress={() => setComposing(true)}
+            accessibilityLabel="Write a post"
+            hitSlop={{ top: 4, bottom: 4 }}
+            style={styles.newPost}
+          >
+            <Text style={[type.label, { color: palette.onAccent }]}>Post</Text>
+          </Press>
+        }
+      />
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.filterRow}
-        style={{ flexGrow: 0 }}
+        style={{ flexGrow: 0, flexShrink: 0 }}
       >
         {POST_TYPES.map((t) => (
-          <Pill
-            key={t.key}
-            label={t.label}
-            selected={filter === t.key}
-            onPress={() => setFilter(t.key)}
-          />
+          <Pill key={t.key} label={t.label} selected={filter === t.key} onPress={() => setFilter(t.key)} />
         ))}
       </ScrollView>
 
       {loading ? (
-        <View style={styles.loading}>
-          <ActivityIndicator color={palette.foreground} />
-        </View>
+        <SkeletonRows count={5} round />
       ) : (
         <FlatList
           data={posts}
           keyExtractor={(p) => p.id}
-          contentContainerStyle={{ paddingBottom: spacing.xxl }}
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: tabBarSpace + spacing.base }}
+          automaticallyAdjustKeyboardInsets
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={palette.foreground} />
           }
-          ListHeaderComponent={<Composer onPosted={load} />}
           ListEmptyComponent={
-            <EmptyState
-              eyebrow="QUIET CAMPUS"
-              title="No posts yet"
-              body="Be the first — ask a question, plan an event, or just check in."
-            />
+            failed ? (
+              <LoadError what="Posts" onRetry={load} />
+            ) : (
+              <EmptyState
+                title={filter === 'ALL' ? 'No posts yet' : 'Nothing here yet'}
+                body="Ask a question, plan an event or say where you are."
+                actionLabel="Write a post"
+                onAction={() => setComposing(true)}
+              />
+            )
           }
           ItemSeparatorComponent={() => <View style={styles.separator} />}
-          renderItem={({ item }) => (
-            <PostCard post={item} myClerkId={user?.id} onChanged={load} />
-          )}
+          renderItem={({ item }) => <PostCard post={item} myClerkId={user?.id} onChanged={load} />}
         />
       )}
+      <Composer visible={composing} onClose={() => setComposing(false)} onPosted={load} />
     </Screen>
   );
 }
 
-function Composer({ onPosted }: { onPosted: () => void }) {
+function Composer({
+  visible,
+  onClose,
+  onPosted,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onPosted: () => void;
+}) {
   const [content, setContent] = useState('');
   const [postType, setPostType] = useState<PostType>('DISCUSSION');
   const [images, setImages] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [isAnonymous, setIsAnonymous] = useState(false);
-  const [showDropdown, setShowDropdown] = useState(false);
 
   const pickImages = async () => {
     const res = await ImagePicker.launchImageLibraryAsync({
@@ -174,111 +209,82 @@ function Composer({ onPosted }: { onPosted: () => void }) {
       setContent('');
       setImages([]);
       setIsAnonymous(false);
+      onClose();
       onPosted();
-    } catch {
-      // surface via input state; keep draft
+    } catch (e) {
+      // The draft stays in the sheet.
+      Alert.alert('Could not post', e instanceof Error ? e.message : 'Try again.');
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <View style={styles.composer}>
-      <Input
-        placeholder="What's happening on campus?"
-        value={content}
-        onChangeText={setContent}
-        multiline
-        maxLength={1000}
-      />
-      {images.length > 0 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: spacing.sm }}>
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      title="New post"
+      action={<Button label="Post" onPress={submit} loading={busy} disabled={!content.trim()} style={{ minHeight: 44 }} />}
+    >
+      <ScrollView
+        contentContainerStyle={styles.composer}
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+      >
+        <Input
+          placeholder="What's happening on campus?"
+          accessibilityLabel="Post"
+          value={content}
+          onChangeText={setContent}
+          multiline
+          autoFocus
+          maxLength={1000}
+        />
+        <View style={styles.photoRow}>
           {images.map((uri) => (
-            <View key={uri} style={styles.composerImageWrap}>
+            <View key={uri}>
               <Image source={{ uri }} style={styles.composerImage} contentFit="cover" />
               <Pressable
                 onPress={() => setImages((prev) => prev.filter((u) => u !== uri))}
+                accessibilityRole="button"
+                accessibilityLabel="Remove photo"
+                hitSlop={10}
                 style={styles.composerImageRemove}
-                hitSlop={8}
               >
-                <X color={palette.foreground} size={12} strokeWidth={2} />
+                <X color={palette.foreground} size={14} strokeWidth={2} />
               </Pressable>
             </View>
           ))}
-        </ScrollView>
-      ) : null}
-      <View style={styles.composerRow}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, gap: spacing.sm }}>
-          <Pressable
-            style={styles.categoryDropdown}
-            onPress={() => setShowDropdown(true)}
-            accessibilityLabel="Select post category"
-          >
-            <Text style={[type.bodySm, { color: palette.foreground, fontWeight: '600' }]}>
-              {POST_TYPES.find((t) => t.key === postType)?.label}
-            </Text>
-            <ChevronDown color={palette.foreground} size={14} strokeWidth={2} style={{ marginLeft: 4 }} />
-          </Pressable>
-
-          <Pressable
-            style={[styles.anonToggle, isAnonymous && styles.anonToggleActive]}
-            onPress={() => setIsAnonymous(!isAnonymous)}
-            accessibilityLabel="Toggle Anonymous Mode"
-          >
-            <Ghost color={isAnonymous ? palette.primaryForeground : palette.muted} size={14} strokeWidth={2} />
-            <Text style={[type.caption, { color: isAnonymous ? palette.primaryForeground : palette.muted, marginLeft: 4, fontWeight: '600' }]}>
-              Anon
-            </Text>
-          </Pressable>
+          {images.length < 4 ? (
+            <Press onPress={pickImages} accessibilityLabel="Add photos" style={styles.addPhoto}>
+              <ImagePlus color={palette.body} size={22} strokeWidth={1.6} />
+            </Press>
+          ) : null}
         </View>
-      </View>
-      <View style={styles.composerActions}>
-        <Pressable onPress={pickImages} hitSlop={8} accessibilityLabel="Add photos">
-          <ImagePlus color={palette.body} size={20} strokeWidth={1.6} />
-        </Pressable>
-        <Pressable
-          onPress={submit}
-          disabled={!content.trim() || busy}
-          accessibilityLabel="Post"
-          style={({ pressed }) => [
-            styles.postBtn,
-            (!content.trim() || busy) && { opacity: 0.4 },
-            pressed && { opacity: 0.8 },
-          ]}
-        >
-          {busy ? (
-            <ActivityIndicator color={palette.onAccent} size="small" />
-          ) : (
-            <Text style={[type.button, { color: palette.onAccent }]}>Post</Text>
-          )}
-        </Pressable>
-      </View>
-
-      {/* Category Dropdown Modal */}
-      {showDropdown && (
-        <Pressable
-          style={styles.modalOverlay}
-          onPress={() => setShowDropdown(false)}
-        >
-          <View style={styles.dropdownContent}>
+        <View>
+          <Text style={[type.label, { color: palette.body, marginBottom: spacing.xs }]}>Type</Text>
+          <View style={styles.typeRow}>
             {POST_TYPES.filter((t) => t.key !== 'ALL').map((t) => (
-              <Pressable
+              <Pill
                 key={t.key}
-                style={styles.dropdownItem}
-                onPress={() => {
-                  setPostType(t.key as PostType);
-                  setShowDropdown(false);
-                }}
-              >
-                <Text style={[styles.dropdownItemText, postType === t.key && styles.dropdownItemTextActive]}>
-                  {t.label}
-                </Text>
-              </Pressable>
+                label={t.label}
+                selected={postType === t.key}
+                onPress={() => setPostType(t.key as PostType)}
+              />
             ))}
           </View>
-        </Pressable>
-      )}
-    </View>
+        </View>
+        <ListGroup>
+          <ToggleRow
+            title="Post anonymously"
+            body="Your name and photo are hidden."
+            value={isAnonymous}
+            onChange={setIsAnonymous}
+          />
+        </ListGroup>
+      </ScrollView>
+    </Sheet>
   );
 }
 
@@ -311,6 +317,7 @@ function PostCard({
 
   const toggleLike = async () => {
     // optimistic
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setLiked((v) => !v);
     setLikeCount((n) => (liked ? n - 1 : n + 1));
     try {
@@ -347,119 +354,147 @@ function PostCard({
     }
   };
 
-  const remove = async () => {
-    try {
-      await postsApi.delete(post.id);
-      onChanged();
-    } catch {
-      // ignore
-    }
+  const remove = () => {
+    Alert.alert('Delete this post?', 'This cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await postsApi.delete(post.id);
+            onChanged();
+          } catch (e) {
+            Alert.alert('Could not delete', e instanceof Error ? e.message : 'Try again.');
+          }
+        },
+      },
+    ]);
   };
+
+  const author = post.author?.name ?? 'Anonymous';
 
   return (
     <View style={styles.post}>
       <View style={styles.postHeader}>
         <Pressable
           style={styles.postAuthor}
-          onPress={() =>
-            post.author?.clerkUserId &&
-            router.push(`/profile/${post.author.clerkUserId}` as any)
-          }
+          accessibilityRole="button"
+          accessibilityLabel={`${author}. View profile`}
+          disabled={!post.author?.clerkUserId}
+          onPress={() => router.push(`/profile/${post.author.clerkUserId}` as any)}
         >
-          <Avatar
-            name={post.author?.name ?? 'Anonymous'}
-            uri={getImageUrl(post.author?.avatarUrl) || undefined}
-            size={36}
-          />
-          <View style={{ marginLeft: spacing.xs }}>
-            <Text style={[type.bodyStrong, { color: palette.foreground }]}>
-              {post.author?.name ?? 'Anonymous'}
-            </Text>
-            <Text style={[type.caption, { color: palette.muted }]}>
+          <Avatar name={author} uri={getImageUrl(post.author?.avatarUrl) || undefined} size={40} />
+          <View style={{ flex: 1 }}>
+            <Text style={[type.titleSm, { color: palette.foreground }]}>{author}</Text>
+            <Text style={[type.bodySm, { color: palette.mutedForeground }]}>
               {typeMeta?.label ?? post.postType} · {formatRelative(post.createdAt)}
             </Text>
           </View>
         </Pressable>
         {mine ? (
-          <Pressable onPress={remove} hitSlop={8} accessibilityLabel="Delete post">
-            <Trash2 color={palette.muted} size={16} strokeWidth={1.6} />
-          </Pressable>
+          <IconButton label="Delete post" onPress={remove}>
+            <Trash2 color={palette.mutedForeground} size={18} strokeWidth={1.6} />
+          </IconButton>
         ) : null}
       </View>
 
-      <Text style={[type.body, { color: palette.foreground, marginTop: spacing.sm }]}>
-        {post.content}
-      </Text>
+      <Text style={[type.bodyLg, styles.postText]}>{post.content}</Text>
 
       {post.imageUrls && post.imageUrls.length > 0 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: spacing.sm }}>
-          {post.imageUrls.map((url, idx) => {
-            const uri = getImageUrl(url);
-            return (
+        post.imageUrls.length === 1 ? (
+          <RNImage
+            source={{ uri: getImageUrl(post.imageUrls[0]), cache: 'reload' }}
+            style={[styles.postImage, styles.postImageSingle]}
+            resizeMode="cover"
+          />
+        ) : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.postImages}
+            contentContainerStyle={{ gap: spacing.xs, paddingHorizontal: spacing.base }}
+          >
+            {post.imageUrls.map((url) => (
               <RNImage
                 key={url}
-                source={{ uri, cache: 'reload' }}
-                style={styles.postImage}
+                source={{ uri: getImageUrl(url), cache: 'reload' }}
+                style={[styles.postImage, styles.postImageMany]}
                 resizeMode="cover"
               />
-            );
-          })}
-        </ScrollView>
+            ))}
+          </ScrollView>
+        )
       ) : null}
 
       <View style={styles.postActions}>
-        <Pressable onPress={toggleLike} style={styles.postAction} hitSlop={8}>
+        <Press
+          onPress={toggleLike}
+          scaleTo={0.92}
+          accessibilityLabel={`${liked ? 'Unlike' : 'Like'}, ${likeCount}`}
+          accessibilityState={{ selected: liked }}
+          style={styles.postAction}
+        >
           <Heart
-            color={liked ? palette.accent : palette.muted}
-            fill={liked ? palette.accent : 'transparent'}
-            size={17}
+            color={liked ? palette.foreground : palette.body}
+            fill={liked ? palette.foreground : 'transparent'}
+            size={20}
             strokeWidth={1.6}
           />
-          <Text style={[type.caption, { color: liked ? palette.accent : palette.muted }]}>
-            {likeCount}
+          <Text style={[type.label, { color: liked ? palette.foreground : palette.body }]}>{likeCount}</Text>
+        </Press>
+        <Press
+          onPress={loadComments}
+          scaleTo={0.92}
+          accessibilityLabel={`${showComments ? 'Hide' : 'Show'} comments, ${commentCount}`}
+          accessibilityState={{ expanded: showComments }}
+          style={styles.postAction}
+        >
+          <MessageCircle color={showComments ? palette.foreground : palette.body} size={20} strokeWidth={1.6} />
+          <Text style={[type.label, { color: showComments ? palette.foreground : palette.body }]}>
+            {commentCount}
           </Text>
-        </Pressable>
-        <Pressable onPress={loadComments} style={styles.postAction} hitSlop={8}>
-          <MessageCircle color={palette.muted} size={17} strokeWidth={1.6} />
-          <Text style={[type.caption, { color: palette.muted }]}>{commentCount}</Text>
-        </Pressable>
+        </Press>
       </View>
 
       {showComments ? (
-        <View style={styles.commentsWrap}>
+        <View style={styles.comments}>
           {comments.map((c) => (
-            <View key={c.id} style={styles.commentRow}>
-              <Avatar
-                name={c.author?.name ?? '?'}
-                uri={getImageUrl(c.author?.avatarUrl) || undefined}
-                size={26}
-              />
-              <View style={{ flex: 1, marginLeft: spacing.xs }}>
-                <Text style={[type.caption, { color: palette.muted }]}>
+            <View key={c.id} style={styles.comment}>
+              <Avatar name={c.author?.name ?? '?'} uri={getImageUrl(c.author?.avatarUrl) || undefined} size={28} />
+              <View style={{ flex: 1 }}>
+                <Text style={[type.bodySm, { color: palette.mutedForeground }]}>
                   {c.author?.name ?? 'Anonymous'} · {formatRelative(c.createdAt)}
                 </Text>
-                <Text style={[type.bodySm, { color: palette.foreground, marginTop: 2 }]}>
-                  {c.content}
-                </Text>
+                <Text style={[type.body, { color: palette.foreground, marginTop: 1 }]}>{c.content}</Text>
               </View>
             </View>
           ))}
-          <View style={styles.commentComposer}>
-            <Input
-              placeholder="Add a comment…"
-              value={commentDraft}
-              onChangeText={setCommentDraft}
-              variant="pill"
-              containerStyle={{ flex: 1 }}
-              returnKeyType="send"
-              onSubmitEditing={addComment}
-              trailingIcon={
-                <Pressable onPress={addComment} hitSlop={8} accessibilityLabel="Send comment">
-                  <Send color={palette.accent} size={16} strokeWidth={1.8} />
-                </Pressable>
-              }
-            />
-          </View>
+          <Input
+            placeholder="Add a comment"
+            accessibilityLabel="Add a comment"
+            value={commentDraft}
+            onChangeText={setCommentDraft}
+            variant="pill"
+            returnKeyType="send"
+            onSubmitEditing={addComment}
+            trailingIcon={
+              <Pressable
+                onPress={addComment}
+                disabled={!commentDraft.trim()}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Send comment"
+                style={[styles.sendComment, !commentDraft.trim() && { backgroundColor: palette.border }]}
+              >
+                <ArrowUp
+                  color={commentDraft.trim() ? palette.onAccent : palette.mutedForeground}
+                  size={17}
+                  strokeWidth={2.2}
+                />
+              </Pressable>
+            }
+          />
         </View>
       ) : null}
     </View>
@@ -467,156 +502,59 @@ function PostCard({
 }
 
 const styles = StyleSheet.create({
-  header: {
+  newPost: {
+    minHeight: 36,
     paddingHorizontal: spacing.base,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.sm,
-  },
-  filterRow: {
-    flexDirection: 'row',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.base,
-    paddingTop: spacing.xs,
-    paddingBottom: spacing.sm,
-  },
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  separator: { height: 1, backgroundColor: palette.hairlineSoft },
-  composer: {
-    padding: spacing.base,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: palette.hairline,
-    backgroundColor: palette.card,
-  },
-  composerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: spacing.sm,
-  },
-  categoryDropdown: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: palette.surfaceElevated,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
     borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: palette.border,
-  },
-  anonToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: palette.surfaceElevated,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: palette.border,
-  },
-  anonToggleActive: {
     backgroundColor: palette.primary,
-    borderColor: palette.primary,
-  },
-  composerActions: {
-    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: spacing.sm,
+    justifyContent: 'center',
   },
-  composerImageWrap: { position: 'relative', marginRight: spacing.xs },
-  composerImage: {
-    width: 72,
-    height: 72,
-    borderRadius: radius.md,
-    backgroundColor: palette.surfaceElevated,
-  },
+  filterRow: { gap: spacing.xs, paddingHorizontal: spacing.base, paddingTop: 4, paddingBottom: spacing.sm },
+  separator: { height: 1, backgroundColor: palette.border },
+  composer: { paddingHorizontal: spacing.md, paddingBottom: spacing.xxl, gap: spacing.lg },
+  photoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  composerImage: { width: 76, height: 76, borderRadius: radius.lg, backgroundColor: palette.secondary },
   composerImageRemove: {
     position: 'absolute',
     top: 4,
     right: 4,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: palette.scrimStrong,
   },
-  postBtn: {
-    backgroundColor: palette.accent,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  post: {
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.base,
-  },
-  postHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  postAuthor: { flexDirection: 'row', alignItems: 'center', flex: 1 },
-  postImage: {
-    width: 180,
-    height: 180,
-    borderRadius: radius.md,
-    marginRight: spacing.xs,
-    backgroundColor: palette.surfaceElevated,
-  },
-  postActions: {
-    flexDirection: 'row',
-    gap: spacing.lg,
-    marginTop: spacing.sm,
-  },
-  postAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xxs,
-  },
-  commentsWrap: {
-    marginTop: spacing.sm,
-    paddingTop: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: palette.hairlineSoft,
-    gap: spacing.sm,
-  },
-  commentRow: { flexDirection: 'row', alignItems: 'flex-start' },
-  commentComposer: { flexDirection: 'row', marginTop: spacing.xs },
-  modalOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    zIndex: 10,
-  },
-  dropdownContent: {
-    backgroundColor: palette.card,
+  addPhoto: {
+    width: 76,
+    height: 76,
     borderRadius: radius.lg,
-    padding: spacing.xs,
-    width: 200,
     borderWidth: 1,
     borderColor: palette.border,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  dropdownItem: {
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.base,
-    borderRadius: radius.md,
-  },
-  dropdownItemText: {
-    ...type.body,
-    fontSize: 15,
-    color: palette.mutedForeground,
-  },
-  dropdownItemTextActive: {
-    color: palette.foreground,
-    fontFamily: type.titleMd.fontFamily,
+  typeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  post: { paddingHorizontal: spacing.base, paddingTop: spacing.md, paddingBottom: spacing.xs },
+  postHeader: { flexDirection: 'row', alignItems: 'center' },
+  postAuthor: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  postText: { color: palette.foreground, marginTop: spacing.sm },
+  postImages: { marginTop: spacing.base, marginHorizontal: -spacing.base },
+  postImage: { borderRadius: radius.xl, backgroundColor: palette.card },
+  postImageSingle: { width: '100%', aspectRatio: 1.25, marginTop: spacing.base },
+  postImageMany: { width: 220, height: 220 },
+  postActions: { flexDirection: 'row', gap: spacing.lg, marginTop: spacing.xxs },
+  postAction: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  comments: { gap: spacing.base, paddingTop: spacing.xs, paddingBottom: spacing.base },
+  comment: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  sendComment: {
+    width: 32,
+    height: 32,
+    marginRight: -spacing.xs,
+    borderRadius: 16,
+    backgroundColor: palette.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

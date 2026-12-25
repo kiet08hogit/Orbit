@@ -4,7 +4,9 @@ export function formatPrice(cents: number | string, currency = 'USD') {
   return n.toLocaleString('en-US', {
     style: 'currency',
     currency,
-    maximumFractionDigits: 0,
+    // Whole dollars stay short. Cents are never rounded away.
+    minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
+    maximumFractionDigits: Number.isInteger(n) ? 0 : 2,
   });
 }
 

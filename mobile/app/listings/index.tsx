@@ -1,27 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth-context';
-import { Check, Filter, Search } from 'lucide-react-native';
-import { palette, spacing, type, categoryLabels, radius } from '@/theme';
-import { Screen, EmptyState, AppHeader, Input } from '@/components/ui';
+import { Check, SlidersHorizontal } from 'lucide-react-native';
+import { palette, spacing, type, radius } from '@/theme';
+import { AppHeader, Button, CountBadge, EmptyState, ListGroup, ListRow, Press, Screen, SkeletonGrid } from '@/components/ui';
+import { CATEGORIES, CategoryChips } from '@/components/CategoryChips';
 import { ListingCard } from '@/components/ListingCard';
+import { SearchField } from '@/components/SearchField';
+import { useSavedListings } from '@/hooks/useSavedListings';
 import { listingsApi, usersApi } from '@/lib/api';
 import type { Listing, ListingCategory } from '@/lib/types';
 
-const CATEGORIES: ListingCategory[] = [
-  'DORM',
-  'SUBLEASE',
-  'CLOTHES',
-  'SCHOOL',
-  'LEISURE',
-  'ACCESSORIES',
-  'OTHER',
-  'SERVICES',
-];
-
 const PRICE_FILTERS = [
-  { id: 'all', label: 'All' },
+  { id: 'all', label: 'Any price' },
   { id: '0-50', label: '$0 to $50' },
   { id: '50-100', label: '$50 to $100' },
   { id: '100-300', label: '$100 to $300' },
@@ -53,7 +45,7 @@ const CATEGORY_COPY: Record<string, { title: string; description: string }> = {
   ACCESSORIES: { title: 'Accessories', description: 'Complete your look with the perfect accessories.' },
   SERVICES: { title: 'Services', description: 'Find tutoring, moving help, and more.' },
   OTHER: { title: 'Other', description: 'Everything else students are passing along.' },
-  ALL: { title: 'All products', description: 'Sell your items quickly and safely to other students on campus.' },
+  ALL: { title: 'All listings', description: 'Everything students are passing on right now.' },
 };
 
 export default function BrowseListings() {
@@ -61,6 +53,7 @@ export default function BrowseListings() {
   const category = parseCategory(params.category);
   const submittedQuery = params.q ?? '';
   const { isSignedIn } = useAuth();
+  const saved = useSavedListings();
   const [query, setQuery] = useState(submittedQuery);
   const [data, setData] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
@@ -70,7 +63,11 @@ export default function BrowseListings() {
   const [campusFilter, setCampusFilter] = useState<CampusFilter>('all');
   const [campusName, setCampusName] = useState<string | undefined>();
 
+  const [refreshing, setRefreshing] = useState(false);
+
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const cardWidth = (width - spacing.base * 2 - spacing.sm) / 2;
 
   useEffect(() => {
     setQuery(params.q ?? '');
@@ -98,7 +95,6 @@ export default function BrowseListings() {
   }, [isSignedIn]);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const result = submittedQuery.trim()
         ? await listingsApi.recommendations(submittedQuery.trim(), category)
@@ -113,8 +109,15 @@ export default function BrowseListings() {
   }, [category, submittedQuery]);
 
   useEffect(() => {
+    setLoading(true);
     load();
   }, [load]);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  };
 
   const filtered = useMemo(
     () =>
@@ -129,7 +132,13 @@ export default function BrowseListings() {
   );
 
   const copy = CATEGORY_COPY[category ?? 'ALL'] ?? CATEGORY_COPY.ALL;
-  const filtersActive = priceFilter !== 'all' || campusFilter === 'campus';
+  const filterCount = Number(priceFilter !== 'all') + Number(campusFilter === 'campus');
+  const countLabel = `${filtered.length} ${filtered.length === 1 ? 'listing' : 'listings'}`;
+
+  const clearFilters = () => {
+    setPriceFilter('all');
+    setCampusFilter('all');
+  };
 
   const submitSearch = () => {
     router.setParams({ q: query.trim() });
@@ -137,275 +146,227 @@ export default function BrowseListings() {
 
   return (
     <Screen padded={false}>
-      <AppHeader back />
-      <View style={styles.searchWrap}>
-        <Input
-          variant="pill"
-          placeholder="Search products…"
+      <AppHeader
+        back
+        borderless
+        trailing={
+          <Press
+            onPress={() => router.push('/add-product')}
+            accessibilityLabel="Sell an item"
+            hitSlop={{ top: 4, bottom: 4 }}
+            style={styles.sell}
+          >
+            <Text style={[type.label, { color: palette.onAccent }]}>Sell</Text>
+          </Press>
+        }
+      />
+      <View style={styles.searchRow}>
+        <SearchField
           value={query}
           onChangeText={setQuery}
-          returnKeyType="search"
-          onSubmitEditing={submitSearch}
-          accessibilityLabel="Search products"
-          leadingIcon={<Search color={palette.mutedForeground} size={16} strokeWidth={1.6} />}
+          onSubmit={submitSearch}
+          onClear={() => {
+            setQuery('');
+            if (submittedQuery) router.setParams({ q: '' });
+          }}
+          style={{ flex: 1 }}
         />
-      </View>
-      <Pressable
-        onPress={() => setShowFilters((open) => !open)}
-        style={styles.filterBar}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: showFilters }}
-      >
-        <View style={styles.filterLabel}>
-          <Filter color={palette.foreground} size={16} strokeWidth={2} />
-          <Text style={styles.filterText}>Filters</Text>
-        </View>
-        <Text style={styles.filterState}>{showFilters ? 'Hide' : filtersActive ? 'On' : 'Show'}</Text>
-      </Pressable>
-
-      {showFilters ? (
-        <ScrollView
-          style={styles.filtersScroll}
-          contentContainerStyle={styles.filters}
-          nestedScrollEnabled
-          keyboardShouldPersistTaps="handled"
+        <Press
+          onPress={() => setShowFilters(true)}
+          accessibilityLabel={filterCount > 0 ? `Filters, ${filterCount} on` : 'Filters'}
+          style={styles.filterButton}
         >
-          <Text style={styles.legend}>CAMPUS</Text>
-          <FilterRow
-            label="All"
-            checked={campusFilter === 'all'}
-            onPress={() => setCampusFilter('all')}
-          />
-          <FilterRow
-            label={campusName ? `@ ${campusName}` : 'Sign in to filter by campus'}
-            checked={campusFilter === 'campus'}
-            disabled={!campusName}
-            onPress={() => setCampusFilter('campus')}
-          />
-          <Text style={[styles.legend, { marginTop: spacing.lg }]}>PRICES</Text>
-          {PRICE_FILTERS.map((price) => (
-            <FilterRow
-              key={price.id}
-              label={price.label}
-              checked={priceFilter === price.id}
-              onPress={() => setPriceFilter(price.id)}
-            />
-          ))}
-          <Text style={[styles.legend, { marginTop: spacing.lg }]}>CATEGORIES</Text>
-          <FilterRow
-            label="All products"
-            checked={!category}
-            onPress={() => router.setParams({ category: '' })}
-          />
-          {CATEGORIES.map((cat) => (
-            <FilterRow
-              key={cat}
-              label={cat === 'CLOTHES' ? 'Clothes' : categoryLabels[cat] || cat}
-              checked={category === cat}
-              onPress={() => router.setParams({ category: cat })}
-            />
-          ))}
-        </ScrollView>
-      ) : null}
+          <SlidersHorizontal color={palette.foreground} size={19} strokeWidth={1.7} />
+          {filterCount > 0 ? <CountBadge count={filterCount} style={styles.filterBadge} /> : null}
+        </Press>
+      </View>
+      <CategoryChips
+        value={category}
+        showAll
+        onChange={(next) => router.setParams({ category: next ?? '' })}
+      />
 
-      {loading ? (
-        <View style={styles.loadingWrap}>
-          <ActivityIndicator color={palette.foreground} />
-        </View>
-      ) : (
-        <FlatList
-          data={filtered}
-          keyExtractor={(item) => item.id}
-          numColumns={1}
-          contentContainerStyle={styles.list}
-          ListHeaderComponent={
-            <View style={styles.pageHead}>
-              <Text style={styles.pageTitle}>{submittedQuery ? 'Search results' : copy.title}</Text>
-              <Text style={styles.pageBody}>
-                {submittedQuery
-                  ? `${filtered.length} ${filtered.length === 1 ? 'listing' : 'listings'} matching “${submittedQuery}”`
-                  : copy.description}
-              </Text>
-              {!submittedQuery ? (
-                <Text style={styles.pageCount}>
-                  {filtered.length} {filtered.length === 1 ? 'listing' : 'listings'}
-                </Text>
-              ) : null}
-              {submittedQuery ? (
-                <Pressable
-                  onPress={() => router.setParams({ q: '' })}
-                  style={styles.clearBtn}
-                >
-                  <Text style={styles.clearLabel}>Clear search</Text>
-                </Pressable>
-              ) : (
-                <Pressable
-                  onPress={() => router.push('/add-product')}
-                  style={({ pressed }) => [styles.sellBtn, pressed && { opacity: 0.9 }]}
-                >
-                  <Text style={styles.sellBtnLabel}>Sell now</Text>
-                </Pressable>
-              )}
+      <FlatList
+        data={loading || error ? [] : filtered}
+        extraData={saved}
+        keyExtractor={(item) => item.id}
+        numColumns={2}
+        columnWrapperStyle={{ gap: spacing.sm }}
+        contentContainerStyle={styles.list}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={palette.foreground} />
+        }
+        ListHeaderComponent={
+          <View style={styles.pageHead}>
+            <Text accessibilityRole="header" style={[type.displayMd, { color: palette.foreground }]}>
+              {submittedQuery ? `Results for “${submittedQuery}”` : copy.title}
+            </Text>
+            <Text style={[type.body, { color: palette.body, marginTop: spacing.xxs }]}>
+              {submittedQuery ? (loading || error ? ' ' : countLabel) : copy.description}
+            </Text>
+          </View>
+        }
+        ListEmptyComponent={
+          loading ? (
+            <View style={{ marginHorizontal: -spacing.base }}>
+              <SkeletonGrid />
             </View>
-          }
-          ListEmptyComponent={
+          ) : error ? (
             <EmptyState
-              eyebrow="QUIET ORBIT"
-              title="No listings found"
-              body={
-                error
-                  ? `Couldn't reach Orbit (${error}). Pull to retry.`
-                  : filtersActive
-                    ? 'Nothing matches these filters. Clear one to see more listings.'
-                    : 'There are currently no items available in this category.'
-              }
-              actionLabel="Clear filters"
+              title="Listings did not load"
+              body="Check your connection, then try again."
+              actionLabel="Try again"
               onAction={() => {
-                setQuery('');
-                setPriceFilter('all');
-                setCampusFilter('all');
-                router.setParams({ category: '', q: '' });
+                setLoading(true);
+                load();
               }}
             />
-          }
-          renderItem={({ item }) => <ListingCard listing={item} variant="listing" />}
-        />
-      )}
+          ) : filterCount > 0 ? (
+            <EmptyState
+              title="Nothing matches these filters"
+              body="Clear them to see more listings."
+              actionLabel="Clear filters"
+              onAction={clearFilters}
+            />
+          ) : submittedQuery ? (
+            <EmptyState
+              title="No matches"
+              body="Try a shorter search or another category."
+              actionLabel="Clear search"
+              onAction={() => router.setParams({ category: '', q: '' })}
+            />
+          ) : (
+            <EmptyState
+              title="Nothing here yet"
+              body="Have something that fits? List it for your campus."
+              actionLabel="Sell an item"
+              onAction={() => router.push('/add-product')}
+            />
+          )
+        }
+        renderItem={({ item }) => <ListingCard listing={item} initialSaved={saved.has(item.id)} style={{ width: cardWidth }} />}
+      />
+
+      <Modal
+        visible={showFilters}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowFilters(false)}
+      >
+        <View style={styles.sheet}>
+          <View style={styles.sheetHead}>
+            <Text accessibilityRole="header" style={[type.displaySm, { color: palette.foreground }]}>
+              Filters
+            </Text>
+            <Pressable
+              onPress={clearFilters}
+              disabled={filterCount === 0}
+              accessibilityRole="button"
+              style={styles.sheetClear}
+            >
+              <Text style={[type.label, { color: filterCount ? palette.foreground : palette.mutedForeground }]}>
+                Clear
+              </Text>
+            </Pressable>
+          </View>
+          <ScrollView contentContainerStyle={styles.sheetBody}>
+            <ListGroup title="Campus">
+              <FilterRow
+                label="All campuses"
+                checked={campusFilter === 'all'}
+                onPress={() => setCampusFilter('all')}
+              />
+              {campusName ? (
+                <FilterRow
+                  label={campusName}
+                  checked={campusFilter === 'campus'}
+                  onPress={() => setCampusFilter('campus')}
+                />
+              ) : (
+                <ListRow
+                  label="Your campus"
+                  detail={isSignedIn ? 'Your profile has no university yet.' : 'Sign in to filter by campus.'}
+                />
+              )}
+            </ListGroup>
+            <ListGroup title="Price">
+              {PRICE_FILTERS.map((price) => (
+                <FilterRow
+                  key={price.id}
+                  label={price.label}
+                  checked={priceFilter === price.id}
+                  onPress={() => setPriceFilter(price.id)}
+                />
+              ))}
+            </ListGroup>
+          </ScrollView>
+          <View style={styles.sheetFoot}>
+            <Button label={`Show ${countLabel}`} onPress={() => setShowFilters(false)} fullWidth />
+          </View>
+        </View>
+      </Modal>
     </Screen>
   );
 }
 
-function FilterRow({
-  label,
-  checked,
-  disabled,
-  onPress,
-}: {
-  label: string;
-  checked: boolean;
-  disabled?: boolean;
-  onPress: () => void;
-}) {
+function FilterRow({ label, checked, onPress }: { label: string; checked: boolean; onPress: () => void }) {
   return (
     <Pressable
-      onPress={disabled ? undefined : onPress}
-      style={styles.filterRow}
+      onPress={onPress}
+      style={styles.option}
       accessibilityRole="radio"
-      accessibilityState={{ checked, disabled }}
+      accessibilityState={{ checked }}
     >
-      <View style={[styles.check, checked && styles.checkOn, disabled && { opacity: 0.4 }]}>
-        {checked ? <Check color={palette.background} size={12} strokeWidth={2.5} /> : null}
-      </View>
-      <Text style={[styles.filterOption, checked && styles.filterOptionOn, disabled && { opacity: 0.4 }]}>
-        {label}
-      </Text>
+      <Text style={[type.titleSm, { flex: 1, color: checked ? palette.foreground : palette.body }]}>{label}</Text>
+      {checked ? <Check color={palette.foreground} size={19} strokeWidth={2} /> : null}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  filterBar: {
-    marginHorizontal: spacing.base,
-    marginTop: spacing.base,
-    minHeight: 40,
+  sell: {
+    minHeight: 36,
+    marginRight: spacing.sm,
+    paddingHorizontal: spacing.base,
+    borderRadius: radius.md,
+    backgroundColor: palette.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchRow: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.base,
+    paddingBottom: spacing.xs,
+  },
+  filterButton: {
+    width: 48,
+    height: 48,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: palette.border,
     backgroundColor: palette.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterBadge: { position: 'absolute', top: -6, right: -6 },
+  list: {
+    flexGrow: 1,
+    paddingHorizontal: spacing.base,
+    paddingBottom: spacing.section,
+    gap: spacing.lg,
+  },
+  pageHead: { paddingTop: spacing.lg },
+  sheet: { flex: 1, backgroundColor: palette.card, paddingTop: spacing.base },
+  sheetHead: {
     paddingHorizontal: spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  filterLabel: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  filterText: { ...type.body, color: palette.foreground, fontWeight: '500' },
-  filterState: { ...type.bodySm, color: palette.mutedForeground },
-  searchWrap: {
-    paddingHorizontal: spacing.base,
-    paddingTop: spacing.sm,
-  },
-  filtersScroll: {
-    maxHeight: '42%',
-    marginTop: spacing.base,
-  },
-  filters: {
-    marginHorizontal: spacing.base,
-    paddingBottom: spacing.sm,
-  },
-  legend: {
-    ...type.captionUpper,
-    color: palette.foreground,
-    marginBottom: spacing.sm,
-  },
-  filterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 36,
-  },
-  check: {
-    width: 20,
-    height: 20,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: palette.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkOn: { backgroundColor: palette.foreground, borderColor: palette.foreground },
-  filterOption: { ...type.bodySm, color: palette.mutedForeground },
-  filterOptionOn: { color: palette.foreground },
-  pageHead: {
-    marginBottom: spacing.lg,
-    gap: spacing.sm,
-  },
-  pageTitle: {
-    ...type.titleMd,
-    fontSize: 28,
-    lineHeight: 34,
-    color: palette.foreground,
-  },
-  pageBody: {
-    ...type.body,
-    color: palette.mutedForeground,
-  },
-  pageCount: {
-    ...type.bodySm,
-    color: palette.mutedForeground,
-    marginTop: spacing.xs,
-  },
-  sellBtn: {
-    alignSelf: 'stretch',
-    minHeight: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: palette.foreground,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.md,
-    marginTop: spacing.sm,
-  },
-  sellBtnLabel: {
-    ...type.button,
-    color: palette.background,
-    fontFamily: type.titleMd.fontFamily,
-  },
-  clearBtn: {
-    alignSelf: 'flex-start',
-    minHeight: 44,
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.base,
-  },
-  clearLabel: {
-    ...type.button,
-    color: palette.foreground,
-  },
-  list: {
-    padding: spacing.base,
-    paddingBottom: spacing.xxl,
-    gap: spacing.base,
-  },
-  loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  sheetClear: { minHeight: 44, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
+  sheetBody: { padding: spacing.md, gap: spacing.xl },
+  sheetFoot: { paddingHorizontal: spacing.md, paddingBottom: spacing.xl, paddingTop: spacing.sm },
+  option: { minHeight: 52, flexDirection: 'row', alignItems: 'center' },
 });

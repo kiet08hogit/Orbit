@@ -1,32 +1,39 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
+  BadgeCheck,
   Bell,
   Check,
-  ChevronRight,
   Clock,
   Heart,
   LogOut,
   Settings,
   Shield,
   Tag,
+  User as UserIcon,
   Wallet,
 } from 'lucide-react-native';
 import { useAuth } from '@/lib/auth-context';
-import { palette, spacing, type } from '@/theme';
-import { Screen, Avatar, Card, Button, Divider, Input } from '@/components/ui';
+import { palette, radius, spacing, type } from '@/theme';
+import { Screen, Avatar, Button, Input, ListGroup, ListRow, LoadError, Skeleton } from '@/components/ui';
+import { ProfileStats } from '@/components/ProfileStats';
+import { useTabBarSpace } from '@/components/TabBar';
 import { ListingCard } from '@/components/ListingCard';
 import { listingsApi, paymentsApi, reviewsApi, usersApi, getImageUrl } from '@/lib/api';
 import { completeStripeConnectOnboarding } from '@/lib/stripeConnect';
 import { disconnectSocket } from '@/lib/socket';
 import type { Listing, ReviewsResponse, User } from '@/lib/types';
 
+const ICON = { color: palette.body, size: 20, strokeWidth: 1.6 };
+
 export default function ProfileTab() {
+  const tabBarSpace = useTabBarSpace();
   const router = useRouter();
   const { signOut } = useAuth();
   const [me, setMe] = useState<User | null>(null);
-  const [myListings, setMyListings] = useState<Listing[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [myListings, setMyListings] = useState<Listing[] | null>(null);
   const [reviews, setReviews] = useState<ReviewsResponse | null>(null);
   const [stripeLinked, setStripeLinked] = useState(false);
   const [connecting, setConnecting] = useState(false);
@@ -34,32 +41,34 @@ export default function ProfileTab() {
   const [eduSent, setEduSent] = useState(false);
   const [eduBusy, setEduBusy] = useState(false);
 
-  useFocusEffect(
-    useCallback(() => {
-      usersApi
-        .me()
-        .then((user) => {
-          setMe(user);
-          if (user.id) {
-            reviewsApi.forUser(user.id).then(setReviews).catch(() => {});
-          }
-        })
-        .catch((e: any) => {
-          if (e?.response?.status === 409) {
-            const message = e.response?.data?.message;
-            Alert.alert(
-              'Account unavailable',
-              typeof message === 'string' ? message : 'This email is already associated with an existing Orbit account.',
-            );
-          }
-        });
-      listingsApi.myListings().then(setMyListings).catch(() => {});
-      paymentsApi
-        .connectStatus()
-        .then((s) => setStripeLinked(s.linked))
-        .catch(() => {});
-    }, []),
-  );
+  const load = useCallback(() => {
+    usersApi
+      .me()
+      .then((user) => {
+        setMe(user);
+        setFailed(false);
+        if (user.id) {
+          reviewsApi.forUser(user.id).then(setReviews).catch(() => {});
+        }
+      })
+      .catch((e: any) => {
+        setFailed(true);
+        if (e?.response?.status === 409) {
+          const message = e.response?.data?.message;
+          Alert.alert(
+            'Account unavailable',
+            typeof message === 'string' ? message : 'This email is already associated with an existing Orbit account.',
+          );
+        }
+      });
+    listingsApi.myListings().then(setMyListings).catch(() => {});
+    paymentsApi
+      .connectStatus()
+      .then((s) => setStripeLinked(s.linked))
+      .catch(() => {});
+  }, []);
+
+  useFocusEffect(load);
 
   const sendEduCode = async () => {
     setEduBusy(true);
@@ -106,182 +115,133 @@ export default function ProfileTab() {
     }
   };
 
-  const soldCount = myListings.filter((l) => l.status === 'SOLD').length;
+  const listings = myListings ?? [];
+  const soldCount = listings.filter((l) => l.status === 'SOLD').length;
   const displayName = me?.name ?? me?.username ?? 'You';
 
+  const go = (path: string) => () => router.push(path as any);
+  const hasReviews = !!reviews && reviews.totalCount > 0;
+
   return (
-    <Screen scroll padded={false}>
-      {/* Identity card */}
-      <View style={styles.idWrap}>
-        <View style={styles.idRow}>
-          <Avatar name={displayName} uri={getImageUrl(me?.avatarUrl) || undefined} size={64} />
-          <View style={{ flex: 1, marginLeft: spacing.base }}>
-            <Text style={[type.captionUpper, { color: palette.muted }]}>YOUR ORBIT</Text>
-            <Text style={[type.displayMd, { color: palette.foreground, marginTop: 2 }]}>
+    <Screen scroll padded={false} contentStyle={{ paddingBottom: tabBarSpace + spacing.xl, gap: spacing.xl }}>
+      {me ? (
+        <View style={styles.identity}>
+          <Avatar name={displayName} uri={getImageUrl(me?.avatarUrl) || undefined} size={76} />
+          <View style={styles.nameRow}>
+            <Text accessibilityRole="header" style={[type.displayLg, styles.name]}>
               {displayName}
             </Text>
-            <Text style={[type.mono, { color: palette.muted, marginTop: 2 }]}>
-              {me?.username ? `@${me.username}` : me?.email ?? ''}
-            </Text>
+            {me?.isEduVerified ? (
+              <BadgeCheck color={palette.foreground} size={22} strokeWidth={1.7} accessibilityLabel="Verified student" />
+            ) : null}
           </View>
-          {me?.clerkUserId ? (
-            <Pressable
-              onPress={() => router.push(`/profile/${me.clerkUserId}` as any)}
-              hitSlop={8}
-            >
-              <Text style={[type.button, { color: palette.accent }]}>View public</Text>
-            </Pressable>
+          <Text style={[type.body, { color: palette.body }]}>
+            {[me?.username ? `@${me.username}` : me?.email, me?.university].filter(Boolean).join(' · ')}
+          </Text>
+          {myListings && reviews ? (
+            <View style={styles.stats}>
+              <ProfileStats
+                items={[
+                  { label: 'listed', value: listings.length },
+                  { label: 'sold', value: soldCount },
+                  hasReviews
+                    ? { label: 'rating', value: reviews.averageRating.toFixed(1) }
+                    : { label: 'reviews', value: 0 },
+                ]}
+              />
+            </View>
           ) : null}
         </View>
-
-        <View style={styles.statsRow}>
-          <Stat label="LISTED" value={String(myListings.length)} />
-          <Stat label="SOLD" value={String(soldCount)} />
-          <Stat
-            label="RATING"
-            value={reviews && reviews.totalCount > 0 ? reviews.averageRating.toFixed(1) : '—'}
-          />
+      ) : failed ? (
+        <LoadError what="Your profile" onRetry={load} />
+      ) : (
+        <View accessibilityLabel="Loading profile" style={[styles.identity, { gap: spacing.sm }]}>
+          <Skeleton style={{ width: 76, height: 76, borderRadius: 38 }} />
+          <Skeleton style={{ width: '55%', height: 30 }} />
+          <Skeleton style={{ width: '80%', height: 14 }} />
         </View>
-      </View>
+      )}
 
       {me && !me.isEduVerified ? (
-        <View style={styles.section}>
-          <Text style={[type.captionUpper, styles.sectionLabel]}>EDU EMAIL</Text>
-          <Card padded>
-            <Text style={[type.bodyStrong, { color: palette.foreground }]}>
-              Verify your .edu email
-            </Text>
-            <Text style={[type.bodySm, { color: palette.body, marginTop: 2 }]}>
-              Orbit sends a six-digit code to the university email on this account.
-            </Text>
-            {eduSent ? (
-              <Input
-                label="CODE"
-                placeholder="123456"
-                value={eduCode}
-                onChangeText={setEduCode}
-                keyboardType="number-pad"
-                maxLength={6}
-                containerStyle={{ marginTop: spacing.base }}
-              />
-            ) : null}
-            <Button
-              label={eduSent ? 'Verify code' : 'Send code'}
-              variant="secondary"
-              loading={eduBusy}
-              onPress={eduSent ? verifyEduCode : sendEduCode}
-              disabled={eduSent && eduCode.trim().length !== 6}
-              style={{ marginTop: spacing.base }}
+        <View style={styles.verify}>
+          <Text style={[type.titleMd, { color: palette.foreground }]}>Verify your .edu email</Text>
+          <Text style={[type.body, { color: palette.body, marginTop: spacing.xxs }]}>
+            Orbit sends a six-digit code to the university email on this account.
+          </Text>
+          {eduSent ? (
+            <Input
+              label="Code"
+              placeholder="123456"
+              value={eduCode}
+              onChangeText={setEduCode}
+              keyboardType="number-pad"
+              textContentType="oneTimeCode"
+              maxLength={6}
+              containerStyle={{ marginTop: spacing.base }}
             />
-          </Card>
+          ) : null}
+          <Button
+            label={eduSent ? 'Verify code' : 'Send code'}
+            loading={eduBusy}
+            onPress={eduSent ? verifyEduCode : sendEduCode}
+            disabled={eduSent && eduCode.trim().length !== 6}
+            style={{ marginTop: spacing.base }}
+          />
         </View>
       ) : null}
 
-      {/* Stripe Connect card */}
-      <View style={styles.section}>
-        <Text style={[type.captionUpper, styles.sectionLabel]}>PAYMENTS</Text>
-        <Card padded>
-          <View style={styles.payRow}>
-            {stripeLinked ? (
-              <Check color={palette.success} size={20} strokeWidth={1.8} />
-            ) : (
-              <Wallet color={palette.accent} size={20} strokeWidth={1.6} />
-            )}
-            <View style={{ flex: 1, marginLeft: spacing.sm }}>
-              <Text style={[type.bodyStrong, { color: palette.foreground }]}>
-                {stripeLinked
-                  ? 'Stripe connected — protected payments enabled'
-                  : 'Connect Stripe to accept protected payments'}
-              </Text>
-              <Text style={[type.bodySm, { color: palette.body, marginTop: 2 }]}>
-                Buyers pay through Orbit; funds release once they confirm pickup.
-              </Text>
-            </View>
-          </View>
-          {!stripeLinked ? (
-            <Button
-              label={connecting ? 'Opening Stripe…' : 'Set up payouts'}
-              variant="secondary"
-              loading={connecting}
-              onPress={startStripeConnect}
-              style={{ marginTop: spacing.base }}
-            />
-          ) : null}
-        </Card>
-      </View>
-
-      {/* My listings */}
-      {myListings.length > 0 ? (
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={[type.captionUpper, styles.sectionLabel]}>YOUR LISTINGS</Text>
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: spacing.sm }}
-          >
-            {myListings.map((l) => (
-              <View key={l.id} style={{ width: 180 }}>
-                <ListingCard listing={l} />
-              </View>
+      {listings.length > 0 ? (
+        <View>
+          <Text accessibilityRole="header" style={[type.displaySm, styles.railTitle]}>
+            Your listings
+          </Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
+            {listings.map((l) => (
+              <ListingCard key={l.id} listing={l} own style={{ width: 148 }} />
             ))}
           </ScrollView>
         </View>
       ) : null}
 
-      {/* Activity */}
-      <View style={styles.section}>
-        <Text style={[type.captionUpper, styles.sectionLabel]}>ACTIVITY</Text>
-        <Card padded={false}>
-          <Row
-            icon={<Heart color={palette.body} size={18} strokeWidth={1.6} />}
-            label="Wishlist"
-            onPress={() => router.push('/wishlist' as any)}
-          />
-          <Divider strength="soft" />
-          <Row
-            icon={<Tag color={palette.body} size={18} strokeWidth={1.6} />}
-            label="Offers"
-            onPress={() => router.push('/offers' as any)}
-          />
-          <Divider strength="soft" />
-          <Row
-            icon={<Clock color={palette.body} size={18} strokeWidth={1.6} />}
-            label="Purchase history"
-            onPress={() => router.push('/purchase-history' as any)}
-          />
-          <Divider strength="soft" />
-          <Row
-            icon={<Bell color={palette.body} size={18} strokeWidth={1.6} />}
-            label="Notifications"
-            onPress={() => router.push('/notifications' as any)}
-          />
-        </Card>
-      </View>
+      <View style={styles.groups}>
+        <ListGroup title="Activity">
+          <ListRow icon={<Heart {...ICON} />} label="Wishlist" onPress={go('/wishlist')} />
+          <ListRow icon={<Tag {...ICON} />} label="Offers" onPress={go('/offers')} />
+          <ListRow icon={<Clock {...ICON} />} label="Purchase history" onPress={go('/purchase-history')} />
+          <ListRow icon={<Bell {...ICON} />} label="Notifications" onPress={go('/notifications')} />
+        </ListGroup>
 
-      {/* Settings rows */}
-      <View style={styles.section}>
-        <Text style={[type.captionUpper, styles.sectionLabel]}>SETTINGS</Text>
-        <Card padded={false}>
-          <Row
-            icon={<Settings color={palette.body} size={18} strokeWidth={1.6} />}
-            label="Preferences"
-            onPress={() => router.push('/settings' as any)}
-          />
-          {me?.role === 'ADMIN' ? (
-            <>
-              <Divider strength="soft" />
-              <Row
-                icon={<Shield color={palette.body} size={18} strokeWidth={1.6} />}
-                label="Admin dashboard"
-                onPress={() => router.push('/admin' as any)}
-              />
-            </>
+        <ListGroup title="Payments">
+          {stripeLinked ? (
+            <ListRow
+              icon={<Check {...ICON} />}
+              label="Stripe connected"
+              detail="You can accept protected payments."
+            />
+          ) : (
+            <ListRow
+              icon={<Wallet {...ICON} />}
+              label={connecting ? 'Opening Stripe' : 'Set up payouts'}
+              detail="Connect Stripe to accept protected payments. Funds release when you enter the buyer's code."
+              onPress={connecting ? undefined : startStripeConnect}
+            />
+          )}
+        </ListGroup>
+
+        <ListGroup title="Account">
+          {me?.clerkUserId ? (
+            <ListRow
+              icon={<UserIcon {...ICON} />}
+              label="View public profile"
+              onPress={go(`/profile/${me.clerkUserId}`)}
+            />
           ) : null}
-          <Divider strength="soft" />
-          <Row
-            icon={<LogOut color={palette.error} size={18} strokeWidth={1.6} />}
+          <ListRow icon={<Settings {...ICON} />} label="Preferences" onPress={go('/settings')} />
+          {me?.role === 'ADMIN' ? (
+            <ListRow icon={<Shield {...ICON} />} label="Admin dashboard" onPress={go('/admin')} />
+          ) : null}
+          <ListRow
+            icon={<LogOut {...ICON} color={palette.error} />}
             label="Sign out"
             destructive
             onPress={async () => {
@@ -292,81 +252,24 @@ export default function ProfileTab() {
               router.replace('/');
             }}
           />
-        </Card>
+        </ListGroup>
       </View>
     </Screen>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.statCell}>
-      <Text style={[type.displaySm, { color: palette.foreground }]}>{value}</Text>
-      <Text style={[type.captionUpper, { color: palette.muted, marginTop: 2 }]}>{label}</Text>
-    </View>
-  );
-}
-
-function Row({
-  icon,
-  label,
-  destructive,
-  onPress,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  destructive?: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.settingsRow, pressed && { backgroundColor: palette.surfaceElevated }]}
-    >
-      {icon}
-      <Text
-        style={[
-          type.body,
-          { color: destructive ? palette.error : palette.foreground, flex: 1, marginLeft: spacing.sm },
-        ]}
-      >
-        {label}
-      </Text>
-      <ChevronRight color={palette.muted} size={16} strokeWidth={1.6} />
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
-  idWrap: {
-    paddingHorizontal: spacing.base,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.lg,
+  identity: { paddingHorizontal: spacing.base, paddingTop: spacing.lg },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.base },
+  name: { color: palette.foreground, flexShrink: 1 },
+  stats: { marginTop: spacing.lg },
+  verify: {
+    marginHorizontal: spacing.base,
+    padding: spacing.md,
+    borderRadius: radius.xl,
+    backgroundColor: palette.card,
   },
-  idRow: { flexDirection: 'row', alignItems: 'center' },
-  statsRow: {
-    flexDirection: 'row',
-    marginTop: spacing.lg,
-    paddingTop: spacing.base,
-    borderTopWidth: 1,
-    borderTopColor: palette.hairline,
-  },
-  statCell: { flex: 1 },
-  section: {
-    paddingHorizontal: spacing.base,
-    marginBottom: spacing.lg,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-  },
-  sectionLabel: { color: palette.muted, marginBottom: spacing.sm },
-  payRow: { flexDirection: 'row', alignItems: 'flex-start' },
-  settingsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.base,
-  },
+  railTitle: { color: palette.foreground, paddingHorizontal: spacing.base, marginBottom: spacing.base },
+  rail: { paddingHorizontal: spacing.base, gap: spacing.sm },
+  groups: { paddingHorizontal: spacing.base, gap: spacing.xl },
 });

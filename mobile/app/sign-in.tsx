@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, TextInput } from 'react-native';
 import { useRouter } from 'expo-router';
+import { AuthBrand } from '@/components/AuthBrand';
 import { palette, spacing, type } from '@/theme';
 import { Screen, Button, Input } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
@@ -11,10 +12,11 @@ export default function SignInScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const passwordRef = useRef<TextInput>(null);
 
   const submit = async () => {
     if (!isEduEmail(email)) {
-      Alert.alert('University email required', 'Orbit is for students — use your .edu email.');
+      Alert.alert('University email required', 'Orbit is for students. Use your .edu email.');
       return;
     }
     setBusy(true);
@@ -36,60 +38,43 @@ export default function SignInScreen() {
 
   return (
     <Screen scroll>
-      <View style={styles.brand}>
-        <Image
-          source={require('@/assets/images/orbit-logo.png')}
-          style={styles.logo}
-          resizeMode="contain"
-        />
-        <Text style={[type.captionUpper, { color: palette.muted, marginTop: spacing.xs, letterSpacing: 2 }]}>
-          ORBIT
-        </Text>
-      </View>
-
-      <Text style={[type.displayLg, styles.title]}>Sign in to Orbit</Text>
-      <Text style={[type.bodyLg, styles.subtitle]}>
-        Welcome back — the campus marketplace missed you.
+      <AuthBrand />
+      <Text accessibilityRole="header" style={[type.displayLg, styles.title]}>
+        Sign in to Orbit
       </Text>
+      <Text style={[type.bodyLg, styles.subtitle]}>Buy and sell with students on your campus.</Text>
 
-      <View style={styles.form}>
-        <Input
-          label="UNIVERSITY EMAIL"
-          placeholder="you@uni.edu"
-          value={email}
-          onChangeText={setEmail}
-          autoCapitalize="none"
-          autoComplete="email"
-          keyboardType="email-address"
-          textContentType="emailAddress"
-        />
-        <Input
-          label="PASSWORD"
-          placeholder="••••••••"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          autoComplete="password"
-          textContentType="password"
-          containerStyle={{ marginTop: spacing.base }}
-        />
-        <Button
-          label={busy ? 'Signing in…' : 'Sign in'}
-          loading={busy}
-          onPress={submit}
-          fullWidth
-          size="lg"
-          style={{ marginTop: spacing.lg }}
-        />
-      </View>
+      <Input
+        label="University email"
+        placeholder="you@uni.edu"
+        value={email}
+        onChangeText={setEmail}
+        autoCapitalize="none"
+        autoComplete="email"
+        keyboardType="email-address"
+        textContentType="emailAddress"
+        returnKeyType="next"
+        blurOnSubmit={false}
+        onSubmitEditing={() => passwordRef.current?.focus()}
+      />
+      <Input
+        inputRef={passwordRef}
+        label="Password"
+        placeholder="Your password"
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry
+        autoComplete="password"
+        textContentType="password"
+        returnKeyType="go"
+        onSubmitEditing={submit}
+        containerStyle={{ marginTop: spacing.md }}
+      />
+      <Button label="Sign in" loading={busy} onPress={submit} fullWidth style={{ marginTop: spacing.lg }} />
 
-      <Pressable
-        onPress={() => router.push('/sign-up')}
-        style={{ marginTop: spacing.xl, alignItems: 'center' }}
-        hitSlop={8}
-      >
+      <Pressable onPress={() => router.push('/sign-up')} accessibilityRole="link" style={styles.swap}>
         <Text style={[type.body, { color: palette.body }]}>
-          New here? <Text style={{ color: palette.accent }}>Create your Orbit account</Text>
+          New here? <Text style={{ color: palette.foreground }}>Create an account</Text>
         </Text>
       </Pressable>
     </Screen>
@@ -97,20 +82,7 @@ export default function SignInScreen() {
 }
 
 const styles = StyleSheet.create({
-  brand: {
-    alignItems: 'center',
-    marginTop: spacing.xl,
-    marginBottom: spacing.xxl,
-  },
-  logo: { width: 56, height: 56 },
-  title: {
-    color: palette.foreground,
-    letterSpacing: -0.6,
-    marginBottom: spacing.sm,
-  },
-  subtitle: {
-    color: palette.body,
-    marginBottom: spacing.xl,
-  },
-  form: { marginTop: spacing.base },
+  title: { color: palette.foreground },
+  subtitle: { color: palette.body, marginTop: spacing.xs, marginBottom: spacing.xl },
+  swap: { minHeight: 48, marginTop: spacing.base, alignItems: 'center', justifyContent: 'center' },
 });

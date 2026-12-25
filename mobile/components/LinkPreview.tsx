@@ -42,7 +42,7 @@ export function LinkPreview({ url }: LinkPreviewProps) {
   const imageUrl = data.images?.[0] || data.favicons?.[0];
 
   return (
-    <Pressable onPress={handlePress} style={styles.container}>
+    <Pressable onPress={handlePress} accessibilityRole="link" style={styles.container}>
       {imageUrl && (
         <Image
           source={{ uri: imageUrl }}
@@ -51,11 +51,11 @@ export function LinkPreview({ url }: LinkPreviewProps) {
         />
       )}
       <View style={styles.content}>
-        <Text style={[type.caption, { color: palette.foreground, fontWeight: '700' }]} numberOfLines={1}>
+        <Text style={[type.label, { color: palette.foreground }]} numberOfLines={1}>
           {data.title || data.siteName || new URL(url).hostname}
         </Text>
         {data.description && (
-          <Text style={[type.caption, { color: palette.muted, marginTop: 2 }]} numberOfLines={2}>
+          <Text style={[type.bodySm, { color: palette.body, marginTop: 2 }]} numberOfLines={2}>
             {data.description}
           </Text>
         )}
@@ -70,8 +70,6 @@ const styles = StyleSheet.create({
     backgroundColor: palette.surfaceElevated,
     borderRadius: radius.md,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: palette.hairline,
   },
   image: {
     width: '100%',

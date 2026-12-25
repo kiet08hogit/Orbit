@@ -1,12 +1,12 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ChevronLeft } from 'lucide-react-native';
-import { palette, spacing, type, hitSlop } from '@/theme';
+import { palette, spacing, type } from '@/theme';
+import { IconButton } from './IconButton';
 
 interface Props {
   title?: string;
-  eyebrow?: string;
   back?: boolean;
   onBack?: () => void;
   trailing?: React.ReactNode;
@@ -14,62 +14,67 @@ interface Props {
   borderless?: boolean;
 }
 
-export function AppHeader({ title, eyebrow, back, onBack, trailing, centerNode, borderless }: Props) {
+/** Navigation bar for pushed screens. */
+export function AppHeader({ title, back, onBack, trailing, centerNode, borderless }: Props) {
   const router = useRouter();
+  const goBack = () => {
+    if (onBack) onBack();
+    else if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
   return (
-    <View style={[styles.bar, !borderless && styles.barBorder]}>
-      <View style={styles.left}>
+    <View style={[styles.bar, !borderless && styles.border]}>
+      <View style={styles.side}>
         {back ? (
-          <Pressable
-            hitSlop={hitSlop}
-            onPress={() => (onBack ? onBack() : router.back())}
-            accessibilityLabel="Go back"
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.5 }]}
-          >
-            <ChevronLeft color={palette.foreground} size={22} strokeWidth={1.5} />
-          </Pressable>
+          <IconButton label="Go back" onPress={goBack}>
+            <ChevronLeft color={palette.foreground} size={24} strokeWidth={1.6} />
+          </IconButton>
         ) : null}
       </View>
       <View style={styles.center}>
-        {centerNode ? (
-          centerNode
-        ) : (
-          <>
-            {eyebrow ? <Text style={[type.captionUpper, styles.eyebrow]}>{eyebrow}</Text> : null}
-            {title ? (
-              <Text numberOfLines={1} style={[type.titleMd, { color: palette.foreground }]}>
-                {title}
-              </Text>
-            ) : null}
-          </>
-        )}
+        {centerNode ??
+          (title ? (
+            <Text accessibilityRole="header" numberOfLines={1} style={[type.titleMd, { color: palette.foreground }]}>
+              {title}
+            </Text>
+          ) : null)}
       </View>
-      <View style={styles.right}>{trailing}</View>
+      <View style={[styles.side, styles.trailing]}>{trailing}</View>
+    </View>
+  );
+}
+
+/** Large title for the top of a tab. */
+export function ScreenTitle({ title, trailing }: { title: string; trailing?: React.ReactNode }) {
+  return (
+    <View style={styles.titleRow}>
+      <Text accessibilityRole="header" style={[type.displayLg, { color: palette.foreground, flex: 1 }]}>
+        {title}
+      </Text>
+      {trailing}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   bar: {
-    height: 52,
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.base,
+    paddingHorizontal: spacing.xxs,
     backgroundColor: palette.background,
   },
-  barBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: palette.hairline,
+  border: { borderBottomWidth: 1, borderBottomColor: palette.border },
+  side: { minWidth: 88, flexDirection: 'row' },
+  trailing: { justifyContent: 'flex-end' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  titleRow: {
+    minHeight: 60,
+    paddingHorizontal: spacing.base,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
-  left: { flex: 1, alignItems: 'flex-start' },
-  center: { flex: 2, alignItems: 'center', justifyContent: 'center' },
-  right: { flex: 1, alignItems: 'flex-end' },
-  backBtn: {
-    width: 44,
-    height: 44,
-    alignItems: 'flex-start',
-    justifyContent: 'center',
-  },
-  eyebrow: { color: palette.muted, marginBottom: 2 },
 });

@@ -112,6 +112,7 @@ export default function Landing() {
             <View style={styles.searchField}>
               <Search size={16} color={palette.body} />
               <TextInput
+                keyboardAppearance="dark"
                 value={query}
                 onChangeText={setQuery}
                 placeholder="Search campus listings"

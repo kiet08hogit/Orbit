@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { categoryColors, categoryLabels, palette, spacing, type } from '@/theme';
-import { AppHeader, Input, Button, Pill } from '@/components/ui';
+import { categoryLabels, palette, spacing, type } from '@/theme';
+import { AppHeader, Input, Button, Pill, Skeleton } from '@/components/ui';
+import { BottomBar } from '@/components/BottomBar';
 import { listingsApi } from '@/lib/api';
 import type { Listing, ListingCategory, ListingStatus } from '@/lib/types';
 
@@ -18,7 +19,12 @@ const CATEGORIES: ListingCategory[] = [
   'OTHER',
 ];
 
-const STATUSES: ListingStatus[] = ['ACTIVE', 'SOLD', 'RESERVED', 'REMOVED'];
+const STATUSES: { key: ListingStatus; label: string }[] = [
+  { key: 'ACTIVE', label: 'Active' },
+  { key: 'SOLD', label: 'Sold' },
+  { key: 'RESERVED', label: 'Reserved' },
+  { key: 'REMOVED', label: 'Removed' },
+];
 
 export default function EditListing() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -91,8 +97,10 @@ export default function EditListing() {
     return (
       <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: palette.background }}>
         <AppHeader back title="Edit listing" />
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator color={palette.foreground} />
+        <View accessibilityLabel="Loading listing" style={[styles.scroll, { gap: spacing.lg }]}>
+          {[48, 48, 112].map((height, i) => (
+            <Skeleton key={i} style={{ height }} />
+          ))}
         </View>
       </SafeAreaView>
     );
@@ -101,67 +109,57 @@ export default function EditListing() {
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: palette.background }}>
       <AppHeader back title="Edit listing" />
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        <Input label="TITLE" value={title} onChangeText={setTitle} maxLength={80} />
+      <ScrollView contentContainerStyle={styles.scroll} automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
+        <Input label="Title" value={title} onChangeText={setTitle} maxLength={80} />
         <Input
-          label="PRICE"
+          label="Price"
           value={price}
           onChangeText={setPrice}
           keyboardType="numeric"
-          containerStyle={{ marginTop: spacing.base }}
-          leadingIcon={<Text style={[type.bodyLg, { color: palette.muted }]}>$</Text>}
+          containerStyle={{ marginTop: spacing.lg }}
+          leadingIcon={<Text style={[type.bodyLg, { color: palette.body }]}>$</Text>}
         />
         <Input
-          label="DESCRIPTION"
+          label="Description"
           value={description}
           onChangeText={setDescription}
           multiline
-          containerStyle={{ marginTop: spacing.base }}
+          containerStyle={{ marginTop: spacing.lg }}
         />
 
-        <Text style={[type.captionUpper, styles.label, { marginTop: spacing.lg }]}>CATEGORY</Text>
+        <Text style={[type.label, styles.label, { marginTop: spacing.lg }]}>Category</Text>
         <View style={styles.pillRow}>
           {CATEGORIES.map((c) => (
             <Pill
               key={c}
               label={categoryLabels[c]}
-              tone="category"
-              color={categoryColors[c]}
               selected={category === c}
               onPress={() => setCategory(c)}
             />
           ))}
         </View>
 
-        <Text style={[type.captionUpper, styles.label, { marginTop: spacing.lg }]}>STATUS</Text>
+        <Text style={[type.label, styles.label, { marginTop: spacing.lg }]}>Status</Text>
         <View style={styles.pillRow}>
           {STATUSES.map((s) => (
-            <Pill key={s} label={s} selected={status === s} onPress={() => setStatus(s)} />
+            <Pill key={s.key} label={s.label} selected={status === s.key} onPress={() => setStatus(s.key)} />
           ))}
         </View>
 
-        <Button
-          label={saving ? 'Saving…' : 'Save changes'}
-          loading={saving}
-          onPress={save}
-          size="lg"
-          fullWidth
-          style={{ marginTop: spacing.xl }}
-        />
-        <Button
-          label="Delete listing"
-          variant="destructive"
-          onPress={remove}
-          fullWidth
-          style={{ marginTop: spacing.sm }}
-        />
+        <Pressable onPress={remove} accessibilityRole="button" style={styles.delete}>
+          <Text style={[type.button, { color: palette.error }]}>Delete listing</Text>
+        </Pressable>
       </ScrollView>
+      <BottomBar>
+        <Button label="Save changes" loading={saving} onPress={save} style={{ flex: 1 }} />
+      </BottomBar>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { padding: spacing.base, paddingBottom: spacing.xxl },
-  label: { color: palette.muted, marginBottom: spacing.xs },
+  scroll: { padding: spacing.base, paddingTop: spacing.lg, paddingBottom: spacing.xxl },
+  label: { color: palette.foreground, marginBottom: spacing.xs },
+  delete: { minHeight: 48, marginTop: spacing.xl, justifyContent: 'center', alignSelf: 'flex-start' },
   pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
 });
