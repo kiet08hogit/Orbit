@@ -23,7 +23,7 @@ export function GlobalNav({ navActions }: { navActions?: React.ReactNode }) {
   const pathname = usePathname() || "";
 
   return (
-    <header className={`sticky top-0 z-50 w-full bg-background border-b border-border transition-colors duration-300 ${pathname === "/" ? "dark" : ""}`}>
+    <header className="sticky top-0 z-50 w-full bg-background border-b border-border transition-colors duration-300">
       <div className="flex h-[44px] md:h-[48px] w-full items-center justify-between px-2 sm:px-8 lg:px-10 gap-2 sm:gap-4">
         {/* Logo */}
         <div className="flex items-center shrink-0">
@@ -36,7 +36,7 @@ export function GlobalNav({ navActions }: { navActions?: React.ReactNode }) {
               alt="Orbit Logo"
               width={50}
               height={50}
-              className="object-contain dark:invert-0 invert"
+              className="orbit-nav-mark object-contain dark:invert-0 invert"
             />
             <span className="text-lg sm:text-2xl font-black tracking-tighter text-foreground">
               Orbit
@@ -58,7 +58,7 @@ export function GlobalNav({ navActions }: { navActions?: React.ReactNode }) {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
                   align="start"
-                  className={`w-[140px] rounded-xl border-border bg-popover shadow-lg${pathname === "/" ? " dark" : ""}`}
+                  className="w-[140px] rounded-xl border-border bg-popover shadow-lg"
                 >
                   <DropdownMenuItem className="cursor-pointer p-0">
                     <Link
@@ -95,20 +95,20 @@ export function GlobalNav({ navActions }: { navActions?: React.ReactNode }) {
 
         {/* Right Side Actions */}
         <nav className="flex items-center gap-1 md:gap-4 shrink-0">
-          <AnimatedThemeToggler />
+          {pathname === "/" ? null : <AnimatedThemeToggler />}
           <Show when="signed-out">
             <div className="flex items-center gap-0.5 md:gap-3">
               <Link href="/about">
                 <Button
                   variant="ghost"
-                  className="text-foreground hover:text-foreground hover:bg-transparent text-[13px] sm:text-[14px] font-medium transition-colors h-8 px-1.5 md:px-3 rounded-md"
+                  className="text-foreground hover:text-foreground hover:bg-transparent text-[13px] sm:text-[14px] font-medium transition-colors h-8 pointer-coarse:h-10 px-1.5 md:px-3 rounded-md"
                 >
                   About Orbit
                 </Button>
               </Link>
               <SignInButton mode="modal">
-                <Button className="rounded-md bg-primary hover:opacity-90 text-primary-foreground text-[13px] sm:text-[14px] font-medium border-none transition-all h-[32px] px-2.5 sm:px-4">
-                  Join the community
+                <Button className="gap-[0.25em] rounded-md bg-primary hover:opacity-90 text-primary-foreground text-[13px] sm:text-[14px] font-medium border-none transition-all h-[32px] pointer-coarse:h-9 px-2.5 sm:px-4">
+                  Join{" "}<span className="max-[374px]:sr-only">the community</span>
                 </Button>
               </SignInButton>
             </div>
