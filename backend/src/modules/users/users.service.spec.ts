@@ -72,6 +72,30 @@ describe('UsersService', () => {
         data: { clerkUserId: 'new-supabase-uuid', email: 'sam@uic.edu', university: 'University of Illinois Chicago' },
       });
     });
+
+    it('returns the raced row when a concurrent create already stored the same auth subject', async () => {
+      const raced = { id: 'user-2', clerkUserId: 'new-supabase-uuid', email: 'sam@uic.edu', university: 'University of Illinois Chicago' };
+      prisma.user.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(raced);
+      prisma.user.create.mockRejectedValue({ code: 'P2002' });
+
+      await expect(service.syncUser('new-supabase-uuid', 'sam@uic.edu')).resolves.toEqual(raced);
+      expect(prisma.user.findUnique).toHaveBeenLastCalledWith({ where: { clerkUserId: 'new-supabase-uuid' } });
+    });
+
+    it('refuses a reused email when create loses a unique race to a different auth subject', async () => {
+      prisma.user.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 'old-1', clerkUserId: 'user_2abc', email: 'alex@uic.edu' });
+      prisma.user.create.mockRejectedValue({ code: 'P2002' });
+
+      await expect(service.syncUser('new-supabase-uuid', 'alex@uic.edu')).rejects.toThrow(ConflictException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
   });
 
   describe('updateUser', () => {

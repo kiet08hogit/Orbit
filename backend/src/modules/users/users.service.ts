@@ -37,9 +37,21 @@ export class UsersService {
                 });
             } catch (error: any) {
                 if (error.code === 'P2002') {
-                    throw new ConflictException('This email is already associated with an existing Orbit account.');
+                    user = await this.prisma.user.findUnique({
+                        where: { clerkUserId },
+                    });
+                    if (!user) {
+                        const existingEmail = await this.prisma.user.findUnique({
+                            where: { email },
+                        });
+                        if (existingEmail && existingEmail.clerkUserId !== clerkUserId) {
+                            throw new ConflictException('This email is already associated with an existing Orbit account.');
+                        }
+                        throw error;
+                    }
+                } else {
+                    throw error;
                 }
-                throw error;
             }
         } else if (!user.university && defaultUniversity) {
             user = await this.prisma.user.update({
