@@ -10,7 +10,7 @@ const SECTIONS = [
   },
   {
     title: 'Data we collect',
-    body: 'Orbit stores account and profile data from Clerk and onboarding, listings and photos, offers, chat, meetup details, notification preferences, and Stripe payment identifiers. Card numbers stay with Stripe. Listing suggestions and meetup detection send listing or chat text to Google Gemini. Campus maps use Mapbox. Verification email uses Resend.',
+    body: 'Orbit stores account and profile data from Supabase Auth and onboarding, listings and photos, offers, chat, meetup details, notification preferences, and Stripe payment identifiers. Card numbers stay with Stripe. Listing suggestions and meetup detection send listing or chat text to Google Gemini. Campus maps use Mapbox. Verification email uses Resend.',
   },
   {
     title: 'How we use data',
@@ -18,7 +18,7 @@ const SECTIONS = [
   },
   {
     title: 'Who we share data with',
-    body: 'Other signed-in students can see your public profile, listings, community posts, and the messages you send them. Clerk, Stripe, Amazon S3, Mapbox, Google Gemini, and Resend process data for Orbit. Orbit may disclose data if required by law.',
+    body: 'Other signed-in students can see your public profile, listings, community posts, and the messages you send them. Supabase Auth, Stripe, Amazon S3, Mapbox, Google Gemini, and Resend process data for Orbit. Orbit may disclose data if required by law.',
   },
   {
     title: 'How long we keep data',

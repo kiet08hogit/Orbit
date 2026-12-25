@@ -38,11 +38,7 @@ export class WebhooksController {
 
         if ((type === 'user.created' || type === 'INSERT' || type === 'signup') && id) {
             if (!email || !String(email).toLowerCase().endsWith('.edu')) {
-                try {
-                    await deleteSupabaseUser(id);
-                } catch (err) {
-                    console.error(`[Webhook] Failed to delete non-edu user: ${id}`, err);
-                }
+                await deleteSupabaseUser(id);
                 return { success: true, message: 'Deleted non-edu user' };
             }
         }

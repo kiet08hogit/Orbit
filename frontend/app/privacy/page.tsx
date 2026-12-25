@@ -19,7 +19,7 @@ const SECTIONS = [
   {
     title: "Data we collect",
     body: [
-      "Account data comes from Clerk and from the profile you complete: email, name, username, photo, bio, university, major, and class year.",
+      "Account data comes from Supabase Auth and from the profile you complete: email, name, username, photo, bio, university, major, and class year.",
       "Orbit also stores whether your .edu email has been verified, notification preferences, and a profanity-filter setting.",
       "Marketplace data includes listings, listing photos, prices, categories, campus meetup locations, offers, reservations, and purchase history.",
       "Chat stores messages, image attachments, and meetup proposals tied to a conversation.",
@@ -39,7 +39,7 @@ const SECTIONS = [
     title: "Who we share data with",
     body: [
       "Other signed-in students can see your public profile, listings, community posts, and the messages you send them.",
-      "Service providers process data for Orbit: Clerk for authentication, Stripe for payments and seller payouts, Amazon S3 for uploaded images, Mapbox for campus maps, Google Gemini for listing and meetup assistance, and Resend for .edu verification email.",
+      "Service providers process data for Orbit: Supabase Auth for authentication, Stripe for payments and seller payouts, Amazon S3 for uploaded images, Mapbox for campus maps, Google Gemini for listing and meetup assistance, and Resend for .edu verification email.",
       "Orbit may disclose data if required by law.",
     ],
   },
@@ -48,7 +48,7 @@ const SECTIONS = [
     body: [
       "Account, listing, chat, offer, and transaction records stay until you delete your account or the record is no longer needed to run a sale, resolve a dispute, or meet a legal requirement.",
       "Meetup codes expire after 24 hours.",
-      "When you delete your account, Orbit anonymizes the user record: the Clerk id and email are replaced, profile fields are cleared, and verification codes are deleted.",
+      "When you delete your account, Orbit anonymizes the user record: the account id and email are replaced, profile fields are cleared, and verification codes are deleted.",
     ],
   },
   {

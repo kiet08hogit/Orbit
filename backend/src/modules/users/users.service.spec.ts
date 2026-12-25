@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
 import { UsersService } from './users.service';
@@ -17,13 +17,13 @@ jest.mock('resend', () => ({
 describe('UsersService', () => {
   let service: UsersService;
   let prisma: {
-    user: { update: jest.Mock; findUnique: jest.Mock; delete: jest.Mock };
+    user: { update: jest.Mock; findUnique: jest.Mock; delete: jest.Mock; create: jest.Mock };
     verificationCode: { create: jest.Mock; findFirst: jest.Mock; deleteMany: jest.Mock };
   };
 
   beforeEach(async () => {
     prisma = {
-      user: { update: jest.fn(), findUnique: jest.fn(), delete: jest.fn() },
+      user: { update: jest.fn(), findUnique: jest.fn(), delete: jest.fn(), create: jest.fn() },
       verificationCode: { create: jest.fn(), findFirst: jest.fn(), deleteMany: jest.fn() },
     };
     resendSend.mockReset();
@@ -39,6 +39,39 @@ describe('UsersService', () => {
     }).compile();
 
     service = module.get(UsersService);
+  });
+
+  describe('syncUser', () => {
+    it('returns the existing row for the same auth subject without rewriting clerkUserId', async () => {
+      const existing = { id: 'user-1', clerkUserId: 'supabase-uuid', email: 'alex@uic.edu', university: 'University of Illinois Chicago' };
+      prisma.user.findUnique.mockResolvedValueOnce(existing);
+
+      await expect(service.syncUser('supabase-uuid', 'alex@uic.edu')).resolves.toEqual(existing);
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { clerkUserId: 'supabase-uuid' } });
+      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.user.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses a reused email instead of attaching the old Clerk row', async () => {
+      prisma.user.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 'old-1', clerkUserId: 'user_2abc', email: 'alex@uic.edu' });
+
+      await expect(service.syncUser('new-supabase-uuid', 'alex@uic.edu')).rejects.toThrow(ConflictException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.user.create).not.toHaveBeenCalled();
+    });
+
+    it('creates a fresh row when the auth subject and email are unused', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      const created = { id: 'user-2', clerkUserId: 'new-supabase-uuid', email: 'sam@uic.edu' };
+      prisma.user.create.mockResolvedValue(created);
+
+      await expect(service.syncUser('new-supabase-uuid', 'sam@uic.edu')).resolves.toEqual(created);
+      expect(prisma.user.create).toHaveBeenCalledWith({
+        data: { clerkUserId: 'new-supabase-uuid', email: 'sam@uic.edu', university: 'University of Illinois Chicago' },
+      });
+    });
   });
 
   describe('updateUser', () => {

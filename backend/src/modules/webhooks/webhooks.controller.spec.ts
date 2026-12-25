@@ -22,6 +22,8 @@ describe('WebhooksController', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockDelete.mockReset();
+    mockDelete.mockResolvedValue(undefined);
     jest.spyOn(console, 'error').mockImplementation(() => {});
     process.env.SUPABASE_WEBHOOK_SECRET = 'hook-secret';
     usersService = { deleteUserByClerkId: jest.fn() };
@@ -54,6 +56,17 @@ describe('WebhooksController', () => {
       ),
     ).resolves.toEqual({ success: true, message: 'Deleted non-edu user' });
     expect(mockDelete).toHaveBeenCalledWith('user_123');
+  });
+
+  it('fails the non-.edu signup when auth deletion fails', async () => {
+    mockDelete.mockRejectedValue(new Error('Supabase admin credentials are not configured'));
+    await expect(
+      controller.handleSupabaseWebhook(
+        request({ type: 'user.created', record: { id: 'user_123', email: 'someone@gmail.com' } }),
+        undefined,
+        'hook-secret',
+      ),
+    ).rejects.toThrow('Supabase admin credentials are not configured');
   });
 
   it('keeps a .edu signup', async () => {

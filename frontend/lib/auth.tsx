@@ -69,13 +69,23 @@ function mapUser(user: User | null, getToken: () => Promise<string | null>): Orb
       }
     },
     setProfileImage: async ({ file }) => {
-      const publicUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ""));
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(file);
+      const token = await getToken();
+      if (!token) {
+        throw new Error("Not signed in");
+      }
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:3000";
+      const body = new FormData();
+      body.append("image", file);
+      const res = await fetch(`${apiUrl}/users/me/avatar`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body,
       });
-      return { publicUrl };
+      if (!res.ok) {
+        throw new Error("Failed to upload profile image");
+      }
+      const data = await res.json();
+      return { publicUrl: data.publicUrl };
     },
   };
 }

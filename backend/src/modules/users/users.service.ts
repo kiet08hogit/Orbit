@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Resend } from 'resend';
@@ -14,13 +14,8 @@ export class UsersService {
 
     // This function finds a user, or creates one if they don't exist yet!
     async syncUser(clerkUserId: string, email: string) {
-        let user = await this.prisma.user.findFirst({
-            where: { 
-                OR: [
-                    { clerkUserId },
-                    { email }
-                ]
-            },
+        let user = await this.prisma.user.findUnique({
+            where: { clerkUserId },
         });
 
         let defaultUniversity = null;
@@ -30,24 +25,27 @@ export class UsersService {
         else if (email.endsWith('.edu')) defaultUniversity = email.split('@')[1];
 
         if (!user) {
-            user = await this.prisma.user.create({
-                data: { clerkUserId, email, university: defaultUniversity },
+            const existingEmail = await this.prisma.user.findUnique({
+                where: { email },
             });
-        } else {
-            let updateData: any = {};
-            if (user.clerkUserId !== clerkUserId) {
-                updateData.clerkUserId = clerkUserId;
+            if (existingEmail) {
+                throw new ConflictException('This email is already associated with an existing Orbit account.');
             }
-            if (!user.university && defaultUniversity) {
-                updateData.university = defaultUniversity;
-            }
-            
-            if (Object.keys(updateData).length > 0) {
-                user = await this.prisma.user.update({
-                    where: { email },
-                    data: updateData,
+            try {
+                user = await this.prisma.user.create({
+                    data: { clerkUserId, email, university: defaultUniversity },
                 });
+            } catch (error: any) {
+                if (error.code === 'P2002') {
+                    throw new ConflictException('This email is already associated with an existing Orbit account.');
+                }
+                throw error;
             }
+        } else if (!user.university && defaultUniversity) {
+            user = await this.prisma.user.update({
+                where: { clerkUserId },
+                data: { university: defaultUniversity },
+            });
         }
 
         return user;

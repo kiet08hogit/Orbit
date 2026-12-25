@@ -110,11 +110,7 @@ export class AdminService {
       throw new NotFoundException('User not found');
     }
 
-    try {
-      await setSupabaseUserBan(user.clerkUserId, isBanned);
-    } catch (error) {
-      console.error(`Failed to update ban status in Supabase for user ${user.clerkUserId}:`, error);
-    }
+    await setSupabaseUserBan(user.clerkUserId, isBanned);
 
     return this.prisma.user.update({
       where: { id },

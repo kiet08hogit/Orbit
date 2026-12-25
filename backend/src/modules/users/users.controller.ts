@@ -1,4 +1,5 @@
-import { Controller, Get, Patch, UseGuards, Param, Body, NotFoundException, ConflictException, Query, Post, Delete, Req, UnauthorizedException } from '@nestjs/common';
+import { Controller, Get, Patch, UseGuards, Param, Body, NotFoundException, ConflictException, Query, Post, Delete, Req, UnauthorizedException, UseInterceptors, UploadedFile, BadRequestException } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { Request } from 'express';
 import { UsersService } from './users.service';
@@ -8,10 +9,15 @@ import { AuthUser } from '../../common/types/auth-user.type';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { deleteSupabaseUser } from '../../common/auth/supabase-admin';
 import { verifySupabaseAccessToken } from '../../common/auth/supabase-jwt';
+import { StorageService } from '../storage/storage.service';
+import { imageUploadOptions } from '../../common/config/image-upload';
 
 @Controller('users')
 export class UsersController {
-    constructor(private readonly usersService: UsersService) { }
+    constructor(
+        private readonly usersService: UsersService,
+        private readonly storageService: StorageService,
+    ) { }
 
     @Get('me')
     @UseGuards(ClerkAuthGuard)
@@ -46,6 +52,17 @@ export class UsersController {
         }
         await deleteSupabaseUser(verified.sub);
         return { success: true };
+    }
+
+    @Post('me/avatar')
+    @UseGuards(ClerkAuthGuard)
+    @UseInterceptors(FileInterceptor('image', imageUploadOptions))
+    async uploadAvatar(@UploadedFile() file: any) {
+        if (!file) {
+            throw new BadRequestException('Image required');
+        }
+        const publicUrl = await this.storageService.saveFile(file);
+        return { publicUrl };
     }
 
     @Patch('me')

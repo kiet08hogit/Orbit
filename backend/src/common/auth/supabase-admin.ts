@@ -20,11 +20,16 @@ export function createSupabaseAdmin(): SupabaseClient | null {
     });
 }
 
-export async function deleteSupabaseUser(userId: string) {
+function requireSupabaseAdmin(): SupabaseClient {
     const admin = createSupabaseAdmin();
     if (!admin) {
-        return;
+        throw new Error('Supabase admin credentials are not configured');
     }
+    return admin;
+}
+
+export async function deleteSupabaseUser(userId: string) {
+    const admin = requireSupabaseAdmin();
     const { error } = await admin.auth.admin.deleteUser(userId);
     if (error) {
         throw error;
@@ -32,10 +37,7 @@ export async function deleteSupabaseUser(userId: string) {
 }
 
 export async function setSupabaseUserBan(userId: string, isBanned: boolean) {
-    const admin = createSupabaseAdmin();
-    if (!admin) {
-        return;
-    }
+    const admin = requireSupabaseAdmin();
     const { error } = await admin.auth.admin.updateUserById(userId, {
         ban_duration: isBanned ? '876000h' : 'none',
     });
