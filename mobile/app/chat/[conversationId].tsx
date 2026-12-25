@@ -20,7 +20,7 @@ import { AppHeader, Input, Avatar } from '@/components/ui';
 import { ImageViewerModal } from '@/components/ImageViewerModal';
 import { chatApi, getImageUrl } from '@/lib/api';
 import { formatRelative } from '@/lib/format';
-import { getSocket, subscribeSocketReady } from '@/lib/socket';
+import { getSocket, isSocketReady, subscribeSocketReady } from '@/lib/socket';
 import type { Message, User } from '@/lib/types';
 import { LinkPreview } from '@/components/LinkPreview';
 import { SharedMediaModal } from '@/components/SharedMediaModal';
@@ -47,7 +47,7 @@ export default function Thread() {
   const load = useCallback(async () => {
     try {
       const data = await chatApi.messages(id);
-      setMessages(data);
+      setMessages((prev) => mergeThread(prev, data));
       const someoneElse = data.find((m) => m.sender && m.sender.clerkUserId !== user?.id)?.sender;
       if (someoneElse) setOther(someoneElse);
     } catch {
@@ -66,7 +66,7 @@ export default function Thread() {
     const attach = () => {
       detach();
       const socket = getSocket();
-      if (!socket) {
+      if (!socket || !isSocketReady()) {
         detach = () => {};
         return;
       }
@@ -95,7 +95,6 @@ export default function Thread() {
       };
     };
     const unsubscribe = subscribeSocketReady(attach);
-    attach();
     return () => {
       unsubscribe();
       detach();
@@ -245,6 +244,23 @@ export default function Thread() {
         imageUrl={enlargedImage ? getImageUrl(enlargedImage) : null}
       />
     </SafeAreaView>
+  );
+}
+
+function mergeThread(prev: Message[], incoming: Message[]): Message[] {
+  const byId = new Map(incoming.map((message) => [message.id, message]));
+  for (const message of prev) {
+    const loaded = byId.get(message.id);
+    if (!loaded) {
+      byId.set(message.id, message);
+      continue;
+    }
+    if ((message.imageUrls?.length ?? 0) > (loaded.imageUrls?.length ?? 0)) {
+      byId.set(message.id, { ...loaded, ...message, imageUrls: message.imageUrls });
+    }
+  }
+  return [...byId.values()].sort(
+    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
   );
 }
 

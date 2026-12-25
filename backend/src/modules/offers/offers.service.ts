@@ -102,15 +102,19 @@ export class OffersService {
             console.error('Failed to send offer chat message:', error);
         }
 
-        await this.notificationsService.createNotification({
-            userId: listing.sellerId,
-            type: 'OFFER',
-            title: 'New offer',
-            content: `${dbUser.name || dbUser.username || 'A student'} offered $${offer.price} for ${listing.title}`,
-            actorId: dbUser.id,
-            listingId: listing.id,
-            linkUrl: '/offers',
-        });
+        try {
+            await this.notificationsService.createNotification({
+                userId: listing.sellerId,
+                type: 'OFFER',
+                title: 'New offer',
+                content: `${dbUser.name || dbUser.username || 'A student'} offered $${offer.price} for ${listing.title}`,
+                actorId: dbUser.id,
+                listingId: listing.id,
+                linkUrl: '/offers',
+            });
+        } catch (error) {
+            console.error('Failed to notify seller of new offer:', error);
+        }
 
         return offer;
     }
@@ -203,25 +207,35 @@ export class OffersService {
             });
         });
 
-        await this.notificationsService.createNotification({
-            userId: offer.buyerId,
-            type: 'OFFER',
-            title: 'Offer accepted',
-            content: `Your offer for ${offer.listing.title} was accepted`,
-            actorId: dbUser.id,
-            listingId: offer.listingId,
-            linkUrl: `/listings/${offer.listingId}`,
-        });
+        try {
+            await this.notificationsService.createNotification({
+                userId: offer.buyerId,
+                type: 'OFFER',
+                title: 'Offer accepted',
+                content: `Your offer for ${offer.listing.title} was accepted`,
+                actorId: dbUser.id,
+                listingId: offer.listingId,
+                linkUrl: `/listings/${offer.listingId}`,
+            });
+        } catch (error) {
+            console.error('Failed to notify buyer that offer was accepted:', error);
+        }
 
-        await Promise.all(otherPending.map((pending) => this.notificationsService.createNotification({
-            userId: pending.buyerId,
-            type: 'OFFER',
-            title: 'Offer declined',
-            content: `Your offer for ${offer.listing.title} was declined`,
-            actorId: dbUser.id,
-            listingId: offer.listingId,
-            linkUrl: `/listings/${offer.listingId}`,
-        })));
+        await Promise.all(otherPending.map(async (pending) => {
+            try {
+                await this.notificationsService.createNotification({
+                    userId: pending.buyerId,
+                    type: 'OFFER',
+                    title: 'Offer declined',
+                    content: `Your offer for ${offer.listing.title} was declined`,
+                    actorId: dbUser.id,
+                    listingId: offer.listingId,
+                    linkUrl: `/listings/${offer.listingId}`,
+                });
+            } catch (error) {
+                console.error('Failed to notify buyer that offer was declined:', error);
+            }
+        }));
 
         return { success: true, message: 'Offer accepted successfully' };
     }
@@ -252,15 +266,19 @@ export class OffersService {
             data: { status: OfferStatus.REJECTED }
         });
 
-        await this.notificationsService.createNotification({
-            userId: offer.buyerId,
-            type: 'OFFER',
-            title: 'Offer declined',
-            content: `Your offer for ${offer.listing.title} was declined`,
-            actorId: dbUser.id,
-            listingId: offer.listingId,
-            linkUrl: `/listings/${offer.listingId}`,
-        });
+        try {
+            await this.notificationsService.createNotification({
+                userId: offer.buyerId,
+                type: 'OFFER',
+                title: 'Offer declined',
+                content: `Your offer for ${offer.listing.title} was declined`,
+                actorId: dbUser.id,
+                listingId: offer.listingId,
+                linkUrl: `/listings/${offer.listingId}`,
+            });
+        } catch (error) {
+            console.error('Failed to notify buyer that offer was declined:', error);
+        }
 
         return updatedOffer;
     }
@@ -291,15 +309,19 @@ export class OffersService {
             data: { status: OfferStatus.CANCELLED }
         });
 
-        await this.notificationsService.createNotification({
-            userId: offer.listing.sellerId,
-            type: 'OFFER',
-            title: 'Offer cancelled',
-            content: `${dbUser.name || dbUser.username || 'A student'} cancelled an offer for ${offer.listing.title}`,
-            actorId: dbUser.id,
-            listingId: offer.listingId,
-            linkUrl: '/offers',
-        });
+        try {
+            await this.notificationsService.createNotification({
+                userId: offer.listing.sellerId,
+                type: 'OFFER',
+                title: 'Offer cancelled',
+                content: `${dbUser.name || dbUser.username || 'A student'} cancelled an offer for ${offer.listing.title}`,
+                actorId: dbUser.id,
+                listingId: offer.listingId,
+                linkUrl: '/offers',
+            });
+        } catch (error) {
+            console.error('Failed to notify seller that offer was cancelled:', error);
+        }
 
         return updatedOffer;
     }

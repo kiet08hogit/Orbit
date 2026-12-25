@@ -30,14 +30,18 @@ export class ChatService {
 
         await Promise.all(conversation.members.map(async (member) => {
             if (member.userId === sender.id) return;
-            await this.notificationsService.createNotification({
-                userId: member.userId,
-                type: 'COMMENT',
-                title: `New message from ${senderName}`,
-                content: preview,
-                actorId: sender.id,
-                linkUrl: `/chat/${conversation.id}`,
-            });
+            try {
+                await this.notificationsService.createNotification({
+                    userId: member.userId,
+                    type: 'COMMENT',
+                    title: `New message from ${senderName}`,
+                    content: preview,
+                    actorId: sender.id,
+                    linkUrl: `/chat/${conversation.id}`,
+                });
+            } catch (error) {
+                console.error('Failed to notify conversation member:', error);
+            }
         }));
     }
 

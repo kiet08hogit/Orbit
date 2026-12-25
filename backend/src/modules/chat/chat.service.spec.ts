@@ -104,6 +104,49 @@ describe('ChatService membership', () => {
     });
   });
 
+  it('still returns the saved message when chat notification fails', async () => {
+    const other = { id: 'user-other', clerkUserId: 'clerk-other' };
+    prisma.user.findUnique.mockResolvedValue({ ...member, name: 'Ada' });
+    prisma.conversation.findUnique.mockResolvedValue({
+      id: conversation.id,
+      members: [
+        { userId: member.id, user: member },
+        { userId: other.id, user: other },
+      ],
+    });
+    prisma.message.create.mockResolvedValue({ id: 'msg-5', content: 'hello' });
+    prisma.conversation.update.mockResolvedValue(conversation);
+    notificationsService.createNotification.mockRejectedValue(new Error('inbox down'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    await expect(service.createMessage(member.clerkUserId, conversation.id, 'hello'))
+      .resolves.toEqual(expect.objectContaining({ savedMessage: { id: 'msg-5', content: 'hello' } }));
+  });
+
+  it('still returns the pending image message when chat notification fails', async () => {
+    const other = { id: 'user-other', clerkUserId: 'clerk-other' };
+    prisma.user.findUnique.mockResolvedValue({ ...member, name: 'Ada' });
+    prisma.conversation.findUnique.mockResolvedValue({
+      id: conversation.id,
+      members: [
+        { userId: member.id, user: member },
+        { userId: other.id, user: other },
+      ],
+    });
+    prisma.message.create.mockResolvedValue({ id: 'msg-6', content: '' });
+    uploadQueue.add.mockResolvedValue({});
+    notificationsService.createNotification.mockRejectedValue(new Error('inbox down'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    await expect(
+      service.createMessageWithImages(member.clerkUserId, conversation.id, [{
+        originalname: 'chat.jpg',
+        mimetype: 'image/jpeg',
+        buffer: Buffer.from('x'),
+      }]),
+    ).resolves.toEqual(expect.objectContaining({ savedMessage: { id: 'msg-6', content: '' } }));
+  });
+
   it('does not write a chat notification when notify is disabled', async () => {
     mockMemberLookup(member);
     prisma.message.create.mockResolvedValue({ id: 'msg-4', content: 'offer line' });

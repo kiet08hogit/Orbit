@@ -203,6 +203,18 @@ describe('OffersService', () => {
       );
     });
 
+    it('still returns the offer when the inbox notification fails', async () => {
+      prisma.user.findUnique.mockResolvedValue(buyer);
+      prisma.listing.findUnique.mockResolvedValue(listing);
+      prisma.offer.findFirst.mockResolvedValue(null);
+      prisma.offer.create.mockResolvedValue({ id: 'offer-2', price: 80 });
+      prisma.conversation.findFirst.mockResolvedValue({ id: 'conv-1' });
+      notificationsService.createNotification.mockRejectedValue(new Error('inbox down'));
+
+      await expect(service.createOffer(buyer.clerkUserId, { listingId: listing.id, price: 80 }))
+        .resolves.toEqual({ id: 'offer-2', price: 80 });
+    });
+
     it('still returns the offer when the chat message fails', async () => {
       prisma.user.findUnique.mockResolvedValue(buyer);
       prisma.listing.findUnique.mockResolvedValue(listing);
