@@ -42,7 +42,6 @@ export function registerForPushNotifications() {
 
 async function registerPushToken() {
   if (Platform.OS === 'web') return null;
-  if (registeredToken) return registeredToken;
 
   const existing = await Notifications.getPermissionsAsync();
   let status = existing.status;
@@ -79,11 +78,13 @@ async function currentPushToken() {
 export async function unregisterPushNotifications() {
   if (Platform.OS === 'web') return;
   try {
+    if (registerInFlight) await registerInFlight.catch(() => null);
     const token = await currentPushToken();
     if (token) await notificationsApi.unregisterPushToken(token);
-    registeredToken = null;
   } catch {
     // Sign-out should still continue if unregister fails.
+  } finally {
+    registeredToken = null;
   }
   try {
     await Notifications.setBadgeCountAsync(0);
