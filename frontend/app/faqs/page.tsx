@@ -1,11 +1,5 @@
 import Link from "next/link";
-import {
-  ArrowLeft,
-  ShoppingBag,
-  ShieldCheck,
-  CreditCard,
-  Sparkles,
-} from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
 export default function FaqsPage() {
   return (
