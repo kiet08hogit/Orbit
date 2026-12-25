@@ -9,6 +9,7 @@ same backend (NestJS at `:3000`), same Clerk auth, same Socket.IO chat.
 - **Expo SDK 51** + **Expo Router** (file-based routing)
 - **TypeScript** strict
 - **Clerk Expo** for auth, **Stripe React Native** for protected payments
+- **expo-notifications** for iOS push registration, badge count, and tap routing
 - **Reanimated** for swipe gestures
 - **Inter** (open-source CursorGothic substitute) + **JetBrains Mono** via `@expo-google-fonts`
 - **Instrument Serif Italic** for landing category panel titles
@@ -35,7 +36,7 @@ This is intentional — you can preview the UI without provisioning Clerk first.
 ```
 mobile/
 ├─ app/                 # expo-router file-based routes
-│  ├─ _layout.tsx       # root: fonts, Clerk, status bar, socket bridge
+│  ├─ _layout.tsx       # root: fonts, Clerk, status bar, socket bridge, push registration and tap routing
 │  ├─ index.tsx         # landing — dark catalog, preview, meetup, FAQ
 │  ├─ sign-in.tsx       # Clerk sign-in (or demo continue)
 │  ├─ (tabs)/           # bottom tab nav (browse · discover · chat · saved · you)
@@ -64,7 +65,7 @@ mobile/
 │  ├─ Meteors.tsx       # ambient background motion
 │  └─ ShinyText.tsx     # subtle headline shimmer
 ├─ theme/               # colors, typography, spacing — single source of truth
-├─ lib/                 # api (axios + Clerk Bearer), socket, auth, types, format
+├─ lib/                 # api (axios + Clerk Bearer), socket, auth, types, format, push, notification-link
 ├─ hooks/               # useListings, useListing, useConversations, useMessages
 ├─ data/mock.ts         # fallback when backend is offline
 ├─ assets/fonts/        # Instrument Serif Italic
@@ -91,7 +92,11 @@ Defined in `theme/colors.ts`. Dark surfaces, primary, and ring follow `frontend/
 Set `EXPO_PUBLIC_API_URL` to your NestJS host. The axios client (`lib/api.ts`) attaches a Clerk
 Bearer token via the `registerTokenGetter` bridge in `app/_layout.tsx`. The Socket.IO client
 (`lib/socket.ts`) connects with the same token in its `auth` payload and emits `authenticate`
-on connect — matching the web client's handshake.
+on connect, then waits for the `{ ok: true }` ack before treating the socket as ready.
+After sign-in, `lib/push.ts` asks for notification permission, registers an `ExponentPushToken[...]` with `POST /notifications/push-token`, and syncs the app badge from unread inbox count.
+Sign-out unregisters that token with `DELETE /notifications/push-token`.
+A closed-app tap uses the push `linkUrl` to open the matching screen, or `/notifications` when `linkUrl` is missing.
+The chat thread listens for `receive_message` and `message_images_uploaded` after the socket is ready.
 
 Endpoints used:
 
@@ -106,6 +111,8 @@ Endpoints used:
 | `GET /conversations/:id/messages` | Thread |
 | `GET /payments/connect/status` | Stripe Connect status (profile) |
 | `POST /payments/sheet/:listingId` | Checkout sheet |
+| `GET /notifications` · `/unread-count` | Inbox and badge |
+| `POST` · `DELETE /notifications/push-token` | Register or remove the Expo push token |
 
 If the backend is unreachable, the hooks gracefully fall back to mock data so the UI never
 shows a blank screen during local development.
