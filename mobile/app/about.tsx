@@ -137,6 +137,9 @@ export default function About() {
           <Pressable onPress={() => router.push('/faqs')} accessibilityRole="link" style={styles.faqLink}>
             <Text style={styles.faqLabel}>Read the FAQs</Text>
           </Pressable>
+          <Pressable onPress={() => router.push('/privacy')} accessibilityRole="link" style={styles.faqLink}>
+            <Text style={styles.faqLabel}>Privacy policy</Text>
+          </Pressable>
         </View>
       </View>
     </Screen>

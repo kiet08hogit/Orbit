@@ -700,7 +700,7 @@ export class TransactionsService {
                     { sellerId: user.id }
                 ],
                 orderStatus: {
-                    in: ['COMPLETED', 'CANCELLED', 'EXPIRED', 'DECLINED', 'REFUNDED', 'PAID_PENDING_MEETUP', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER']
+                    in: ['COMPLETED', 'CANCELLED', 'EXPIRED', 'DECLINED', 'REFUNDED', 'PAID_PENDING_MEETUP', 'MEETING_STARTED', 'MEETUP_CONFIRMED', 'COMPLETED_BY_SELLER']
                 }
             },
             include: {

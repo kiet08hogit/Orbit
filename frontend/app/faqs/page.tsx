@@ -1,11 +1,5 @@
 import Link from "next/link";
-import {
-  ArrowLeft,
-  ShoppingBag,
-  ShieldCheck,
-  CreditCard,
-  Sparkles,
-} from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
 export default function FaqsPage() {
   return (
@@ -83,6 +77,15 @@ export default function FaqsPage() {
                 seller.
               </p>
             </div>
+
+            <p className="text-[17px] text-muted-foreground font-normal leading-[1.47]">
+              Read how Orbit handles account, listing, chat, and payment data in
+              the{" "}
+              <Link href="/privacy" className="text-foreground underline underline-offset-4">
+                privacy policy
+              </Link>
+              .
+            </p>
           </div>
         </div>
       </div>

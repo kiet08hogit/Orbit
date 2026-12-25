@@ -50,7 +50,8 @@ mobile/
 │  ├─ profile/[id].tsx  # public profile + their listings
 │  ├─ checkout/[id].tsx # Stripe payment sheet entry
 │  ├─ about.tsx
-│  └─ faqs.tsx
+│  ├─ faqs.tsx
+│  └─ privacy.tsx       # in-app privacy policy
 ├─ components/
 │  ├─ ui/               # Button, Input, Card, Pill, Avatar, Divider, Screen, AppHeader, EmptyState
 │  ├─ ListingCard.tsx

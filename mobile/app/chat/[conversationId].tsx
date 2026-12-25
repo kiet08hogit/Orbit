@@ -18,18 +18,19 @@ import { ImagePlus, Send, MoreVertical, ChevronLeft } from 'lucide-react-native'
 import { palette, radius, spacing, type } from '@/theme';
 import { AppHeader, Input, Avatar } from '@/components/ui';
 import { ImageViewerModal } from '@/components/ImageViewerModal';
-import { chatApi, getImageUrl } from '@/lib/api';
+import { chatApi, listingsApi, getImageUrl } from '@/lib/api';
 import { formatRelative } from '@/lib/format';
 import { getSocket } from '@/lib/socket';
-import type { Message, User } from '@/lib/types';
+import type { Listing, Message, User } from '@/lib/types';
 import { LinkPreview } from '@/components/LinkPreview';
 import { SharedMediaModal } from '@/components/SharedMediaModal';
 import { SellerVerificationModal } from '@/components/SellerVerificationModal';
 import { BuyerPurchasesModal } from '@/components/BuyerPurchasesModal';
 
 export default function Thread() {
-  const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
+  const { conversationId, listingId } = useLocalSearchParams<{ conversationId: string; listingId?: string | string[] }>();
   const id = conversationId || '';
+  const listingIdFromRoute = Array.isArray(listingId) ? listingId[0] : listingId;
   const { user } = useUser();
   const router = useRouter();
   const [messages, setMessages] = useState<Message[]>([]);
@@ -41,15 +42,24 @@ export default function Thread() {
   const [showSellerModal, setShowSellerModal] = useState(false);
   const [showBuyerModal, setShowBuyerModal] = useState(false);
   const [enlargedImage, setEnlargedImage] = useState<string | null>(null);
+  const [contextListing, setContextListing] = useState<Listing | null>(null);
   
   const listRef = useRef<FlatList<Message>>(null);
 
   const load = useCallback(async () => {
     try {
-      const data = await chatApi.messages(id);
+      const [data, inbox] = await Promise.all([
+        chatApi.messages(id),
+        chatApi.inbox().catch(() => []),
+      ]);
       setMessages(data);
-      const someoneElse = data.find((m) => m.sender && m.sender.clerkUserId !== user?.id)?.sender;
-      if (someoneElse) setOther(someoneElse);
+      const conversation = inbox.find((c) => c.id === id);
+      const member = conversation?.members?.find((m) => m.user.clerkUserId !== user?.id)?.user;
+      if (member) setOther(member);
+      else {
+        const someoneElse = data.find((m) => m.sender && m.sender.clerkUserId !== user?.id)?.sender;
+        if (someoneElse) setOther(someoneElse);
+      }
     } catch {
       // leave empty state
     } finally {
@@ -80,7 +90,11 @@ export default function Thread() {
     const content = draft.trim();
     if (!content) return;
     setDraft('');
-    getSocket()?.emit('send_message', { conversationId: id, content });
+    const attachListingId =
+      listingIdFromRoute && !messages.some((m) => m.listingId === listingIdFromRoute)
+        ? listingIdFromRoute
+        : undefined;
+    getSocket()?.emit('send_message', { conversationId: id, content, listingId: attachListingId });
     setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 50);
   };
 
@@ -114,11 +128,24 @@ export default function Thread() {
     }
   };
 
-  // Determine active listing and roles based on the latest message that references a listing
-  const activeListingMessage = [...messages].reverse().find(m => m.listingId && m.listing);
-  const activeListingId = activeListingMessage?.listingId;
-  const isSeller = activeListingMessage && activeListingMessage.listing?.sellerId === user?.id;
-  const isBuyer = activeListingMessage && activeListingMessage.listing?.sellerId !== user?.id;
+  const activeListingMessage = [...messages].reverse().find((m) => m.listingId);
+  const activeListingId = listingIdFromRoute || activeListingMessage?.listingId;
+  const sellerClerkId =
+    contextListing?.seller?.clerkUserId ||
+    activeListingMessage?.listing?.seller?.clerkUserId;
+  const isSeller = !!sellerClerkId && sellerClerkId === user?.id;
+  const isBuyer = !!sellerClerkId && !!user?.id && sellerClerkId !== user?.id;
+
+  useEffect(() => {
+    if (!activeListingId) {
+      setContextListing(null);
+      return;
+    }
+    listingsApi
+      .get(activeListingId)
+      .then(setContextListing)
+      .catch(() => setContextListing(null));
+  }, [activeListingId]);
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: palette.background }}>

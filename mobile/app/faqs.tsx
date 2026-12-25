@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { fontFamily, palette, spacing } from '@/theme';
 import { Screen, AppHeader } from '@/components/ui';
 
@@ -23,6 +24,7 @@ const FAQ = [
 ];
 
 export default function FAQs() {
+  const router = useRouter();
   return (
     <Screen scroll padded={false}>
       <AppHeader back title="FAQs" />
@@ -38,6 +40,13 @@ export default function FAQs() {
             <Text style={styles.a}>{item.a}</Text>
           </View>
         ))}
+        <Pressable
+          onPress={() => router.push('/privacy')}
+          accessibilityRole="link"
+          style={styles.privacyLink}
+        >
+          <Text style={styles.privacyLabel}>Privacy policy</Text>
+        </Pressable>
       </View>
     </Screen>
   );
@@ -93,4 +102,6 @@ const styles = StyleSheet.create({
     lineHeight: 25,
     color: palette.body,
   },
+  privacyLink: { minHeight: 44, justifyContent: 'center' },
+  privacyLabel: { fontFamily: fontFamily.body, fontSize: 15, color: palette.body },
 });

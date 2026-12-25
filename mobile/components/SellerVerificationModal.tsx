@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Modal, View, Text, StyleSheet, Pressable, FlatList, ActivityIndicator, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
+import { Modal, View, Text, StyleSheet, Pressable, FlatList, ActivityIndicator, TextInput, KeyboardAvoidingView, Platform, Alert } from 'react-native';
 import { Image } from 'expo-image';
 import { X, AlertTriangle } from 'lucide-react-native';
 import { palette, radius, spacing, type } from '@/theme';
@@ -61,6 +61,18 @@ export function SellerVerificationModal({ visible, onClose, buyerId }: SellerVer
       console.warn('Failed to verify code', e);
     } finally {
       setActionLoading((prev) => ({ ...prev, [id]: false }));
+    }
+  };
+
+  const handleStartMeetup = async (listingId: string, buyerId: string, transactionId: string) => {
+    setActionLoading((prev) => ({ ...prev, [transactionId]: true }));
+    try {
+      await transactionsApi.startMeetup(listingId, buyerId);
+      await fetchTransactions();
+    } catch (e) {
+      Alert.alert('Could not start meetup', e instanceof Error ? e.message : 'Try again.');
+    } finally {
+      setActionLoading((prev) => ({ ...prev, [transactionId]: false }));
     }
   };
 
@@ -131,7 +143,15 @@ export function SellerVerificationModal({ visible, onClose, buyerId }: SellerVer
                         style={{ backgroundColor: palette.success }}
                       />
                     )}
-                    {item.paymentMethod === 'STRIPE' && item.orderStatus !== 'COMPLETED_BY_SELLER' && (
+                    {item.paymentMethod === 'STRIPE' &&
+                      (item.orderStatus === 'PENDING_MEETUP' || item.orderStatus === 'PAID_PENDING_MEETUP') && (
+                      <Button
+                        label="Start meetup"
+                        onPress={() => handleStartMeetup(item.listingId, item.buyerId, item.id)}
+                        loading={actionLoading[item.id]}
+                      />
+                    )}
+                    {item.paymentMethod === 'STRIPE' && item.orderStatus === 'MEETING_STARTED' && (
                       <View style={styles.codeRow}>
                         <TextInput
                           style={styles.input}

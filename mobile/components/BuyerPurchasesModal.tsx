@@ -15,7 +15,7 @@ interface BuyerPurchasesModalProps {
 export function BuyerPurchasesModal({ visible, onClose, sellerId }: BuyerPurchasesModalProps) {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(false);
-  const [activeCode, setActiveCode] = useState<string | null>(null);
+  const [codes, setCodes] = useState<Record<string, string | null>>({});
 
   const fetchTransactions = useCallback(async () => {
     if (!visible || !sellerId) return;
@@ -24,14 +24,19 @@ export function BuyerPurchasesModal({ visible, onClose, sellerId }: BuyerPurchas
       const data = await transactionsApi.activeAsBuyer();
       const filtered = data.filter((t) => t.sellerId === sellerId);
       setTransactions(filtered);
-      
-      if (filtered.length > 0) {
-        // Just fetch the active code for the first listing in the context
-        const codeRes = await transactionsApi.activeMeetupCode(filtered[0].listingId, sellerId);
-        if (codeRes && codeRes.activeCode) {
-          setActiveCode(codeRes.activeCode);
-        }
-      }
+
+      const nextCodes: Record<string, string | null> = {};
+      await Promise.all(
+        filtered.map(async (transaction) => {
+          if (transaction.paymentMethod !== 'STRIPE' || transaction.orderStatus !== 'MEETING_STARTED') {
+            nextCodes[transaction.id] = null;
+            return;
+          }
+          const codeRes = await transactionsApi.activeMeetupCode(transaction.listingId, sellerId);
+          nextCodes[transaction.id] = codeRes.activeCode?.code ?? null;
+        }),
+      );
+      setCodes(nextCodes);
     } catch (e) {
       console.warn('Failed to fetch buyer transactions', e);
     } finally {
@@ -101,13 +106,20 @@ export function BuyerPurchasesModal({ visible, onClose, sellerId }: BuyerPurchas
                     </View>
                   </View>
                   
-                  {item.paymentMethod === 'STRIPE' && item.orderStatus !== 'COMPLETED_BY_SELLER' && (
+                  {item.paymentMethod === 'STRIPE' && item.orderStatus === 'MEETING_STARTED' && (
                     <View style={styles.codeContainer}>
                       <Text style={[type.caption, { color: palette.muted, textAlign: 'center' }]}>
                         Show this 6-digit code to the seller:
                       </Text>
                       <Text style={styles.codeText}>
-                        {activeCode || '------'}
+                        {codes[item.id] || '------'}
+                      </Text>
+                    </View>
+                  )}
+                  {item.paymentMethod === 'STRIPE' && item.orderStatus !== 'MEETING_STARTED' && item.orderStatus !== 'COMPLETED_BY_SELLER' && (
+                    <View style={styles.codeContainer}>
+                      <Text style={[type.caption, { color: palette.muted, textAlign: 'center' }]}>
+                        The seller starts the meetup to reveal your six-digit code.
                       </Text>
                     </View>
                   )}

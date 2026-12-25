@@ -95,7 +95,7 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    if (onboarded === false && root !== 'onboarding') {
+    if (onboarded === false && root !== 'onboarding' && root !== 'privacy') {
       router.replace('/onboarding');
     }
   }, [isLoaded, isSignedIn, onboarded, segments, router]);

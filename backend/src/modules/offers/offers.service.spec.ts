@@ -147,7 +147,7 @@ describe('OffersService', () => {
         },
       });
       expect(chatService.createMessage).toHaveBeenCalledWith(
-        buyer.clerkUserId, 'conv-1', 'I have made an offer of $80 for this item.',
+        buyer.clerkUserId, 'conv-1', 'I have made an offer of $80 for this item.', listing.id,
       );
       expect(prisma.conversation.findFirst).toHaveBeenCalledWith({
         where: {
@@ -188,7 +188,7 @@ describe('OffersService', () => {
       });
       expect(prisma.conversation.create).not.toHaveBeenCalled();
       expect(chatService.createMessage).toHaveBeenCalledWith(
-        buyer.clerkUserId, 'conv-existing', 'I have made an offer of $80 for this item.',
+        buyer.clerkUserId, 'conv-existing', 'I have made an offer of $80 for this item.', listing.id,
       );
     });
 

@@ -7,7 +7,7 @@ import { useStripe } from '@stripe/stripe-react-native';
 import { ShieldCheck } from 'lucide-react-native';
 import { palette, radius, spacing, type } from '@/theme';
 import { AppHeader, Button, Card, Divider } from '@/components/ui';
-import { listingsApi, paymentsApi, getImageUrl } from '@/lib/api';
+import { listingsApi, offersApi, paymentsApi, getImageUrl } from '@/lib/api';
 import { formatPrice } from '@/lib/format';
 import { stripePublishableKey } from '@/lib/auth';
 import type { Listing } from '@/lib/types';
@@ -17,15 +17,22 @@ export default function Checkout() {
   const router = useRouter();
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
   const [data, setData] = useState<Listing | null>(null);
+  const [chargePrice, setChargePrice] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!id) return;
-    listingsApi
-      .get(id)
-      .then(setData)
-      .catch(() => setData(null))
+    Promise.all([listingsApi.get(id), offersApi.mySentOffers()])
+      .then(([listing, offers]) => {
+        setData(listing);
+        const accepted = offers.find((offer) => offer.listingId === id && offer.status === 'ACCEPTED');
+        setChargePrice(accepted?.price ?? listing.price);
+      })
+      .catch(() => {
+        setData(null);
+        setChargePrice(null);
+      })
       .finally(() => setLoading(false));
   }, [id]);
 
@@ -39,7 +46,19 @@ export default function Checkout() {
       </SafeAreaView>
     );
   }
-  if (!data) return null;
+  if (!data) {
+    return (
+      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: palette.background }}>
+        <AppHeader back title="Checkout" />
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl }}>
+          <Text style={[type.body, { color: palette.body, textAlign: 'center' }]}>
+            Could not load checkout.
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+  const price = chargePrice ?? data.price;
 
   const pay = async () => {
     if (!stripePublishableKey) {
@@ -97,7 +116,7 @@ export default function Checkout() {
                 Sold by {data.seller?.name ?? data.seller?.username ?? 'a student'}
               </Text>
               <Text style={[type.price, { color: palette.foreground, marginTop: spacing.xs }]}>
-                {formatPrice(data.price)}
+                {formatPrice(price)}
               </Text>
             </View>
           </View>
@@ -106,7 +125,7 @@ export default function Checkout() {
         <View style={{ marginTop: spacing.lg }}>
           <Text style={[type.captionUpper, styles.label]}>BREAKDOWN</Text>
           <Card padded={false}>
-            <Row label="Total" value={formatPrice(data.price)} strong />
+            <Row label="Total" value={formatPrice(price)} strong />
           </Card>
         </View>
 
@@ -119,7 +138,7 @@ export default function Checkout() {
         </View>
 
         <Button
-          label={busy ? 'Preparing…' : `Pay ${formatPrice(data.price)}`}
+          label={busy ? 'Preparing…' : `Pay ${formatPrice(price)}`}
           onPress={pay}
           loading={busy}
           size="lg"

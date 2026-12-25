@@ -91,7 +91,8 @@ export class OffersService {
             await this.chatService.createMessage(
                 clerkUserId,
                 conversation.id,
-                `I have made an offer of $${offer.price} for this item.`
+                `I have made an offer of $${offer.price} for this item.`,
+                listing.id
             );
         } catch (error) {
             console.error('Failed to send offer chat message:', error);
@@ -110,7 +111,10 @@ export class OffersService {
             where: { buyerId: dbUser.id },
             include: {
                 listing: {
-                    include: { images: true }
+                    include: {
+                        images: true,
+                        seller: { select: { id: true, name: true, username: true, clerkUserId: true } }
+                    }
                 }
             },
             orderBy: { createdAt: 'desc' }
