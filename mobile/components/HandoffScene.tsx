@@ -11,6 +11,7 @@ type SceneState = {
   reduced: boolean;
   active: boolean;
   runId: number;
+  onVisibleChange?: (visible: boolean) => void;
 };
 
 function page(reduced: boolean) {
@@ -75,7 +76,7 @@ const paidEl = document.getElementById("paid");
 const ctx = canvas.getContext("2d");
 const grid = document.createElement("canvas");
 const gridCtx = grid.getContext("2d", { willReadFrequently: true });
-const scene = { start: ${reduced ? 'Number.NEGATIVE_INFINITY' : 'Number.POSITIVE_INFINITY'}, verifiedAt: Infinity, typed: "", wrong: false, reduced: ${reduced ? 'true' : 'false'}, gap: GAP.away, runId: 0 };
+const scene = { start: ${reduced ? 'Number.NEGATIVE_INFINITY' : 'Number.POSITIVE_INFINITY'}, verifiedAt: Infinity, typed: "", wrong: false, reduced: ${reduced ? 'true' : 'false'}, active: false, gap: GAP.away, runId: 0 };
 const seller = new Image(); seller.src = ${JSON.stringify(SELLER_SRC)};
 const buyer = new Image(); buyer.src = ${JSON.stringify(BUYER_SRC)};
 let dpr = 1, scale = 1, cell = 8, atlas = grid, noteWidth = 176;
@@ -110,6 +111,7 @@ window.orbitSet = (next) => {
   scene.typed = next.typed || "";
   scene.wrong = !!next.wrong;
   scene.reduced = !!next.reduced;
+  scene.active = !!next.active;
   if (typeof next.runId === "number" && next.runId !== scene.runId) {
     scene.runId = next.runId;
     scene.gap = GAP.away;
@@ -120,7 +122,7 @@ window.orbitSet = (next) => {
     note.classList.remove("show");
   }
   if (scene.reduced) scene.start = Number.NEGATIVE_INFINITY;
-  else if (next.active && scene.start === Number.POSITIVE_INFINITY) scene.start = performance.now();
+  else if (next.active && running && scene.start === Number.POSITIVE_INFINITY) scene.start = performance.now();
   if (next.verified) {
     if (scene.verifiedAt === Infinity) scene.verifiedAt = performance.now();
     note.classList.add("show");
@@ -214,15 +216,24 @@ function frame(now) {
 }
 let raf = 0;
 let running = false;
+let pausedAt = 0;
 window.orbitPlay = (on) => {
   if (on) {
     if (running) return;
+    const now = performance.now();
+    if (pausedAt) {
+      if (scene.start < pausedAt && scene.start > Number.NEGATIVE_INFINITY) scene.start += now - pausedAt;
+      if (scene.verifiedAt < pausedAt) scene.verifiedAt += now - pausedAt;
+      pausedAt = 0;
+    }
     running = true;
-    last = performance.now();
+    if (scene.active && !scene.reduced && scene.start === Number.POSITIVE_INFINITY) scene.start = now;
+    last = now;
     raf = requestAnimationFrame(frame);
   } else {
     running = false;
     cancelAnimationFrame(raf);
+    if (!pausedAt) pausedAt = performance.now();
   }
 };
 frame(performance.now());
@@ -231,7 +242,7 @@ frame(performance.now());
 </html>`;
 }
 
-export function HandoffScene({ typed, verified, wrong, waiting, reduced, active, runId }: SceneState) {
+export function HandoffScene({ typed, verified, wrong, waiting, reduced, active, runId, onVisibleChange }: SceneState) {
   const wrapRef = useRef<View>(null);
   const ref = useRef<WebView>(null);
   const [visible, setVisible] = useState(false);
@@ -263,6 +274,10 @@ export function HandoffScene({ typed, verified, wrong, waiting, reduced, active,
       clearInterval(poll);
     };
   }, []);
+
+  useEffect(() => {
+    onVisibleChange?.(visible);
+  }, [visible, onVisibleChange]);
 
   useEffect(() => {
     push();

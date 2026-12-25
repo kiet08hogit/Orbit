@@ -125,7 +125,9 @@ export function ProductPreview() {
 export function AsciiMeetup({ children }: { children?: React.ReactNode }) {
   const wrapRef = useRef<View>(null);
   const reducedRef = useRef(false);
+  const remainingRef = useRef(1700);
   const [inView, setInView] = useState(false);
+  const [canvasOnScreen, setCanvasOnScreen] = useState(false);
   const [runId, setRunId] = useState(0);
   const [phase, setPhase] = useState<'waiting' | 'ready' | 'verified'>('waiting');
   const [value, setValue] = useState('');
@@ -152,7 +154,11 @@ export function AsciiMeetup({ children }: { children?: React.ReactNode }) {
   }, [inView]);
 
   useEffect(() => {
-    if (!inView) return;
+    remainingRef.current = 1700;
+  }, [runId]);
+
+  useEffect(() => {
+    if (!inView || !canvasOnScreen) return;
     let stopped = false;
     AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
       if (stopped) return;
@@ -163,18 +169,28 @@ export function AsciiMeetup({ children }: { children?: React.ReactNode }) {
       }
     });
     if (!reducedRef.current) {
-      const timer = setTimeout(() => {
+      const wait = remainingRef.current;
+      if (wait <= 0) {
         setPhase((current) => (current === 'waiting' ? 'ready' : current));
-      }, 1700);
+        return () => {
+          stopped = true;
+        };
+      }
+      const started = Date.now();
+      const timer = setTimeout(() => {
+        remainingRef.current = 0;
+        setPhase((current) => (current === 'waiting' ? 'ready' : current));
+      }, wait);
       return () => {
         stopped = true;
         clearTimeout(timer);
+        remainingRef.current = Math.max(0, wait - (Date.now() - started));
       };
     }
     return () => {
       stopped = true;
     };
-  }, [runId, inView]);
+  }, [runId, inView, canvasOnScreen]);
 
   const verified = phase === 'verified';
 
@@ -194,6 +210,7 @@ export function AsciiMeetup({ children }: { children?: React.ReactNode }) {
   const replay = () => {
     setValue('');
     setError(false);
+    remainingRef.current = 1700;
     setPhase(reducedRef.current ? 'ready' : 'waiting');
     setRunId((n) => n + 1);
   };
@@ -216,6 +233,7 @@ export function AsciiMeetup({ children }: { children?: React.ReactNode }) {
           reduced={reduced}
           active={inView}
           runId={runId}
+          onVisibleChange={setCanvasOnScreen}
         />
       </View>
 
