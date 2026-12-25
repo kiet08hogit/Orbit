@@ -88,12 +88,19 @@ export default function NotificationsScreen() {
   };
 
   const open = async (n: AppNotification) => {
-    if (!n.isRead) {
+    const unread = !n.isRead;
+    if (unread) {
       setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, isRead: true } : x)));
-      notificationsApi.markRead(n.id).catch(() => {});
-      syncNotificationBadge().catch(() => {});
     }
     router.push(routeForNotificationLink(n.linkUrl) as never);
+    if (unread) {
+      try {
+        await notificationsApi.markRead(n.id);
+        syncNotificationBadge().catch(() => {});
+      } catch {
+        // ignore
+      }
+    }
   };
 
   return (
