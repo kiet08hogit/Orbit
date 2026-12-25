@@ -61,6 +61,21 @@ export class UsersService {
             });
         }
 
+        let updateData: any = {};
+        if (user.clerkUserId !== clerkUserId) {
+            updateData.clerkUserId = clerkUserId;
+        }
+        if (!user.university && defaultUniversity) {
+            updateData.university = defaultUniversity;
+        }
+        
+        if (Object.keys(updateData).length > 0) {
+            user = await this.prisma.user.update({
+                where: { email },
+                data: updateData,
+            });
+        }
+
         return user;
     }
     async getUserById(id: string, currentUserId?: string) {

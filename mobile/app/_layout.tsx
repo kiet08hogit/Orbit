@@ -125,7 +125,12 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
     checkedRef.current = true;
     usersApi
       .me()
-      .then((me) => setOnboarded(me.onboardingComplete !== false))
+      .then((me) => {
+        setOnboarded(me.onboardingComplete !== false);
+        registerForPushNotifications()
+          .then((token) => (token ? token : registerForPushNotifications()))
+          .catch(() => {});
+      })
       .catch((e: any) => {
         if (e?.response?.status === 409) {
           const message = e.response?.data?.message;

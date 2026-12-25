@@ -175,8 +175,15 @@ function mergeNotifications(
 ): AppNotification[] {
   const byId = new Map(incoming.map((notification) => [notification.id, notification]));
   for (const notification of prev) {
+    const incomingRow = byId.get(notification.id);
+    if (incomingRow) {
+      if (notification.isRead && !incomingRow.isRead) {
+        byId.set(notification.id, { ...incomingRow, isRead: true });
+      }
+      continue;
+    }
     if (filter !== 'ALL' && notification.type !== filter) continue;
-    if (!byId.has(notification.id)) byId.set(notification.id, notification);
+    byId.set(notification.id, notification);
   }
   return [...byId.values()].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
