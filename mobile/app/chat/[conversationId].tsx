@@ -114,12 +114,14 @@ export default function Thread() {
   const send = () => {
     const content = draft.trim();
     if (!content) return;
+    const socket = getSocket();
+    if (!socket || !isSocketReady()) return;
     setDraft('');
     const attachListingId =
       listingIdFromRoute && !messages.some((m) => m.listingId === listingIdFromRoute)
         ? listingIdFromRoute
         : undefined;
-    getSocket()?.emit('send_message', { conversationId: id, content, listingId: attachListingId });
+    socket.emit('send_message', { conversationId: id, content, listingId: attachListingId });
     setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 50);
   };
 
