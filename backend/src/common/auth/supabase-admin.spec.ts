@@ -1,5 +1,13 @@
 import { deleteSupabaseUser, setSupabaseUserBan } from './supabase-admin';
 
+const deleteUser = jest.fn();
+
+jest.mock('@supabase/supabase-js', () => ({
+  createClient: () => ({
+    auth: { admin: { deleteUser, updateUserById: jest.fn() } },
+  }),
+}));
+
 describe('supabase admin helpers', () => {
   const originalUrl = process.env.SUPABASE_URL;
   const originalSecret = process.env.SUPABASE_SECRET_KEY;
@@ -9,6 +17,7 @@ describe('supabase admin helpers', () => {
     process.env.SUPABASE_URL = originalUrl;
     process.env.SUPABASE_SECRET_KEY = originalSecret;
     process.env.SUPABASE_SERVICE_ROLE_KEY = originalServiceRole;
+    deleteUser.mockReset();
   });
 
   it('refuses to delete an auth user when the secret key is missing', async () => {
@@ -25,5 +34,30 @@ describe('supabase admin helpers', () => {
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
 
     await expect(setSupabaseUserBan('user-1', true)).rejects.toThrow('Supabase admin credentials are not configured');
+  });
+
+  it('treats an already-deleted auth user as a successful delete', async () => {
+    process.env.SUPABASE_URL = 'https://example.supabase.co';
+    process.env.SUPABASE_SECRET_KEY = 'secret';
+    deleteUser.mockResolvedValue({ data: { user: null }, error: { code: 'user_not_found', status: 403 } });
+
+    await expect(deleteSupabaseUser('user-1')).resolves.toBeUndefined();
+  });
+
+  it('treats a missing auth user 404 as a successful delete', async () => {
+    process.env.SUPABASE_URL = 'https://example.supabase.co';
+    process.env.SUPABASE_SECRET_KEY = 'secret';
+    deleteUser.mockResolvedValue({ data: { user: null }, error: { status: 404, message: 'User not found' } });
+
+    await expect(deleteSupabaseUser('user-1')).resolves.toBeUndefined();
+  });
+
+  it('still fails auth delete for other admin errors', async () => {
+    process.env.SUPABASE_URL = 'https://example.supabase.co';
+    process.env.SUPABASE_SECRET_KEY = 'secret';
+    const error = { code: 'not_admin', status: 403, message: 'User not allowed' };
+    deleteUser.mockResolvedValue({ data: { user: null }, error });
+
+    await expect(deleteSupabaseUser('user-1')).rejects.toEqual(error);
   });
 });

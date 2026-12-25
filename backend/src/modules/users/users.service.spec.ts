@@ -208,7 +208,6 @@ describe('UsersService', () => {
         where: { id: 'user-1' },
         data: expect.objectContaining({
           email: 'deleted-user-1@deleted.invalid',
-          clerkUserId: 'deleted-user-1',
           name: 'Deleted user',
           username: null,
           stripeAccountId: null,
@@ -216,6 +215,7 @@ describe('UsersService', () => {
           isBanned: true,
         }),
       });
+      expect(prisma.user.update.mock.calls[0][0].data.clerkUserId).toBeUndefined();
     });
   });
 });
@@ -251,11 +251,11 @@ describe('account and verification', () => {
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: 'user-1' },
       data: expect.objectContaining({
-        clerkUserId: 'deleted-user-1',
         email: 'deleted-user-1@deleted.invalid',
         name: 'Deleted user',
       }),
     });
+    expect(prisma.user.update.mock.calls[0][0].data.clerkUserId).toBeUndefined();
   });
 
   it('rejects an edu code that is missing or the wrong length', async () => {

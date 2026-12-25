@@ -46,4 +46,11 @@ describe('UsersController deleteMe', () => {
     await expect(controller.deleteMe(req)).rejects.toThrow('Supabase admin credentials are not configured');
     expect(usersService.deleteUserByClerkId).not.toHaveBeenCalled();
   });
+
+  it('anonymizes RDS after Auth delete reports the user is already gone', async () => {
+    mockDeleteAuth.mockResolvedValue(undefined);
+
+    await expect(controller.deleteMe(req)).resolves.toEqual({ success: true });
+    expect(usersService.deleteUserByClerkId).toHaveBeenCalledWith('supabase-uuid');
+  });
 });

@@ -91,4 +91,17 @@ describe('ClerkAuthGuard', () => {
     });
     expect(request.user).toBeUndefined();
   });
+
+  it('forbids a deleted account whose original auth subject is still banned', async () => {
+    mockVerify.mockResolvedValue({ sub: 'deleted-subject', email: 'student@uni.edu' });
+    prisma.user.findUnique.mockResolvedValue({ isBanned: true });
+    const { context, request } = contextFor({ authorization: 'Bearer leftover' });
+
+    await expect(guard.canActivate(context)).rejects.toThrow(ForbiddenException);
+    expect(prisma.user.findUnique).toHaveBeenCalledWith({
+      where: { clerkUserId: 'deleted-subject' },
+      select: { isBanned: true },
+    });
+    expect(request.user).toBeUndefined();
+  });
 });

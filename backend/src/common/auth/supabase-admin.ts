@@ -28,10 +28,14 @@ function requireSupabaseAdmin(): SupabaseClient {
     return admin;
 }
 
+function isAlreadyDeletedAuthUser(error: { code?: string; status?: number } | null) {
+    return error?.code === 'user_not_found' || error?.status === 404;
+}
+
 export async function deleteSupabaseUser(userId: string) {
     const admin = requireSupabaseAdmin();
     const { error } = await admin.auth.admin.deleteUser(userId);
-    if (error) {
+    if (error && !isAlreadyDeletedAuthUser(error)) {
         throw error;
     }
 }

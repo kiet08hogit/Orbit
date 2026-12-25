@@ -268,7 +268,6 @@ export class UsersService {
         return this.prisma.user.update({
             where: { id: user.id },
             data: {
-                clerkUserId: `deleted-${user.id}`,
                 email: `deleted-${user.id}@deleted.invalid`,
                 name: 'Deleted user',
                 username: null,
