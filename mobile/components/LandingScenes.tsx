@@ -158,7 +158,9 @@ export function AsciiMeetup({ children }: { children?: React.ReactNode }) {
       if (stopped) return;
       reducedRef.current = enabled;
       setReduced(enabled);
-      setPhase((current) => (current === 'waiting' ? 'ready' : current));
+      if (enabled) {
+        setPhase((current) => (current === 'waiting' ? 'ready' : current));
+      }
     });
     if (!reducedRef.current) {
       const timer = setTimeout(() => {
