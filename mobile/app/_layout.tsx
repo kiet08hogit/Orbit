@@ -7,6 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts as useInter, Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from '@expo-google-fonts/inter';
 import { useFonts as useMono, JetBrainsMono_400Regular, JetBrainsMono_500Medium } from '@expo-google-fonts/jetbrains-mono';
+import { useFonts as useSerif } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { ClerkProvider, ClerkLoaded, useAuth } from '@clerk/clerk-expo';
 import { StripeProvider } from '@stripe/stripe-react-native';
@@ -134,14 +135,17 @@ export default function RootLayout() {
     JetBrainsMono_400Regular,
     JetBrainsMono_500Medium,
   });
+  const [serifReady] = useSerif({
+    InstrumentSerifItalic: require('../assets/fonts/InstrumentSerif-Italic.ttf'),
+  });
 
   useEffect(() => {
-    if (interReady && monoReady) {
+    if (interReady && monoReady && serifReady) {
       SplashScreen.hideAsync().catch(() => {});
     }
-  }, [interReady, monoReady]);
+  }, [interReady, monoReady, serifReady]);
 
-  if (!interReady || !monoReady) return null;
+  if (!interReady || !monoReady || !serifReady) return null;
 
   if (!clerkPublishableKey) {
     return (

@@ -1,78 +1,42 @@
-import React, { useState } from 'react';
-import { LayoutAnimation, Platform, Pressable, StyleSheet, Text, UIManager, View } from 'react-native';
-import { ChevronDown } from 'lucide-react-native';
-import { palette, spacing, type } from '@/theme';
-import { Screen, AppHeader, Divider } from '@/components/ui';
-
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
+import React from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { fontFamily, palette, spacing } from '@/theme';
+import { Screen, AppHeader } from '@/components/ui';
 
 const FAQ = [
   {
-    q: 'Who can see my listings?',
-    a: 'Only verified students on your campus. We use your school email through Clerk to gate access — outside accounts never see what you post.',
+    q: 'Is the platform free?',
+    a: 'Yes, it is completely free for all verified students to browse and list items. We want to keep money in the campus community.',
   },
   {
-    q: 'How does the protected payment work?',
-    a: 'Orbit holds the payment via Stripe Connect until the buyer confirms pickup. If something’s wrong, they have 24 hours to flag — funds release otherwise.',
+    q: 'How does it work?',
+    a: 'You sign up with your university email, browse local listings or swipe through matches, and purchase items using our secure payment system. Then, you meet up on campus and exchange the Meetup Code to finalize the transaction.',
   },
   {
-    q: 'Can I sell digital things or services?',
-    a: 'Right now Orbit is for physical, campus-pickup items. We’re testing services (tutoring, rides) on a few campuses.',
+    q: "What if I don't have a .edu email?",
+    a: 'To maintain a secure and exclusive student environment, an active university email is strictly required. This ensures every user is a real student from your campus.',
   },
   {
-    q: 'What happens to listings that don’t sell?',
-    a: 'They stay live for 30 days, then archive automatically. You can re-list with one tap from your profile.',
-  },
-  {
-    q: 'Is Orbit free?',
-    a: 'Free to list and free to message. We take a 3% cut only on protected payments — direct trades never cost anything.',
+    q: 'How do payments work?',
+    a: 'We offer two payment methods to fit your needs. Direct Payment: You arrange payment entirely on your own (cash, Zelle, Venmo) when you meet the seller. Secure Payment: Handled seamlessly inside Orbit via Stripe. Your funds are held securely until you meet up and exchange a unique Meetup Code, protecting both the buyer and seller.',
   },
 ];
 
 export default function FAQs() {
-  const [open, setOpen] = useState<number | null>(0);
-  const toggle = (i: number) => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setOpen((cur) => (cur === i ? null : i));
-  };
-
   return (
     <Screen scroll padded={false}>
       <AppHeader back title="FAQs" />
       <View style={styles.body}>
-        <Text style={[type.displayLg, { color: palette.foreground, marginBottom: spacing.xs }]}>
-          Questions, answered briefly.
+        <Text style={styles.h1}>Features & FAQs</Text>
+        <Text style={styles.lede}>
+          Everything you need to know about buying, selling, and swapping on Orbit safely.
         </Text>
-        <Text style={[type.bodyLg, { color: palette.body, marginBottom: spacing.xl }]}>
-          Still stuck? Open a chat from your profile and we’ll respond same-day.
-        </Text>
-
-        {FAQ.map((item, i) => (
-          <React.Fragment key={item.q}>
-            <Pressable
-              onPress={() => toggle(i)}
-              style={styles.row}
-              accessibilityRole="button"
-              accessibilityLabel={item.q}
-              accessibilityState={{ expanded: open === i }}
-            >
-              <Text style={[type.titleMd, { color: palette.foreground, flex: 1 }]}>{item.q}</Text>
-              <ChevronDown
-                color={palette.muted}
-                size={18}
-                strokeWidth={1.6}
-                style={{ transform: [{ rotate: open === i ? '180deg' : '0deg' }] }}
-              />
-            </Pressable>
-            {open === i ? (
-              <Text style={[type.body, { color: palette.body, marginBottom: spacing.lg }]}>
-                {item.a}
-              </Text>
-            ) : null}
-            <Divider strength="soft" />
-          </React.Fragment>
+        <Text style={styles.h2}>Frequently Asked Questions</Text>
+        {FAQ.map((item) => (
+          <View key={item.q} style={styles.card}>
+            <Text style={styles.q}>{item.q}</Text>
+            <Text style={styles.a}>{item.a}</Text>
+          </View>
         ))}
       </View>
     </Screen>
@@ -82,12 +46,51 @@ export default function FAQs() {
 const styles = StyleSheet.create({
   body: {
     paddingHorizontal: spacing.base,
-    paddingTop: spacing.lg,
+    paddingTop: spacing.xl,
     paddingBottom: spacing.xxl,
+    gap: spacing.base,
   },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: spacing.base,
+  h1: {
+    fontFamily: fontFamily.bodySemi,
+    fontSize: 40,
+    lineHeight: 43,
+    letterSpacing: -1.4,
+    color: palette.foreground,
+  },
+  lede: {
+    fontFamily: fontFamily.body,
+    fontSize: 21,
+    lineHeight: 24,
+    letterSpacing: -0.3,
+    color: palette.foreground,
+    marginBottom: spacing.lg,
+  },
+  h2: {
+    fontFamily: fontFamily.bodySemi,
+    fontSize: 28,
+    lineHeight: 32,
+    letterSpacing: -0.8,
+    color: palette.foreground,
+    marginBottom: spacing.xs,
+  },
+  card: {
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.card,
+    padding: spacing.lg,
+  },
+  q: {
+    fontFamily: fontFamily.bodySemi,
+    fontSize: 21,
+    lineHeight: 26,
+    color: palette.foreground,
+    marginBottom: 8,
+  },
+  a: {
+    fontFamily: fontFamily.body,
+    fontSize: 17,
+    lineHeight: 25,
+    color: palette.body,
   },
 });
