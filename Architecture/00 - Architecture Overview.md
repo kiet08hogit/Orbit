@@ -43,8 +43,7 @@ The system contains:
   - WebSocket connections for real-time chat
 
 ### Authentication
-- Clerk for user sign-in and session management
-- Backend verifies Clerk JWTs
+- See `04 - Auth.md`
 - Users must have a valid university email
 
 ### Database
@@ -77,7 +76,7 @@ General application flow:
 1. User opens Orbit in the browser
 2. Frontend loads from Azure Static Web Apps
 3. Frontend sends REST or WebSocket requests to backend
-4. Backend verifies the user through Clerk JWT validation
+4. Backend verifies the user through Supabase JWT validation
 5. Backend executes business logic
 6. Data is read from or written to PostgreSQL
 7. Images are stored in Azure Blob Storage when needed

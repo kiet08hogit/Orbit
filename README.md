@@ -200,6 +200,7 @@ flowchart TD
     Auth -->|"yes"| Verify["Verify Supabase JWT<br/>require .edu"]
     Verify -->|"invalid"| R401["401 Unauthorized"]
     Verify -->|"non-.edu email"| R403["403 Forbidden"]
+    Verify -->|"banned"| R403
     Verify -->|"ok"| Attach["Attach req.user<br/>clerkUserId + email"]
 
     Attach --> Cache{"CacheInterceptor<br/>on this route?"}
@@ -406,12 +407,15 @@ sequenceDiagram
     FE->>API: GET /users/me (Bearer JWT)
     API->>A: Verify JWT via JWKS
     API->>API: Reject if email is not .edu (403)
-    API->>DB: Upsert local user by clerkUserId
-    DB-->>API: User row
+    API->>API: Reject if the RDS user is banned (403)
+    API->>DB: Find or create local user by clerkUserId
+    DB-->>API: User row or 409 if the email already belongs to another Orbit account
     API-->>FE: Profile
 ```
 
-Account deletion anonymizes the matching Postgres user instead of deleting the row and keeps that user's listings, posts, and messages. The handler rewrites `clerkUserId`, `email`, `name`, `username`, `bio`, `avatarUrl`, and the Stripe account fields. The Supabase Auth user is then removed with the backend secret key.
+Existing Clerk accounts are not migrated. `GET /users/me` looks up the Supabase UUID in `clerkUserId`. If that email already belongs to a different Orbit row, the API returns 409 and does not attach the old listings, chats, or payments.
+
+Account deletion removes the Supabase Auth user with the backend secret key first. If that Auth delete fails, the RDS row stays unchanged. After Auth is gone, Orbit anonymizes the matching Postgres user instead of deleting the row and keeps that user's listings, posts, and messages. The handler keeps `clerkUserId` so a still-valid access token cannot create a new row, and rewrites `email`, `name`, `username`, `bio`, `avatarUrl`, and the Stripe account fields.
 
 Supabase Auth is the sign-in provider on web, Expo, and NestJS.
 The NestJS API verifies the Supabase access token and still rejects non-`.edu` emails.
@@ -680,14 +684,14 @@ All routes are served from the backend root (`http://localhost:3000` in developm
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/users/me` 🔒 | Fetch or create the caller's profile |
+| `GET` | `/users/me` 🔒 | Fetch or create the caller's profile; 409 if the email already belongs to another Orbit account |
 | `PATCH` | `/users/me` 🔒 | Update profile and preference fields; rejects unknown or privileged fields and duplicate usernames |
 | `GET` | `/users/search?q=` 🔒 | Search students |
 | `GET` | `/users/:id` 🔒 | Public profile |
 | `GET` | `/users/:id/followers` · `/following` 🔒 | Follow graph |
 | `POST` | `/users/:id/follow` 🔒 | Toggle follow |
 | `POST` | `/users/verify-edu/send` · `/verify` 🔒 | Send and check a 6-digit `.edu` verification code |
-| `DELETE` | `/users/me` | Delete the signed-in Auth account and anonymize the local row |
+| `DELETE` | `/users/me` | Delete the signed-in Auth account first, then anonymize the local row |
 | `POST` | `/webhooks/supabase` | Supabase Auth user sync |
 | `GET` | `/health` | Liveness probe |
 

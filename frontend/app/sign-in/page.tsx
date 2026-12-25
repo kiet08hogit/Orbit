@@ -1,8 +1,8 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createClient } from "@/utils/supabase/client";
@@ -10,17 +10,15 @@ import { isEduEmail } from "@/lib/edu";
 
 export default function SignInPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(
+    searchParams.get("error") === "confirmation"
+      ? "That confirmation link is invalid or expired. Sign in, or create the account again."
+      : "",
+  );
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("error") === "confirmation") {
-      setError("That confirmation link is invalid or expired. Sign in, or create the account again.");
-    }
-  }, []);
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();

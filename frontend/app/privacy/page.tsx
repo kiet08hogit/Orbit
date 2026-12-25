@@ -48,7 +48,7 @@ const SECTIONS = [
     body: [
       "Account, listing, chat, offer, and transaction records stay until you delete your account or the record is no longer needed to run a sale, resolve a dispute, or meet a legal requirement.",
       "Meetup codes expire after 24 hours.",
-      "When you delete your account, Orbit anonymizes the user record: the account id and email are replaced, profile fields are cleared, and verification codes are deleted.",
+      "When you delete your account, Orbit anonymizes the user record: the email is replaced, profile fields are cleared, and verification codes are deleted.",
     ],
   },
   {

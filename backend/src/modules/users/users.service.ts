@@ -12,7 +12,7 @@ export class UsersService {
         private notificationsService: NotificationsService
     ) { }
 
-    // This function finds a user, or creates one if they don't exist yet!
+    // Find the row for this auth subject, or create one. A reused email is refused and is never relinked.
     async syncUser(clerkUserId: string, email: string) {
         let user = await this.prisma.user.findUnique({
             where: { clerkUserId },
