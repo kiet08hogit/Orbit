@@ -23,13 +23,16 @@ export default function Checkout() {
 
   useEffect(() => {
     if (!id) return;
-    Promise.all([listingsApi.get(id), offersApi.mySentOffers().catch(() => [])])
+    Promise.all([listingsApi.get(id), offersApi.mySentOffers()])
       .then(([listing, offers]) => {
         setData(listing);
         const accepted = offers.find((offer) => offer.listingId === id && offer.status === 'ACCEPTED');
         setChargePrice(accepted?.price ?? listing.price);
       })
-      .catch(() => setData(null))
+      .catch(() => {
+        setData(null);
+        setChargePrice(null);
+      })
       .finally(() => setLoading(false));
   }, [id]);
 
@@ -43,7 +46,18 @@ export default function Checkout() {
       </SafeAreaView>
     );
   }
-  if (!data) return null;
+  if (!data) {
+    return (
+      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: palette.background }}>
+        <AppHeader back title="Checkout" />
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl }}>
+          <Text style={[type.body, { color: palette.body, textAlign: 'center' }]}>
+            Could not load checkout.
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
   const price = chargePrice ?? data.price;
 
   const pay = async () => {

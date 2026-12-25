@@ -55,7 +55,6 @@ const SECTIONS = [
     title: "Your choices",
     body: [
       "You can edit profile and notification settings in the app.",
-      "You can delete your account from the signed-in web experience.",
       "Questions about this policy can be sent through the Orbit account you used to join, or through the public site at https://shopwithorbit.vercel.app.",
     ],
   },

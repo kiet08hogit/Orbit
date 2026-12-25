@@ -127,6 +127,8 @@ export class ChatService {
                         id: true,
                         title: true,
                         price: true,
+                        sellerId: true,
+                        seller: { select: { clerkUserId: true } },
                         images: { take: 1 }
                     }
                 }
@@ -169,6 +171,8 @@ export class ChatService {
                         id: true,
                         title: true,
                         price: true,
+                        sellerId: true,
+                        seller: { select: { clerkUserId: true } },
                         images: { take: 1 }
                     }
                 },

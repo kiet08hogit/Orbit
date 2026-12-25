@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Modal, View, Text, StyleSheet, Pressable, FlatList, ActivityIndicator, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
+import { Modal, View, Text, StyleSheet, Pressable, FlatList, ActivityIndicator, TextInput, KeyboardAvoidingView, Platform, Alert } from 'react-native';
 import { Image } from 'expo-image';
 import { X, AlertTriangle } from 'lucide-react-native';
 import { palette, radius, spacing, type } from '@/theme';
@@ -70,7 +70,7 @@ export function SellerVerificationModal({ visible, onClose, buyerId }: SellerVer
       await transactionsApi.startMeetup(listingId, buyerId);
       await fetchTransactions();
     } catch (e) {
-      console.warn('Failed to start meetup', e);
+      Alert.alert('Could not start meetup', e instanceof Error ? e.message : 'Try again.');
     } finally {
       setActionLoading((prev) => ({ ...prev, [transactionId]: false }));
     }

@@ -102,7 +102,7 @@ export default function ListingDetail() {
     setBusy(true);
     try {
       const conversation = await chatApi.startConversation(data.seller.clerkUserId);
-      router.push(`/chat/${conversation.id}` as any);
+      router.push(`/chat/${conversation.id}?listingId=${data.id}` as any);
     } catch (e) {
       Alert.alert('Could not start chat', e instanceof Error ? e.message : 'Try again.');
     } finally {
