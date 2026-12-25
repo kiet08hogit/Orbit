@@ -19,19 +19,19 @@ export class ExpoPushService {
             data: Record<string, unknown>;
         },
     ) {
-        const tokens = await this.tokens.list(userId);
-        if (tokens.length === 0) return;
-
-        const messages = tokens.map((to) => ({
-            to,
-            sound: 'default',
-            title: payload.title,
-            body: payload.body ?? '',
-            badge: payload.badge,
-            data: payload.data,
-        }));
-
         try {
+            const tokens = await this.tokens.list(userId);
+            if (tokens.length === 0) return;
+
+            const messages = tokens.map((to) => ({
+                to,
+                sound: 'default',
+                title: payload.title,
+                body: payload.body ?? '',
+                badge: payload.badge,
+                data: payload.data,
+            }));
+
             const response = await fetch('https://exp.host/--/api/v2/push/send', {
                 method: 'POST',
                 headers: {

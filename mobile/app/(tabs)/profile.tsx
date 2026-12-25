@@ -20,6 +20,7 @@ import { ListingCard } from '@/components/ListingCard';
 import { listingsApi, paymentsApi, reviewsApi, usersApi, getImageUrl } from '@/lib/api';
 import { completeStripeConnectOnboarding } from '@/lib/stripeConnect';
 import { disconnectSocket } from '@/lib/socket';
+import { unregisterPushNotifications } from '@/lib/push';
 import type { Listing, ReviewsResponse, User } from '@/lib/types';
 
 export default function ProfileTab() {
@@ -286,6 +287,7 @@ export default function ProfileTab() {
             destructive
             onPress={async () => {
               try {
+                await unregisterPushNotifications();
                 disconnectSocket();
                 await signOut();
               } catch {}

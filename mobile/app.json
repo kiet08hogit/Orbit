@@ -54,7 +54,10 @@
       "typedRoutes": true
     },
     "extra": {
-      "apiUrl": "http://127.0.0.1:3000"
+      "apiUrl": "http://127.0.0.1:3000",
+      "eas": {
+        "projectId": "f32b2f5e-4b0b-4732-8854-c5e94903de75"
+      }
     }
   }
 }

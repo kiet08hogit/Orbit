@@ -41,12 +41,9 @@ describe('PushTokenStore', () => {
     await expect(store.list(userB)).resolves.toEqual([token]);
   });
 
-  it('removes a token only for the owning user', async () => {
+  it('removes a device token from the owning user', async () => {
     await store.save(userB, token);
-    await store.remove(userA, token);
-    await expect(store.list(userB)).resolves.toEqual([token]);
-
-    await store.remove(userB, token);
+    await store.removeToken(token);
     await expect(store.list(userB)).resolves.toEqual([]);
   });
 });

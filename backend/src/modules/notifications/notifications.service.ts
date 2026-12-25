@@ -70,10 +70,8 @@ export class NotificationsService {
     return { success: true };
   }
 
-  async unregisterPushToken(clerkUserId: string, token: string) {
-    const user = await this.prisma.user.findUnique({ where: { clerkUserId } });
-    if (!user) throw new NotFoundException('User not found');
-    await this.pushTokens.remove(user.id, token);
+  async unregisterPushToken(token: string) {
+    await this.pushTokens.removeToken(token);
     return { success: true };
   }
 

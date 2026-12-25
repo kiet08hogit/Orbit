@@ -60,4 +60,17 @@ describe('ExpoPushService', () => {
 
     expect(tokens.removeToken).toHaveBeenCalledWith('ExponentPushToken[dead]');
   });
+
+  it('does not throw when Redis token lookup fails', async () => {
+    tokens.list.mockRejectedValue(new Error('redis down'));
+
+    await expect(service.sendToUser('user-2', {
+      title: 'New message from Ada',
+      body: 'Hello',
+      badge: 1,
+      data: { linkUrl: '/chat/convo-1' },
+    })).resolves.toBeUndefined();
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
