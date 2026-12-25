@@ -14,6 +14,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { MiniChatWidget } from "@/components/MiniChatWidget";
 import { ClerkThemeProvider } from "@/components/ClerkThemeProvider";
+import { INTRO_SCRIPT } from "@/lib/intro-script";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
 const jetbrainsMono = JetBrains_Mono({
@@ -47,7 +48,8 @@ export default async function RootLayout({
       )}
       suppressHydrationWarning
     >
-      <body className="h-full bg-background dark:bg-card text-[17px] text-foreground antialiased selection:bg-primary selection:text-primary-foreground">
+      <body className="min-h-full bg-background dark:bg-card text-[17px] text-foreground antialiased selection:bg-primary selection:text-primary-foreground">
+        <script dangerouslySetInnerHTML={{ __html: INTRO_SCRIPT }} />
         <ClerkThemeProvider>
           <ThemeProvider
             attribute="class"
@@ -55,6 +57,12 @@ export default async function RootLayout({
             enableSystem
             disableTransitionOnChange
           >
+            {/* After next-themes, so a saved light theme does not flash on the landing page. */}
+            <script
+              dangerouslySetInnerHTML={{
+                __html: 'if(location.pathname==="/")document.documentElement.classList.add("dark")',
+              }}
+            />
             <GlobalNav navActions={<NavActions />} />
 
             {/* Bottom Row: Categories and Links */}

@@ -207,3 +207,81 @@
     @apply font-sans;
   }
 }
+
+/* First-visit intro: the facets of the mark gather while the arrow orbits and lands. */
+.orbit-intro {
+  display: none;
+}
+html[data-intro] .orbit-intro {
+  display: grid;
+  /* Uncovers the page if the script that ends the intro never runs. */
+  animation: orbit-intro-failsafe 0s 7s forwards;
+}
+html[data-intro]:has(.orbit-intro) .orbit-nav-mark {
+  opacity: 0;
+  animation: orbit-nav-mark-failsafe 0s 7s forwards;
+}
+.orbit-facet {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: orbit-facet 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.orbit-spin {
+  transform-origin: 401px 397px;
+  animation: orbit-spin 1.55s cubic-bezier(0.35, 0.1, 0.2, 1) both;
+}
+.orbit-land {
+  transform-origin: 401px 397px;
+  animation: orbit-land 1.55s both;
+}
+.orbit-trail {
+  animation: orbit-trail 1.55s both;
+}
+@keyframes orbit-intro-failsafe {
+  to {
+    visibility: hidden;
+  }
+}
+@keyframes orbit-nav-mark-failsafe {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes orbit-facet {
+  from {
+    opacity: 0;
+    transform: translate(var(--x), var(--y)) rotate(70deg) scale(0.5);
+  }
+}
+@keyframes orbit-spin {
+  from {
+    transform: rotate(-450deg);
+  }
+}
+@keyframes orbit-land {
+  0% {
+    opacity: 0;
+    transform: translateY(-310px) rotate(45deg) scale(0.4);
+  }
+  12% {
+    opacity: 1;
+  }
+  38% {
+    transform: translateY(-310px) rotate(45deg) scale(0.4);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.15, 1);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes orbit-trail {
+  0%,
+  60%,
+  100% {
+    opacity: 0;
+  }
+  15%,
+  38% {
+    opacity: 1;
+  }
+}
