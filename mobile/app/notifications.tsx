@@ -8,7 +8,9 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { routeForNotificationLink } from '@/lib/notification-link';
+import { syncNotificationBadge } from '@/lib/push';
 import { palette, spacing, type } from '@/theme';
 import { Screen, AppHeader, Avatar, EmptyState, Pill } from '@/components/ui';
 import { notificationsApi, getImageUrl } from '@/lib/api';
@@ -27,6 +29,7 @@ const FILTERS = [
 ];
 
 export default function NotificationsScreen() {
+  const router = useRouter();
   const [items, setItems] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('ALL');
@@ -59,6 +62,7 @@ export default function NotificationsScreen() {
     try {
       await notificationsApi.markAllRead();
       setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      syncNotificationBadge().catch(() => {});
     } catch {
       // ignore
     }
@@ -68,7 +72,9 @@ export default function NotificationsScreen() {
     if (!n.isRead) {
       setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, isRead: true } : x)));
       notificationsApi.markRead(n.id).catch(() => {});
+      syncNotificationBadge().catch(() => {});
     }
+    router.push(routeForNotificationLink(n.linkUrl) as never);
   };
 
   return (

@@ -229,6 +229,10 @@ export const notificationsApi = {
     (await api.get('/notifications/unread-count')).data,
   markRead: async (id: string) => api.patch(`/notifications/${id}/read`),
   markAllRead: async () => api.patch('/notifications/read-all'),
+  registerPushToken: async (token: string) =>
+    (await api.post('/notifications/push-token', { token })).data,
+  unregisterPushToken: async (token: string) =>
+    api.delete('/notifications/push-token', { data: { token } }),
 };
 
 // ───────────────── Reports ─────────────────

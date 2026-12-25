@@ -79,10 +79,22 @@ export default function Thread() {
       setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
       socket.emit('mark_read', { conversationId: id });
     };
+    const onImages = (msg: Message) => {
+      if (msg.conversationId !== id) return;
+      setMessages((prev) => {
+        const idx = prev.findIndex((m) => m.id === msg.id);
+        if (idx === -1) return [...prev, msg];
+        const next = [...prev];
+        next[idx] = msg;
+        return next;
+      });
+    };
     socket.on('receive_message', onMessage);
+    socket.on('message_images_uploaded', onImages);
     socket.emit('mark_read', { conversationId: id });
     return () => {
       socket.off('receive_message', onMessage);
+      socket.off('message_images_uploaded', onImages);
     };
   }, [id]);
 

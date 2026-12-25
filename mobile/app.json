@@ -14,7 +14,10 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.orbit.mobile"
+      "bundleIdentifier": "com.orbit.mobile",
+      "infoPlist": {
+        "UIBackgroundModes": ["remote-notification"]
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -38,6 +41,7 @@
       ],
       "expo-font",
       "expo-secure-store",
+      "expo-notifications",
       [
         "expo-image-picker",
         {

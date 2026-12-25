@@ -6,16 +6,18 @@ import { ListingStatus, OfferStatus } from '@prisma/client';
 import { OffersService } from './offers.service';
 import { PrismaService } from '../../database/prisma.service';
 import { ChatService } from '../chat/chat.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { CreateOfferDto } from './dto/create-offer.dto';
 
 describe('OffersService', () => {
   let service: OffersService;
   let prisma: any;
   let chatService: any;
+  let notificationsService: { createNotification: jest.Mock };
 
   const buyer = { id: 'buyer-db', clerkUserId: 'buyer-clerk' };
   const seller = { id: 'seller-db', clerkUserId: 'seller-clerk' };
-  const listing = { id: 'listing-1', sellerId: seller.id, price: 100, status: ListingStatus.ACTIVE };
+  const listing = { id: 'listing-1', sellerId: seller.id, price: 100, status: ListingStatus.ACTIVE, title: 'Desk lamp' };
   const pendingOffer = {
     id: 'offer-1',
     buyerId: buyer.id,
@@ -32,6 +34,7 @@ describe('OffersService', () => {
       offer: {
         findFirst: jest.fn(),
         findUnique: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
         create: jest.fn(),
         update: jest.fn(),
       },
@@ -40,12 +43,14 @@ describe('OffersService', () => {
       tx,
     };
     const mockChatService = { createMessage: jest.fn() };
+    notificationsService = { createNotification: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         OffersService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: ChatService, useValue: mockChatService },
+        { provide: NotificationsService, useValue: notificationsService },
       ],
     }).compile();
 
@@ -118,13 +123,13 @@ describe('OffersService', () => {
       prisma.user.findUnique.mockResolvedValue(buyer);
       prisma.listing.findUnique.mockResolvedValue(listing);
       prisma.offer.findFirst.mockResolvedValue(null);
-      prisma.offer.create.mockResolvedValue({ id: 'offer-2', price: 80 });
+      prisma.offer.create.mockResolvedValue({ id: 'offer-2', price: 80, listing: { title: listing.title, sellerId: seller.id } });
       prisma.conversation.findFirst.mockResolvedValue(null);
       prisma.conversation.create.mockResolvedValue({ id: 'conv-1' });
 
       const result = await service.createOffer(buyer.clerkUserId, { listingId: listing.id, price: 80 });
 
-      expect(result).toEqual({ id: 'offer-2', price: 80 });
+      expect(result).toEqual({ id: 'offer-2', price: 80, listing: { title: listing.title, sellerId: seller.id } });
       expect(prisma.offer.create).toHaveBeenCalledWith(expect.objectContaining({
         data: { price: 80, listingId: listing.id, buyerId: buyer.id, status: OfferStatus.PENDING },
       }));
@@ -147,8 +152,14 @@ describe('OffersService', () => {
         },
       });
       expect(chatService.createMessage).toHaveBeenCalledWith(
-        buyer.clerkUserId, 'conv-1', 'I have made an offer of $80 for this item.', listing.id,
+        buyer.clerkUserId, 'conv-1', 'I have made an offer of $80 for this item.', listing.id, undefined, { notify: false },
       );
+      expect(notificationsService.createNotification).toHaveBeenCalledWith(expect.objectContaining({
+        userId: seller.id,
+        type: 'OFFER',
+        listingId: listing.id,
+        linkUrl: '/offers',
+      }));
       expect(prisma.conversation.findFirst).toHaveBeenCalledWith({
         where: {
           AND: [
@@ -188,7 +199,7 @@ describe('OffersService', () => {
       });
       expect(prisma.conversation.create).not.toHaveBeenCalled();
       expect(chatService.createMessage).toHaveBeenCalledWith(
-        buyer.clerkUserId, 'conv-existing', 'I have made an offer of $80 for this item.', listing.id,
+        buyer.clerkUserId, 'conv-existing', 'I have made an offer of $80 for this item.', listing.id, undefined, { notify: false },
       );
     });
 
@@ -202,6 +213,7 @@ describe('OffersService', () => {
 
       await expect(service.createOffer(buyer.clerkUserId, { listingId: listing.id, price: 80 }))
         .resolves.toEqual({ id: 'offer-2', price: 80 });
+      expect(notificationsService.createNotification).toHaveBeenCalled();
       expect(prisma.conversation.create).not.toHaveBeenCalled();
     });
   });
@@ -243,6 +255,12 @@ describe('OffersService', () => {
         where: { listingId: listing.id, status: OfferStatus.PENDING, id: { not: pendingOffer.id } },
         data: { status: OfferStatus.REJECTED },
       });
+      expect(notificationsService.createNotification).toHaveBeenCalledWith(expect.objectContaining({
+        userId: buyer.id,
+        type: 'OFFER',
+        title: 'Offer accepted',
+        linkUrl: `/listings/${listing.id}`,
+      }));
     });
   });
 
@@ -261,6 +279,11 @@ describe('OffersService', () => {
 
       const result = await service.rejectOffer(seller.clerkUserId, pendingOffer.id);
       expect(result.status).toBe(OfferStatus.REJECTED);
+      expect(notificationsService.createNotification).toHaveBeenCalledWith(expect.objectContaining({
+        userId: buyer.id,
+        type: 'OFFER',
+        title: 'Offer declined',
+      }));
     });
 
     it('does not reject an already accepted offer', async () => {
@@ -281,7 +304,7 @@ describe('OffersService', () => {
 
     it('cancels a pending offer', async () => {
       prisma.user.findUnique.mockResolvedValue(buyer);
-      prisma.offer.findUnique.mockResolvedValue(pendingOffer);
+      prisma.offer.findUnique.mockResolvedValue({ ...pendingOffer, listing });
       prisma.offer.update.mockResolvedValue({ ...pendingOffer, status: OfferStatus.CANCELLED });
 
       const result = await service.cancelOffer(buyer.clerkUserId, pendingOffer.id);

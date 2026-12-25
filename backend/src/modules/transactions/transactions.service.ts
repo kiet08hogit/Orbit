@@ -352,6 +352,16 @@ export class TransactionsService {
             message: "Seller requested meetup verification. Only share this code when you are physically meeting the seller."
         });
 
+        await this.notificationsService.createNotification({
+            userId: buyer.id,
+            type: 'PURCHASE',
+            title: 'Meetup started',
+            content: `${seller.name || seller.username || 'The seller'} started the meetup for ${listing.title}. Open Orbit to view your code.`,
+            actorId: seller.id,
+            listingId: listing.id,
+            linkUrl: '/purchase-history',
+        });
+
         return { message: "Verification code sent to the buyer in the app." };
     }
 
@@ -550,7 +560,7 @@ export class TransactionsService {
 
         const transaction = await this.prisma.transaction.findUnique({ 
             where: { id: transactionId },
-            include: { buyer: true }
+            include: { buyer: true, listing: true }
         });
         if (!transaction) throw new NotFoundException('Transaction not found');
         if (transaction.sellerId !== seller.id) throw new ForbiddenException('Only the seller can propose a meetup.');
@@ -581,6 +591,16 @@ export class TransactionsService {
             time
         });
 
+        await this.notificationsService.createNotification({
+            userId: transaction.buyerId,
+            type: 'PURCHASE',
+            title: 'Meetup proposed',
+            content: `${seller.name || seller.username || 'The seller'} proposed meeting at ${location} for ${transaction.listing?.title || 'your item'}`,
+            actorId: seller.id,
+            listingId: transaction.listingId,
+            linkUrl: '/purchase-history',
+        });
+
         return this.forViewer(updated, seller.id);
     }
 
@@ -590,7 +610,7 @@ export class TransactionsService {
 
         const transaction = await this.prisma.transaction.findUnique({ 
             where: { id: transactionId },
-            include: { seller: true }
+            include: { seller: true, listing: true }
         });
         if (!transaction) throw new NotFoundException('Transaction not found');
         if (transaction.buyerId !== buyer.id) throw new ForbiddenException('Only the buyer can accept the meetup.');
@@ -617,6 +637,16 @@ export class TransactionsService {
             transactionId: transaction.id
         });
 
+        await this.notificationsService.createNotification({
+            userId: transaction.sellerId,
+            type: 'PURCHASE',
+            title: 'Meetup accepted',
+            content: `${buyer.name || buyer.username || 'The buyer'} accepted the meetup for ${transaction.listing?.title || 'your item'}`,
+            actorId: buyer.id,
+            listingId: transaction.listingId,
+            linkUrl: '/purchase-history',
+        });
+
         return updated;
     }
 
@@ -626,7 +656,7 @@ export class TransactionsService {
 
         const transaction = await this.prisma.transaction.findUnique({ 
             where: { id: transactionId },
-            include: { buyer: true, seller: true }
+            include: { buyer: true, seller: true, listing: true }
         });
         if (!transaction) throw new NotFoundException('Transaction not found');
         if (transaction.buyerId !== user.id && transaction.sellerId !== user.id) {
@@ -655,6 +685,17 @@ export class TransactionsService {
         this.chatGateway.sendMeetupUpdate(otherUserClerkId, {
             type: 'CANCELLED',
             transactionId: transaction.id
+        });
+
+        const otherUserId = transaction.buyerId === user.id ? transaction.sellerId : transaction.buyerId;
+        await this.notificationsService.createNotification({
+            userId: otherUserId,
+            type: 'PURCHASE',
+            title: 'Meetup cancelled',
+            content: `${user.name || user.username || 'A student'} cancelled the meetup for ${transaction.listing?.title || 'an item'}`,
+            actorId: user.id,
+            listingId: transaction.listingId,
+            linkUrl: '/purchase-history',
         });
 
         return this.forViewer(updated, user.id);

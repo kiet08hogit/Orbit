@@ -17,6 +17,13 @@ import { AuthProvider, useAuth } from '@/lib/auth-context';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { registerTokenGetter, usersApi } from '@/lib/api';
 import { connectSocket, disconnectSocket } from '@/lib/socket';
+import * as Notifications from 'expo-notifications';
+import {
+  linkFromNotificationResponse,
+  registerForPushNotifications,
+  syncNotificationBadge,
+  unregisterPushNotifications,
+} from '@/lib/push';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -57,11 +64,38 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
       if (isSignedIn) {
         const token = await getToken();
         connectSocket(token);
+        await registerForPushNotifications();
       } else {
         disconnectSocket();
+        await unregisterPushNotifications();
       }
     })();
   }, [isSignedIn, getToken]);
+
+  useEffect(() => {
+    if (!isSignedIn) return;
+
+    const openFromResponse = (response: Notifications.NotificationResponse | null) => {
+      const route = linkFromNotificationResponse(response);
+      if (route) router.push(route as never);
+    };
+
+    Notifications.getLastNotificationResponseAsync()
+      .then(openFromResponse)
+      .catch(() => {});
+
+    const received = Notifications.addNotificationReceivedListener(() => {
+      syncNotificationBadge().catch(() => {});
+    });
+    const tapped = Notifications.addNotificationResponseReceivedListener((response) => {
+      openFromResponse(response);
+    });
+
+    return () => {
+      received.remove();
+      tapped.remove();
+    };
+  }, [isSignedIn, router]);
 
   useEffect(() => {
     if (!isSignedIn) {

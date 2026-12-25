@@ -3,12 +3,14 @@ import { PrismaService } from '../../database/prisma.service';
 import { CreateOfferDto } from './dto/create-offer.dto';
 import { OfferStatus, ListingStatus } from '@prisma/client';
 import { ChatService } from '../chat/chat.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class OffersService {
     constructor(
         private prisma: PrismaService,
         private chatService: ChatService,
+        private notificationsService: NotificationsService,
     ) { }
 
     async createOffer(clerkUserId: string, createOfferDto: CreateOfferDto) {
@@ -92,11 +94,23 @@ export class OffersService {
                 clerkUserId,
                 conversation.id,
                 `I have made an offer of $${offer.price} for this item.`,
-                listing.id
+                listing.id,
+                undefined,
+                { notify: false },
             );
         } catch (error) {
             console.error('Failed to send offer chat message:', error);
         }
+
+        await this.notificationsService.createNotification({
+            userId: listing.sellerId,
+            type: 'OFFER',
+            title: 'New offer',
+            content: `${dbUser.name || dbUser.username || 'A student'} offered $${offer.price} for ${listing.title}`,
+            actorId: dbUser.id,
+            listingId: listing.id,
+            linkUrl: '/offers',
+        });
 
         return offer;
     }
@@ -164,6 +178,15 @@ export class OffersService {
             throw new BadRequestException('Offer is no longer pending');
         }
 
+        const otherPending = await this.prisma.offer.findMany({
+            where: {
+                listingId: offer.listingId,
+                status: OfferStatus.PENDING,
+                id: { not: offerId },
+            },
+            select: { buyerId: true },
+        });
+
         // Use transaction to accept this offer and reject all other pending offers for this listing
         await this.prisma.$transaction(async (prisma) => {
             // Accept the target offer
@@ -182,6 +205,26 @@ export class OffersService {
                 data: { status: OfferStatus.REJECTED }
             });
         });
+
+        await this.notificationsService.createNotification({
+            userId: offer.buyerId,
+            type: 'OFFER',
+            title: 'Offer accepted',
+            content: `Your offer for ${offer.listing.title} was accepted`,
+            actorId: dbUser.id,
+            listingId: offer.listingId,
+            linkUrl: `/listings/${offer.listingId}`,
+        });
+
+        await Promise.all(otherPending.map((pending) => this.notificationsService.createNotification({
+            userId: pending.buyerId,
+            type: 'OFFER',
+            title: 'Offer declined',
+            content: `Your offer for ${offer.listing.title} was declined`,
+            actorId: dbUser.id,
+            listingId: offer.listingId,
+            linkUrl: `/listings/${offer.listingId}`,
+        })));
 
         return { success: true, message: 'Offer accepted successfully' };
     }
@@ -212,6 +255,16 @@ export class OffersService {
             data: { status: OfferStatus.REJECTED }
         });
 
+        await this.notificationsService.createNotification({
+            userId: offer.buyerId,
+            type: 'OFFER',
+            title: 'Offer declined',
+            content: `Your offer for ${offer.listing.title} was declined`,
+            actorId: dbUser.id,
+            listingId: offer.listingId,
+            linkUrl: `/listings/${offer.listingId}`,
+        });
+
         return updatedOffer;
     }
 
@@ -222,7 +275,8 @@ export class OffersService {
         if (!dbUser) throw new NotFoundException('User not found');
 
         const offer = await this.prisma.offer.findUnique({
-            where: { id: offerId }
+            where: { id: offerId },
+            include: { listing: true },
         });
 
         if (!offer) throw new NotFoundException('Offer not found');
@@ -238,6 +292,16 @@ export class OffersService {
         const updatedOffer = await this.prisma.offer.update({
             where: { id: offerId },
             data: { status: OfferStatus.CANCELLED }
+        });
+
+        await this.notificationsService.createNotification({
+            userId: offer.listing.sellerId,
+            type: 'OFFER',
+            title: 'Offer cancelled',
+            content: `${dbUser.name || dbUser.username || 'A student'} cancelled an offer for ${offer.listing.title}`,
+            actorId: dbUser.id,
+            listingId: offer.listingId,
+            linkUrl: '/offers',
         });
 
         return updatedOffer;
