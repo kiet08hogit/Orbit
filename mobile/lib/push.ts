@@ -14,6 +14,7 @@ Notifications.setNotificationHandler({
 
 let registeredToken: string | null = null;
 let registerInFlight: Promise<string | null> | null = null;
+const handledNotificationIds = new Set<string>();
 
 function projectId() {
   return (
@@ -93,10 +94,26 @@ export async function unregisterPushNotifications() {
   }
 }
 
+export function resetHandledNotificationResponses() {
+  handledNotificationIds.clear();
+}
+
+export function takeNotificationRoute(
+  response: Notifications.NotificationResponse | null | undefined,
+): string | null {
+  if (!response) return null;
+  const identifier = response.notification.request.identifier;
+  if (identifier && handledNotificationIds.has(identifier)) return null;
+  const route = linkFromNotificationResponse(response);
+  if (!route) return null;
+  if (identifier) handledNotificationIds.add(identifier);
+  return route;
+}
+
 export async function readLaunchNotificationRoute(): Promise<string | null> {
   try {
     const response = await Notifications.getLastNotificationResponseAsync();
-    const route = linkFromNotificationResponse(response);
+    const route = takeNotificationRoute(response);
     if (response) await Notifications.clearLastNotificationResponseAsync();
     return route;
   } catch {

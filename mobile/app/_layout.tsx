@@ -18,10 +18,11 @@ import { connectSocket, disconnectSocket } from '@/lib/socket';
 import * as Notifications from 'expo-notifications';
 import {
   clearHandledNotificationResponse,
-  linkFromNotificationResponse,
   readLaunchNotificationRoute,
   registerForPushNotifications,
+  resetHandledNotificationResponses,
   syncNotificationBadge,
+  takeNotificationRoute,
 } from '@/lib/push';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -49,6 +50,9 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
   const [launchCheckDone, setLaunchCheckDone] = useState(false);
   const checkedRef = useRef(false);
   const launchRouteRef = useRef<string | null>(null);
+  const landingRef = useRef(true);
+  const launchCheckDoneRef = useRef(false);
+  landingRef.current = !segments[0];
 
   useEffect(() => {
     registerTokenGetter(async () => {
@@ -76,16 +80,24 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isSignedIn) {
       launchRouteRef.current = null;
+      launchCheckDoneRef.current = false;
+      resetHandledNotificationResponses();
       setLaunchCheckDone(false);
       return;
     }
 
     let cancelled = false;
     const openFromResponse = (response: Notifications.NotificationResponse | null) => {
-      const route = linkFromNotificationResponse(response);
+      const route = takeNotificationRoute(response);
       if (route) {
-        launchRouteRef.current = route;
-        router.push(route as never);
+        if (landingRef.current) {
+          launchRouteRef.current = route;
+          if (launchCheckDoneRef.current) {
+            router.replace(route as never);
+          }
+        } else {
+          router.push(route as never);
+        }
       }
       if (response) clearHandledNotificationResponse().catch(() => {});
     };
@@ -96,7 +108,10 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
         if (route) launchRouteRef.current = route;
       })
       .finally(() => {
-        if (!cancelled) setLaunchCheckDone(true);
+        if (!cancelled) {
+          launchCheckDoneRef.current = true;
+          setLaunchCheckDone(true);
+        }
       });
 
     const received = Notifications.addNotificationReceivedListener(() => {
