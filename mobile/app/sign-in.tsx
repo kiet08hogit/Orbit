@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { useSignIn, useOAuth, useAuth } from '@clerk/clerk-expo';
 import * as WebBrowser from 'expo-web-browser';
 import { useWarmUpBrowser } from '@/hooks/useWarmUpBrowser';
+import { unregisterPushNotifications } from '@/lib/push';
 
 WebBrowser.maybeCompleteAuthSession();
 import { palette, spacing, type } from '@/theme';
@@ -89,6 +90,7 @@ export default function SignInScreen() {
         
       if (isAlreadySignedIn) {
         try {
+          await unregisterPushNotifications();
           await signOut();
           // Retry once after signing out
           await attemptFlow();

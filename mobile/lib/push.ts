@@ -55,17 +55,42 @@ export async function registerForPushNotifications() {
   }
 }
 
+async function currentPushToken() {
+  if (registeredToken) return registeredToken;
+  const id = projectId();
+  return (await Notifications.getExpoPushTokenAsync(id ? { projectId: id } : undefined)).data;
+}
+
 export async function unregisterPushNotifications() {
-  if (!registeredToken) return;
-  const token = registeredToken;
-  registeredToken = null;
+  if (Platform.OS === 'web') return;
   try {
-    await notificationsApi.unregisterPushToken(token);
+    const token = await currentPushToken();
+    if (token) await notificationsApi.unregisterPushToken(token);
+    registeredToken = null;
   } catch {
     // Sign-out should still continue if unregister fails.
   }
   try {
     await Notifications.setBadgeCountAsync(0);
+  } catch {
+    // ignore
+  }
+}
+
+export async function readLaunchNotificationRoute(): Promise<string | null> {
+  try {
+    const response = await Notifications.getLastNotificationResponseAsync();
+    const route = linkFromNotificationResponse(response);
+    if (response) await Notifications.clearLastNotificationResponseAsync();
+    return route;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearHandledNotificationResponse() {
+  try {
+    await Notifications.clearLastNotificationResponseAsync();
   } catch {
     // ignore
   }

@@ -28,15 +28,6 @@ export class PushTokenStore implements OnModuleDestroy {
         await this.redis.sadd(userKey(userId), token);
     }
 
-    async remove(userId: string, token: string) {
-        const owner = await this.redis.get(tokenKey(token));
-        if (owner && owner !== userId) return;
-        await this.redis.srem(userKey(userId), token);
-        if (!owner || owner === userId) {
-            await this.redis.del(tokenKey(token));
-        }
-    }
-
     async removeToken(token: string) {
         const owner = await this.redis.get(tokenKey(token));
         if (owner) {

@@ -17,7 +17,9 @@ import { registerTokenGetter, usersApi } from '@/lib/api';
 import { connectSocket, disconnectSocket } from '@/lib/socket';
 import * as Notifications from 'expo-notifications';
 import {
+  clearHandledNotificationResponse,
   linkFromNotificationResponse,
+  readLaunchNotificationRoute,
   registerForPushNotifications,
   syncNotificationBadge,
   unregisterPushNotifications,
@@ -45,7 +47,9 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
   const segments = useSegments();
   const router = useRouter();
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
+  const [launchCheckDone, setLaunchCheckDone] = useState(false);
   const checkedRef = useRef(false);
+  const launchRouteRef = useRef<string | null>(null);
 
   useEffect(() => {
     registerTokenGetter(async () => {
@@ -58,6 +62,7 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
   }, [getToken]);
 
   useEffect(() => {
+    if (!isLoaded) return;
     (async () => {
       if (isSignedIn) {
         const token = await getToken();
@@ -68,19 +73,33 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
         await unregisterPushNotifications();
       }
     })();
-  }, [isSignedIn, getToken]);
+  }, [isLoaded, isSignedIn, getToken]);
 
   useEffect(() => {
-    if (!isSignedIn) return;
+    if (!isSignedIn) {
+      launchRouteRef.current = null;
+      setLaunchCheckDone(false);
+      return;
+    }
 
+    let cancelled = false;
     const openFromResponse = (response: Notifications.NotificationResponse | null) => {
       const route = linkFromNotificationResponse(response);
-      if (route) router.push(route as never);
+      if (route) {
+        launchRouteRef.current = route;
+        router.push(route as never);
+      }
+      if (response) clearHandledNotificationResponse().catch(() => {});
     };
 
-    Notifications.getLastNotificationResponseAsync()
-      .then(openFromResponse)
-      .catch(() => {});
+    readLaunchNotificationRoute()
+      .then((route) => {
+        if (cancelled) return;
+        if (route) launchRouteRef.current = route;
+      })
+      .finally(() => {
+        if (!cancelled) setLaunchCheckDone(true);
+      });
 
     const received = Notifications.addNotificationReceivedListener(() => {
       syncNotificationBadge().catch(() => {});
@@ -90,6 +109,7 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
     });
 
     return () => {
+      cancelled = true;
       received.remove();
       tapped.remove();
     };
@@ -125,14 +145,17 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
 
     // Signed in: keep them out of auth screens / marketing landing (web: / → /home).
     if (inAuthGroup || isLanding) {
-      router.replace('/(tabs)/home');
+      if (!launchCheckDone) return;
+      router.replace((launchRouteRef.current || '/(tabs)/home') as never);
       return;
     }
+
+    launchRouteRef.current = null;
 
     if (onboarded === false && root !== 'onboarding') {
       router.replace('/onboarding');
     }
-  }, [isLoaded, isSignedIn, onboarded, segments, router]);
+  }, [isLoaded, isSignedIn, onboarded, segments, router, launchCheckDone]);
 
   return <>{children}</>;
 }

@@ -22,6 +22,7 @@ import { palette, spacing, type, radius } from '@/theme';
 import { Avatar, Card, Button, Divider } from '@/components/ui';
 import { listingsApi, paymentsApi, reviewsApi, usersApi, getImageUrl } from '@/lib/api';
 import { disconnectSocket } from '@/lib/socket';
+import { unregisterPushNotifications } from '@/lib/push';
 import type { Listing, ReviewsResponse, User } from '@/lib/types';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -153,6 +154,7 @@ export function Sidebar({ isOpen, onClose, wishlistCount = 0, unreadNotification
                   onPress={async () => {
                     onClose();
                     try {
+                      await unregisterPushNotifications();
                       disconnectSocket();
                       await signOut();
                     } catch {}
