@@ -20,6 +20,7 @@ This README documents how Orbit is actually built — the services, the data mod
   - [Creating a Listing](#creating-a-listing)
   - [Search and Discovery](#search-and-discovery)
   - [Real-Time Chat](#real-time-chat)
+  - [Notifications and iOS push](#notifications-and-ios-push)
   - [Secure Meetup Verification](#secure-meetup-verification)
   - [Protected Payments](#protected-payments)
 - [How Redis Is Used](#how-redis-is-used)
@@ -39,8 +40,9 @@ This README documents how Orbit is actually built — the services, the data mod
 | **AI listing assistant** | Upload a photo and Gemini drafts the title, description, price, and category |
 | **Semantic search** | Natural-language queries matched against pgvector embeddings, not keywords |
 | **Swipe discovery** | Tinder-style like/skip feed that feeds a recommendation vector |
-| **Community hub** | Posts, likes, comments, follows, and notifications |
+| **Community hub** | Posts, likes, comments, follows, and an in-app notification inbox |
 | **Real-time chat** | Socket.io messaging with read receipts, image messages, and replies |
+| **iOS push** | Expo push for inbox rows, including chat, offers, and meetups, with tap-through to the matching screen |
 | **AI meetup detection** | Gemini reads chat for a proposed time and place, then offers to schedule it |
 | **Secure meetups** | Six-digit codes verified in person to confirm handoff |
 | **Protected payments** | Stripe Connect escrow — funds held at authorization, captured after the meetup |
@@ -56,7 +58,7 @@ This README documents how Orbit is actually built — the services, the data mod
 | **Mobile** | Expo SDK 51, Expo Router, React Native |
 | **Backend** | NestJS 11, TypeScript, Socket.io |
 | **Database** | PostgreSQL with the `pgvector` extension, via Prisma 7 (Amazon RDS) |
-| **Cache / Queue** | Amazon ElastiCache (Redis) — response cache, rate-limit store, and BullMQ broker |
+| **Cache / Queue** | Amazon ElastiCache (Redis) for response cache, rate-limit store, BullMQ broker, and Expo push tokens |
 | **Auth** | Supabase Auth (`@supabase/ssr`, `@supabase/supabase-js`) |
 | **Payments** | Stripe Connect with manual capture |
 | **AI** | Google Gemini — embeddings, vision, and LangChain structured output |
@@ -538,6 +540,21 @@ sequenceDiagram
 
 The regex prefilter matters: it keeps the vast majority of chat messages from ever reaching the LLM, so detection costs stay near zero.
 
+A saved chat message also writes a COMMENT inbox row with `linkUrl` `/chat/:id` for the other members, unless the caller passes `notify: false`.
+Offer create still posts a chat line with `notify: false`, so the seller gets an OFFER inbox row instead of a duplicate chat row.
+The Prisma `NotificationType` enum has FOLLOW, LIKE, COMMENT, PURCHASE, OFFER, and WARNING, and no MESSAGE or MEETUP type, so chat rows reuse COMMENT and the shared RDS schema stays unchanged.
+
+### Notifications and iOS push
+
+`createNotification` writes the inbox row, emits `new_notification` on the recipient's socket room, and sends an Expo push with the unread badge.
+Preference flags gate both the inbox row and the push: COMMENT with `/chat/` uses `notifyMessages`, other COMMENT uses `notifyComments`, OFFER uses `notifyReminders`, and PURCHASE uses `notifyMeetups`.
+Meetup start, propose, accept, and cancel write PURCHASE rows whose bodies omit the six-digit meetup code.
+The iOS app stores the Expo token through `POST /notifications/push-token` and removes it on sign-out with `DELETE /notifications/push-token`.
+Tokens live in Redis under `orbit:expo-push:*` so the shared RDS schema stays unchanged.
+Tapping a push opens the matching Orbit screen from `linkUrl`.
+A missing `linkUrl` opens `/notifications`.
+Offer taps stay on `/offers`, and meetup taps stay on `/purchase-history`.
+
 ### Secure Meetup Verification
 
 For in-person handoffs, the buyer holds a code and the seller enters it. Neither side can confirm alone. Transaction responses include `meetupCode` only for the buyer, so a seller cannot read the escrow release code from the API.
@@ -652,7 +669,7 @@ stateDiagram-v2
 
 ## How Redis Is Used
 
-One Redis instance backs three separate concerns. Production runs it on an ElastiCache replication group with in-transit encryption. The API turns TLS on for `*.cache.amazonaws.com` and authenticates with `REDIS_AUTH_TOKEN`.
+One Redis instance backs four separate concerns. Production runs it on an ElastiCache replication group with in-transit encryption. The API turns TLS on for `*.cache.amazonaws.com` and authenticates with `REDIS_AUTH_TOKEN`.
 
 ```mermaid
 graph LR
@@ -673,14 +690,20 @@ graph LR
         BQ --> W["image-optimization worker<br/>upload-queue"]
     end
 
+    subgraph c4["4 · Expo push tokens"]
+        PT["PushTokenStore"]
+        PT --> Keys["orbit:expo-push:user:*<br/>orbit:expo-push:token:*"]
+    end
+
     Redis --- CM
     Redis --- TH
     Redis --- BQ
+    Redis --- PT
 ```
 
 Keeping the throttle counter in Redis rather than in memory means the limit stays correct when the API runs as more than one container.
 
-Listing cache entries use the `listings` namespace, so clearing them after a listing write leaves rate-limit and BullMQ keys on the same Redis instance.
+Listing cache entries use the `listings` namespace, so clearing them after a listing write leaves rate-limit, BullMQ, and Expo push-token keys on the same Redis instance.
 
 ---
 
@@ -732,6 +755,8 @@ All routes are served from the backend root (`http://localhost:3000` in developm
 | `GET` · `POST` | `/posts` 🔒 | Community feed and posting |
 | `POST` | `/posts/:id/like` · `/:id/comment` 🔒 | Engage with a post |
 | `GET` | `/notifications` · `/unread-count` 🔒 | Notification feed |
+| `POST` | `/notifications/push-token` 🔒 | Store an `ExponentPushToken[...]` for the signed-in user in Redis |
+| `DELETE` | `/notifications/push-token` 🔒 | Remove that Expo token for the signed-in user |
 | `PATCH` | `/notifications/read-all` · `/:id/read` 🔒 | Mark as read |
 | `POST` | `/reviews` · `GET /reviews/user/:id` 🔒 | Seller ratings |
 | `POST` | `/reports` 🔒 | Report a user or listing |
@@ -757,10 +782,12 @@ All routes are served from the backend root (`http://localhost:3000` in developm
 
 | Direction | Event | Payload |
 |---|---|---|
-| Client → Server | `authenticate` | Bearer token; joins a private room |
+| Client → Server | `authenticate` | Bearer token; joins a private room and acks `{ ok: true }` |
 | Client → Server | `send_message` | `{ conversationId, content, listingId?, replyToId? }` |
 | Client → Server | `mark_read` | `{ conversationId }` |
 | Server → Client | `receive_message` | The saved message |
+| Server → Client | `message_images_uploaded` | The saved image message after upload |
+| Server → Client | `new_notification` | The saved inbox row |
 | Server → Client | `messages_read` | `{ conversationId }` |
 | Server → Client | `ai_meetup_suggestion` | Detected location and time |
 | Server → Client | `meetup_code_created` | `{ transactionId, code, expiresAt }` |

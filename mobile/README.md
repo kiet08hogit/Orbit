@@ -9,6 +9,7 @@ same backend (NestJS at `:3000`), same Supabase Auth, same Socket.IO chat.
 - **Expo SDK 51** + **Expo Router** (file-based routing)
 - **TypeScript** strict
 - **Supabase Auth** for sign-in, **Stripe React Native** for protected payments
+- **expo-notifications** for iOS push registration, badge count, and tap routing
 - **Reanimated** for swipe gestures
 - **Inter** (open-source CursorGothic substitute) + **JetBrains Mono** via `@expo-google-fonts`
 - **Instrument Serif Italic** for landing category panel titles
@@ -33,7 +34,7 @@ If `EXPO_PUBLIC_SUPABASE_URL` or `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is missi
 ```
 mobile/
 ├─ app/                 # expo-router file-based routes
-│  ├─ _layout.tsx       # root: fonts, Supabase Auth, status bar, socket bridge
+│  ├─ _layout.tsx       # root: fonts, Supabase Auth, status bar, socket bridge, push registration and tap routing
 │  ├─ index.tsx         # landing — dark catalog, preview, meetup, FAQ
 │  ├─ sign-in.tsx       # Supabase email/password sign-in
 │  ├─ (tabs)/           # bottom tab nav (browse · discover · chat · saved · you)
@@ -63,7 +64,7 @@ mobile/
 │  ├─ Meteors.tsx       # ambient background motion
 │  └─ ShinyText.tsx     # subtle headline shimmer
 ├─ theme/               # colors, typography, spacing — single source of truth
-├─ lib/                 # api (axios + Supabase Bearer), socket, auth, types, format
+├─ lib/                 # api (axios + Supabase Bearer), socket, auth, types, format, push, notification-link
 ├─ hooks/               # useListings, useListing, useConversations, useMessages
 ├─ data/mock.ts         # fallback when backend is offline
 ├─ assets/fonts/        # Instrument Serif Italic
@@ -90,7 +91,11 @@ Defined in `theme/colors.ts`. Dark surfaces, primary, and ring follow `frontend/
 Set `EXPO_PUBLIC_API_URL` to your NestJS host. The axios client (`lib/api.ts`) attaches a Supabase
 Bearer token via the `registerTokenGetter` bridge in `app/_layout.tsx`. The Socket.IO client
 (`lib/socket.ts`) connects with the same token in its `auth` payload and emits `authenticate`
-on connect — matching the web client's handshake.
+on connect, then waits for the `{ ok: true }` ack before treating the socket as ready.
+After sign-in, `lib/push.ts` asks for notification permission, registers an `ExponentPushToken[...]` with `POST /notifications/push-token`, and syncs the app badge from unread inbox count.
+Sign-out unregisters that token with `DELETE /notifications/push-token`.
+A closed-app tap uses the push `linkUrl` to open the matching screen, or `/notifications` when `linkUrl` is missing.
+The chat thread listens for `receive_message` and `message_images_uploaded` after the socket is ready.
 
 Endpoints used:
 
@@ -106,6 +111,8 @@ Endpoints used:
 | `GET /payments/connect/status` | Stripe Connect status (profile) |
 | `POST /payments/connect` | Stripe Connect onboarding. The iOS app sends `{ "client": "ios" }` so Stripe returns through `/stripe/connect/return` and `orbit://stripe-connect`. |
 | `POST /payments/intent` | Create or reuse a PaymentIntent for Payment Sheet checkout |
+| `GET /notifications` · `/unread-count` | Inbox and badge |
+| `POST` · `DELETE /notifications/push-token` | Register or remove the Expo push token |
 
 Protected checkout uses Stripe Payment Sheet and needs a development or TestFlight build. Expo Go cannot host the native Stripe module. The iOS beta accepts `pk_test_` publishable keys only.
 
