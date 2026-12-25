@@ -63,8 +63,8 @@ export default function NotificationsScreen() {
         socket.off('new_notification', onNew);
       };
     };
-    attach();
     const unsubscribe = subscribeSocketReady(attach);
+    attach();
     return () => {
       unsubscribe();
       detach();

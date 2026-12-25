@@ -98,18 +98,19 @@ export default function Thread() {
       socket.on('receive_message', onMessage);
       socket.on('message_images_uploaded', onImages);
       socket.emit('mark_read', { conversationId: id });
+      load();
       detach = () => {
         socket.off('receive_message', onMessage);
         socket.off('message_images_uploaded', onImages);
       };
     };
-    attach();
     const unsubscribe = subscribeSocketReady(attach);
+    attach();
     return () => {
       unsubscribe();
       detach();
     };
-  }, [id]);
+  }, [id, load]);
 
   const send = () => {
     const content = draft.trim();
