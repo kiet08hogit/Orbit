@@ -15,6 +15,7 @@ interface Props {
 
 function formatCategory(category?: string) {
   if (!category) return '';
+  if (category === 'CLOTHES') return 'Clothes';
   return categoryLabels[category] ?? category.charAt(0) + category.slice(1).toLowerCase();
 }
 

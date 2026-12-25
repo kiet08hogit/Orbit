@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Dimensions, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { BUYER_SRC, LOGO_SRC, SELLER_SRC } from '@/components/handoffAssets';
 
@@ -210,31 +210,66 @@ function frame(now) {
   note.style.transform = (note.classList.contains("show") ? "scale(1) " : "scale(.5) ") + "translate(" + left + "px, " + bottom + "px) translateY(-100%)";
   tail.setAttribute("d", "M" + base + " -1.5 Q" + ((base + tipX) / 2 - 3) + " " + (tipY * 0.5) + " " + tipX + " " + tipY + " Q" + ((base + tipX) / 2 + 12) + " " + (tipY * 0.6) + " " + (base + 18) + " -1.5");
   if (!scene.reduced && t > ENTER_MS) note.classList.add("show");
-  requestAnimationFrame(frame);
+  if (running) raf = requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+let raf = 0;
+let running = false;
+window.orbitPlay = (on) => {
+  if (on) {
+    if (running) return;
+    running = true;
+    last = performance.now();
+    raf = requestAnimationFrame(frame);
+  } else {
+    running = false;
+    cancelAnimationFrame(raf);
+  }
+};
+frame(performance.now());
 </script>
 </body>
 </html>`;
 }
 
 export function HandoffScene({ typed, verified, wrong, waiting, reduced, active, runId }: SceneState) {
+  const wrapRef = useRef<View>(null);
   const ref = useRef<WebView>(null);
+  const [visible, setVisible] = useState(false);
+  const visibleRef = useRef(false);
   const state = useRef({ typed, verified, wrong, waiting, reduced, active, runId });
   state.current = { typed, verified, wrong, waiting, reduced, active, runId };
+  visibleRef.current = visible;
 
   const push = () => {
     ref.current?.injectJavaScript(
-      `window.orbitSet && window.orbitSet(${JSON.stringify(state.current)}); true;`,
+      `window.orbitSet && window.orbitSet(${JSON.stringify(state.current)}); window.orbitPlay && window.orbitPlay(${visibleRef.current}); true;`,
     );
   };
 
   useEffect(() => {
+    let cancelled = false;
+    const check = () => {
+      wrapRef.current?.measureInWindow((_x, y, _width, height) => {
+        if (cancelled || height <= 0) return;
+        const windowHeight = Dimensions.get('window').height;
+        const shown = Math.min(y + height, windowHeight) - Math.max(y, 0);
+        setVisible(shown > 0);
+      });
+    };
+    check();
+    const poll = setInterval(check, 160);
+    return () => {
+      cancelled = true;
+      clearInterval(poll);
+    };
+  }, []);
+
+  useEffect(() => {
     push();
-  }, [typed, verified, wrong, waiting, reduced, active, runId]);
+  }, [typed, verified, wrong, waiting, reduced, active, runId, visible]);
 
   return (
-    <View pointerEvents="none" style={styles.wrap}>
+    <View ref={wrapRef} collapsable={false} pointerEvents="none" style={styles.wrap}>
       <WebView
         ref={ref}
         originWhitelist={['*']}

@@ -191,7 +191,7 @@ export default function BrowseListings() {
           {CATEGORIES.map((cat) => (
             <FilterRow
               key={cat}
-              label={categoryLabels[cat] || cat}
+              label={cat === 'CLOTHES' ? 'Clothes' : categoryLabels[cat] || cat}
               checked={category === cat}
               onPress={() => router.setParams({ category: cat })}
             />
@@ -203,25 +203,6 @@ export default function BrowseListings() {
         <View style={styles.loadingWrap}>
           <ActivityIndicator color={palette.foreground} />
         </View>
-      ) : filtered.length === 0 ? (
-        <EmptyState
-          eyebrow="QUIET ORBIT"
-          title="No listings found"
-          body={
-            error
-              ? `Couldn't reach Orbit (${error}). Pull to retry.`
-              : filtersActive
-                ? 'Nothing matches these filters. Clear one to see more listings.'
-                : 'There are currently no items available in this category.'
-          }
-          actionLabel="Clear filters"
-          onAction={() => {
-            setQuery('');
-            setPriceFilter('all');
-            setCampusFilter('all');
-            router.setParams({ category: '', q: '' });
-          }}
-        />
       ) : (
         <FlatList
           data={filtered}
@@ -257,6 +238,26 @@ export default function BrowseListings() {
                 </Pressable>
               )}
             </View>
+          }
+          ListEmptyComponent={
+            <EmptyState
+              eyebrow="QUIET ORBIT"
+              title="No listings found"
+              body={
+                error
+                  ? `Couldn't reach Orbit (${error}). Pull to retry.`
+                  : filtersActive
+                    ? 'Nothing matches these filters. Clear one to see more listings.'
+                    : 'There are currently no items available in this category.'
+              }
+              actionLabel="Clear filters"
+              onAction={() => {
+                setQuery('');
+                setPriceFilter('all');
+                setCampusFilter('all');
+                router.setParams({ category: '', q: '' });
+              }}
+            />
           }
           renderItem={({ item }) => <ListingCard listing={item} variant="listing" />}
         />

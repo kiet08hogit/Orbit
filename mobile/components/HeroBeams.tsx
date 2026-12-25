@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { AccessibilityInfo, StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Dimensions, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 const VERT = 'attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }';
@@ -88,7 +88,27 @@ if (gl) {
     gl.uniform1f(time, reduced ? 0 : now / 1000);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
-  const loop = (now) => { draw(now); requestAnimationFrame(loop); };
+  let raf = 0;
+  let playing = false;
+  const loop = (now) => {
+    if (!playing) return;
+    draw(now);
+    raf = requestAnimationFrame(loop);
+  };
+  window.orbitPlay = (on) => {
+    if (reduced) {
+      draw(performance.now());
+      return;
+    }
+    if (on) {
+      if (playing) return;
+      playing = true;
+      raf = requestAnimationFrame(loop);
+    } else {
+      playing = false;
+      cancelAnimationFrame(raf);
+    }
+  };
   const resize = () => {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(canvas.clientWidth * dpr);
@@ -100,7 +120,6 @@ if (gl) {
   };
   resize();
   window.addEventListener('resize', resize);
-  if (!reduced) requestAnimationFrame(loop);
 }
 </script>
 </body>
@@ -109,15 +128,49 @@ if (gl) {
 
 /** Same dark hero light as the web landing: a dome cut into fine vertical streaks. */
 export function HeroBeams() {
+  const wrapRef = useRef<View>(null);
+  const ref = useRef<WebView>(null);
   const [reduced, setReduced] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const visibleRef = useRef(false);
+  visibleRef.current = visible;
+
+  const play = () => {
+    ref.current?.injectJavaScript(
+      `window.orbitPlay && window.orbitPlay(${visibleRef.current}); true;`,
+    );
+  };
 
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(setReduced);
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    const check = () => {
+      wrapRef.current?.measureInWindow((_x, y, _width, height) => {
+        if (cancelled || height <= 0) return;
+        const windowHeight = Dimensions.get('window').height;
+        const shown = Math.min(y + height, windowHeight) - Math.max(y, 0);
+        setVisible(shown > 0);
+      });
+    };
+    check();
+    const poll = setInterval(check, 160);
+    return () => {
+      cancelled = true;
+      clearInterval(poll);
+    };
+  }, []);
+
+  useEffect(() => {
+    play();
+  }, [visible, reduced]);
+
   return (
-    <View pointerEvents="none" style={styles.wrap}>
+    <View ref={wrapRef} collapsable={false} pointerEvents="none" style={styles.wrap}>
       <WebView
+        ref={ref}
         originWhitelist={['*']}
         source={{ html: page(reduced) }}
         style={styles.web}
@@ -125,6 +178,7 @@ export function HeroBeams() {
         scrollEnabled={false}
         pointerEvents="none"
         setSupportMultipleWindows={false}
+        onLoadEnd={play}
         androidLayerType="hardware"
       />
     </View>
