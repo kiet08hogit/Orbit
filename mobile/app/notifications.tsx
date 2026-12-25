@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -33,11 +33,17 @@ export default function NotificationsScreen() {
   const [items, setItems] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('ALL');
+  const filterRef = useRef(filter);
+  filterRef.current = filter;
 
   const load = useCallback(() => {
+    const requested = filter;
     notificationsApi
-      .list(filter)
-      .then(setItems)
+      .list(requested)
+      .then((data) => {
+        if (requested !== filterRef.current) return;
+        setItems((prev) => mergeNotifications(prev, data, requested));
+      })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [filter]);
@@ -159,6 +165,21 @@ export default function NotificationsScreen() {
         />
       )}
     </Screen>
+  );
+}
+
+function mergeNotifications(
+  prev: AppNotification[],
+  incoming: AppNotification[],
+  filter: string,
+): AppNotification[] {
+  const byId = new Map(incoming.map((notification) => [notification.id, notification]));
+  for (const notification of prev) {
+    if (filter !== 'ALL' && notification.type !== filter) continue;
+    if (!byId.has(notification.id)) byId.set(notification.id, notification);
+  }
+  return [...byId.values()].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
   );
 }
 
