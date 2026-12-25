@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, BadRequestException, Inject, forwardRef } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Resend } from 'resend';
@@ -9,6 +9,7 @@ import { UpdateUserDto } from './dto/update-user.dto';
 export class UsersService {
     constructor(
         private prisma: PrismaService,
+        @Inject(forwardRef(() => NotificationsService))
         private notificationsService: NotificationsService
     ) { }
 
