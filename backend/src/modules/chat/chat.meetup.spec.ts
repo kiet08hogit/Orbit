@@ -25,8 +25,9 @@ describe('ChatService meetup detection', () => {
       {
         conversation: { findUnique: jest.fn() },
         transaction: { findFirst: jest.fn() },
-      },
-      { add: jest.fn() },
+      } as any,
+      { add: jest.fn() } as any,
+      { createNotification: jest.fn() } as any,
     );
 
     await service.detectMeetupProposal('clerk-member', 'convo-1', 'meet at the library tomorrow at 3pm');

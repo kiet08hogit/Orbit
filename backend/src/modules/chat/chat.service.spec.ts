@@ -3,11 +3,13 @@ import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { getQueueToken } from '@nestjs/bullmq';
 import { ChatService } from './chat.service';
 import { PrismaService } from '../../database/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 describe('ChatService membership', () => {
   let service: ChatService;
   let prisma: any;
   let uploadQueue: { add: jest.Mock };
+  let notificationsService: { createNotification: jest.Mock };
 
   const member = { id: 'user-member', clerkUserId: 'clerk-member' };
   const outsider = { id: 'user-outsider', clerkUserId: 'clerk-outsider' };
@@ -23,12 +25,14 @@ describe('ChatService membership', () => {
       message: { findMany: jest.fn(), create: jest.fn(), updateMany: jest.fn() },
     };
     uploadQueue = { add: jest.fn() };
+    notificationsService = { createNotification: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ChatService,
         { provide: PrismaService, useValue: prisma },
         { provide: getQueueToken('upload-queue'), useValue: uploadQueue },
+        { provide: NotificationsService, useValue: notificationsService },
       ],
     }).compile();
 
@@ -73,6 +77,41 @@ describe('ChatService membership', () => {
 
     expect(result.savedMessage).toEqual({ id: 'msg-2', content: 'hello' });
     expect(prisma.message.create).toHaveBeenCalled();
+  });
+
+  it('notifies the other conversation member about a new chat message', async () => {
+    const other = { id: 'user-other', clerkUserId: 'clerk-other' };
+    prisma.user.findUnique.mockResolvedValue({ ...member, name: 'Ada' });
+    prisma.conversation.findUnique.mockResolvedValue({
+      id: conversation.id,
+      members: [
+        { userId: member.id, user: member },
+        { userId: other.id, user: other },
+      ],
+    });
+    prisma.message.create.mockResolvedValue({ id: 'msg-3', content: 'See you at the library' });
+    prisma.conversation.update.mockResolvedValue(conversation);
+
+    await service.createMessage(member.clerkUserId, conversation.id, 'See you at the library');
+
+    expect(notificationsService.createNotification).toHaveBeenCalledWith({
+      userId: other.id,
+      type: 'COMMENT',
+      title: 'New message from Ada',
+      content: 'See you at the library',
+      actorId: member.id,
+      linkUrl: `/chat/${conversation.id}`,
+    });
+  });
+
+  it('does not write a chat notification when notify is disabled', async () => {
+    mockMemberLookup(member);
+    prisma.message.create.mockResolvedValue({ id: 'msg-4', content: 'offer line' });
+    prisma.conversation.update.mockResolvedValue(conversation);
+
+    await service.createMessage(member.clerkUserId, conversation.id, 'offer line', undefined, undefined, { notify: false });
+
+    expect(notificationsService.createNotification).not.toHaveBeenCalled();
   });
 
   it('forbids a non-member from sending images', async () => {
@@ -141,8 +180,9 @@ describe('ChatService meetup detection', () => {
       {
         conversation: { findUnique: jest.fn() },
         transaction: { findFirst: jest.fn() },
-      },
-      { add: jest.fn() },
+      } as any,
+      { add: jest.fn() } as any,
+      { createNotification: jest.fn() } as any,
     );
 
     await service.detectMeetupProposal('clerk-member', 'convo-1', 'meet at the library tomorrow at 3pm');

@@ -132,6 +132,14 @@ describe('TransactionsService', () => {
           }),
         }),
       );
+      expect(notificationsService.createNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: mockBuyer.id,
+          type: 'PURCHASE',
+          title: 'Meetup started',
+          linkUrl: '/purchase-history',
+        }),
+      );
       expect(chatGateway.sendMeetupCode).toHaveBeenCalledWith(
         mockBuyer.clerkUserId,
         expect.objectContaining({
@@ -1341,6 +1349,12 @@ describe('TransactionsService', () => {
         transactionId: liveTx.id,
         location: 'Student Center',
       }));
+      expect(notificationsService.createNotification).toHaveBeenCalledWith(expect.objectContaining({
+        userId: liveTx.buyerId,
+        type: 'PURCHASE',
+        title: 'Meetup proposed',
+        linkUrl: '/purchase-history',
+      }));
       expect(result).not.toHaveProperty('meetupCode');
     });
 
@@ -1386,6 +1400,12 @@ describe('TransactionsService', () => {
         type: 'ACCEPTED',
         transactionId: liveTx.id,
       });
+      expect(notificationsService.createNotification).toHaveBeenCalledWith(expect.objectContaining({
+        userId: liveTx.sellerId,
+        type: 'PURCHASE',
+        title: 'Meetup accepted',
+        linkUrl: '/purchase-history',
+      }));
       expect(result?.meetupCode).toBe('123456');
       expect(result?.meetupStatus).toBe('ACCEPTED');
     });
@@ -1442,6 +1462,12 @@ describe('TransactionsService', () => {
         type: 'CANCELLED',
         transactionId: liveTx.id,
       });
+      expect(notificationsService.createNotification).toHaveBeenCalledWith(expect.objectContaining({
+        userId: liveTx.buyerId,
+        type: 'PURCHASE',
+        title: 'Meetup cancelled',
+        linkUrl: '/purchase-history',
+      }));
       expect(result).not.toHaveProperty('meetupCode');
     });
   });

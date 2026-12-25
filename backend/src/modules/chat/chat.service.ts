@@ -1,15 +1,45 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, Inject, forwardRef } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class ChatService {
 
     constructor(
         private prisma: PrismaService,
-        @InjectQueue('upload-queue') private uploadQueue: Queue
+        @InjectQueue('upload-queue') private uploadQueue: Queue,
+        @Inject(forwardRef(() => NotificationsService))
+        private notificationsService: NotificationsService,
     ) { }
+
+    private async notifyConversationMembers(
+        sender: { id: string; name?: string | null; username?: string | null },
+        conversation: { id: string; members: { userId: string }[] } | null,
+        content: string,
+        hasImages = false,
+    ) {
+        if (!conversation) return;
+        const preview = content.trim()
+            ? content.trim().slice(0, 80)
+            : hasImages
+                ? 'Sent a photo'
+                : 'New message';
+        const senderName = sender.name || sender.username || 'a student';
+
+        await Promise.all(conversation.members.map(async (member) => {
+            if (member.userId === sender.id) return;
+            await this.notificationsService.createNotification({
+                userId: member.userId,
+                type: 'COMMENT',
+                title: `New message from ${senderName}`,
+                content: preview,
+                actorId: sender.id,
+                linkUrl: `/chat/${conversation.id}`,
+            });
+        }));
+    }
 
     private async requireConversationMember(clerkUserId: string, conversationId: string) {
         const user = await this.prisma.user.findUnique({
@@ -149,7 +179,14 @@ export class ChatService {
         });
     }
 
-    async createMessage(clerkUserId: string, conversationId: string, content: string, listingId?: string, replyToId?: string) {
+    async createMessage(
+        clerkUserId: string,
+        conversationId: string,
+        content: string,
+        listingId?: string,
+        replyToId?: string,
+        options?: { notify?: boolean },
+    ) {
         const { user: dbUser } = await this.requireConversationMember(clerkUserId, conversationId);
 
         const savedMessage = await this.prisma.message.create({
@@ -187,6 +224,10 @@ export class ChatService {
             where: { id: conversationId },
             include: { members: { include: { user: true } } }
         });
+
+        if (options?.notify !== false) {
+            await this.notifyConversationMembers(dbUser, conversation, content);
+        }
 
         return { savedMessage, conversation };
     }
@@ -228,6 +269,8 @@ export class ChatService {
             messageId: savedMessage.id,
             filesData,
         });
+
+        await this.notifyConversationMembers(sender, conversation, content, true);
 
         return { savedMessage, conversation };
     }
