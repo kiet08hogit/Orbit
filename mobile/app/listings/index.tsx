@@ -1,12 +1,12 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ChevronRight, ListFilter, Search, X } from 'lucide-react-native';
+import { useAuth } from '@clerk/clerk-expo';
+import { Check, Filter } from 'lucide-react-native';
 import { palette, spacing, type, categoryLabels, radius } from '@/theme';
-import { Screen, Input, EmptyState, AppHeader } from '@/components/ui';
+import { Screen, EmptyState, AppHeader } from '@/components/ui';
 import { ListingCard } from '@/components/ListingCard';
-import { CategoryRail } from '@/components/CategoryRail';
-import { listingsApi } from '@/lib/api';
+import { listingsApi, usersApi } from '@/lib/api';
 import type { Listing, ListingCategory } from '@/lib/types';
 
 const CATEGORIES: ListingCategory[] = [
@@ -20,80 +20,68 @@ const CATEGORIES: ListingCategory[] = [
   'SERVICES',
 ];
 
+const PRICE_FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: '0-50', label: '$0 to $50' },
+  { id: '50-100', label: '$50 to $100' },
+  { id: '100-300', label: '$100 to $300' },
+  { id: '300+', label: '$300+' },
+] as const;
+
+type PriceFilter = (typeof PRICE_FILTERS)[number]['id'];
+type CampusFilter = 'all' | 'campus';
+
 function parseCategory(raw?: string): ListingCategory | undefined {
   if (!raw) return undefined;
   return CATEGORIES.includes(raw as ListingCategory) ? (raw as ListingCategory) : undefined;
 }
 
-const getCategoryHeroInfo = (category: string | undefined) => {
-  switch (category) {
-    case 'DORM':
-      return {
-        image: require('@/assets/images/landing/dorm.jpg'),
-        title: 'Dorm Essentials',
-        description: 'Move in and settle with all the essentials.',
-      };
-    case 'SUBLEASE':
-      return {
-        image: require('@/assets/images/landing/sublease.jpg'),
-        title: 'Subleases',
-        description: 'Find a spot or sublet yours.',
-      };
-    case 'CLOTHES':
-      return {
-        image: require('@/assets/images/landing/clothing.jpg'),
-        title: 'Clothing & Apparel',
-        description: 'Refresh your wardrobe with great finds on campus.',
-      };
-    case 'SCHOOL':
-      return {
-        image: require('@/assets/images/landing/school-supplies.jpg'),
-        title: 'School Supplies',
-        description: 'Everything you need for your classes, for less.',
-      };
-    case 'LEISURE':
-      return {
-        image: require('@/assets/images/landing/rave.jpg'),
-        title: 'Leisure & Hobbies',
-        description: 'Find gear and tickets for your weekend adventures.',
-      };
-    case 'ACCESSORIES':
-      return {
-        image: require('@/assets/images/landing/accessories.jpg'),
-        title: 'Accessories',
-        description: 'Complete your look with the perfect accessories.',
-      };
-    case 'SERVICES':
-      return {
-        image: require('@/assets/images/landing/services.png'),
-        title: 'Campus Services',
-        description: 'Find tutoring, moving help, and more.',
-      };
-    default:
-      return {
-        image: require('@/assets/images/landing/goods.jpg'),
-        title: 'Trying to pass down your items?',
-        description: 'Sell your items quickly and safely to other students on campus.',
-      };
-  }
+function matchesPrice(price: number, filter: PriceFilter) {
+  if (filter === '0-50') return price <= 50;
+  if (filter === '50-100') return price >= 50 && price <= 100;
+  if (filter === '100-300') return price >= 100 && price <= 300;
+  if (filter === '300+') return price >= 300;
+  return true;
+}
+
+const CATEGORY_COPY: Record<string, { title: string; description: string }> = {
+  DORM: { title: 'Dorm essentials', description: 'Move in and settle with all the essentials.' },
+  SUBLEASE: { title: 'Subleases', description: 'Find a spot or sublet yours.' },
+  CLOTHES: { title: 'Clothing and apparel', description: 'Refresh your wardrobe with great finds on campus.' },
+  SCHOOL: { title: 'School supplies', description: 'Everything you need for your classes, for less.' },
+  LEISURE: { title: 'Leisure and hobbies', description: 'Find gear and tickets for your weekend adventures.' },
+  ACCESSORIES: { title: 'Accessories', description: 'Complete your look with the perfect accessories.' },
+  SERVICES: { title: 'Services', description: 'Find tutoring, moving help, and more.' },
+  OTHER: { title: 'Other', description: 'Everything else students are passing along.' },
+  ALL: { title: 'All products', description: 'Sell your items quickly and safely to other students on campus.' },
 };
 
 export default function BrowseListings() {
   const params = useLocalSearchParams<{ category?: string; q?: string }>();
   const category = parseCategory(params.category);
-  const [query, setQuery] = useState(params.q ?? '');
-  const [submittedQuery, setSubmittedQuery] = useState(params.q ?? '');
+  const submittedQuery = params.q ?? '';
+  const { isSignedIn } = useAuth();
   const [data, setData] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
+  const [priceFilter, setPriceFilter] = useState<PriceFilter>('all');
+  const [campusFilter, setCampusFilter] = useState<CampusFilter>('all');
+  const [campusName, setCampusName] = useState<string | undefined>();
 
   const router = useRouter();
 
   useEffect(() => {
-    setQuery(params.q ?? '');
-    setSubmittedQuery(params.q ?? '');
-  }, [params.q]);
+    if (!isSignedIn) {
+      setCampusName(undefined);
+      setCampusFilter('all');
+      return;
+    }
+    usersApi
+      .me()
+      .then((user) => setCampusName(user.university ?? undefined))
+      .catch(() => setCampusName(undefined));
+  }, [isSignedIn]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -114,223 +102,266 @@ export default function BrowseListings() {
     load();
   }, [load]);
 
-  const headline = category ? categoryLabels[category] ?? category : 'All listings';
-  const heroInfo = getCategoryHeroInfo(category);
+  const filtered = useMemo(
+    () =>
+      data.filter((listing) => {
+        if (!matchesPrice(listing.price, priceFilter)) return false;
+        if (campusFilter === 'campus') {
+          return Boolean(campusName) && listing.seller?.university === campusName;
+        }
+        return true;
+      }),
+    [campusFilter, campusName, data, priceFilter],
+  );
+
+  const copy = CATEGORY_COPY[category ?? 'ALL'] ?? CATEGORY_COPY.ALL;
+  const filtersActive = priceFilter !== 'all' || campusFilter === 'campus' || Boolean(category);
 
   return (
     <Screen padded={false}>
-      <AppHeader back title="Browse" />
-      <View style={styles.headerWrap}>
-        <View style={styles.searchWrap}>
-          <Input
-            variant="pill"
-            placeholder="Search products…"
-            value={query}
-            onChangeText={setQuery}
-            returnKeyType="search"
-            onSubmitEditing={() => setSubmittedQuery(query)}
-            trailingIcon={
-              <Pressable onPress={() => setShowFilters(true)} hitSlop={8} style={{ padding: 4, backgroundColor: palette.surfaceElevated, borderRadius: 8 }}>
-                <ListFilter color={palette.foreground} size={16} strokeWidth={2} />
-              </Pressable>
-            }
-            leadingIcon={<Search color={palette.mutedForeground} size={16} strokeWidth={1.6} />}
-          />
+      <AppHeader back />
+      <Pressable
+        onPress={() => setShowFilters((open) => !open)}
+        style={styles.filterBar}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: showFilters }}
+      >
+        <View style={styles.filterLabel}>
+          <Filter color={palette.foreground} size={16} strokeWidth={2} />
+          <Text style={styles.filterText}>Filters</Text>
         </View>
-      </View>
+        <Text style={styles.filterState}>{showFilters ? 'Hide' : filtersActive ? 'On' : 'Show'}</Text>
+      </Pressable>
+
+      {showFilters ? (
+        <View style={styles.filters}>
+          <Text style={styles.legend}>CAMPUS</Text>
+          <FilterRow
+            label="All"
+            checked={campusFilter === 'all'}
+            onPress={() => setCampusFilter('all')}
+          />
+          <FilterRow
+            label={campusName ? `@ ${campusName}` : 'Sign in to filter by campus'}
+            checked={campusFilter === 'campus'}
+            disabled={!campusName}
+            onPress={() => setCampusFilter('campus')}
+          />
+          <Text style={[styles.legend, { marginTop: spacing.lg }]}>PRICES</Text>
+          {PRICE_FILTERS.map((price) => (
+            <FilterRow
+              key={price.id}
+              label={price.label}
+              checked={priceFilter === price.id}
+              onPress={() => setPriceFilter(price.id)}
+            />
+          ))}
+          <Text style={[styles.legend, { marginTop: spacing.lg }]}>CATEGORIES</Text>
+          <FilterRow
+            label="All products"
+            checked={!category}
+            onPress={() => router.setParams({ category: '' })}
+          />
+          {CATEGORIES.map((cat) => (
+            <FilterRow
+              key={cat}
+              label={categoryLabels[cat] || cat}
+              checked={category === cat}
+              onPress={() => router.setParams({ category: cat })}
+            />
+          ))}
+        </View>
+      ) : null}
 
       {loading ? (
         <View style={styles.loadingWrap}>
           <ActivityIndicator color={palette.foreground} />
         </View>
-      ) : data.length === 0 ? (
+      ) : filtered.length === 0 ? (
         <EmptyState
           eyebrow="QUIET ORBIT"
-          title="Nothing matches yet"
+          title="No listings found"
           body={
             error
               ? `Couldn't reach Orbit (${error}). Pull to retry.`
-              : 'Try a different category or search — new listings post every hour.'
+              : filtersActive
+                ? 'Nothing matches these filters. Clear one to see more listings.'
+                : 'There are currently no items available in this category.'
           }
           actionLabel="Clear filters"
           onAction={() => {
-            setQuery('');
-            setSubmittedQuery('');
+            setPriceFilter('all');
+            setCampusFilter('all');
+            router.setParams({ category: '', q: '' });
           }}
         />
       ) : (
         <FlatList
-          data={data}
+          data={filtered}
           keyExtractor={(item) => item.id}
-          numColumns={2}
-          columnWrapperStyle={styles.column}
+          numColumns={1}
           contentContainerStyle={styles.list}
           ListHeaderComponent={
-            <View>
-              {/* Dynamic Hero Banner */}
-              {!submittedQuery && (
-                <View style={styles.heroBanner}>
-                  <View style={styles.heroLeft}>
-                    <Text style={styles.heroHeadline}>{heroInfo.title}</Text>
-                    <Text style={styles.heroBody}>{heroInfo.description}</Text>
-                    <Pressable
-                      onPress={() => router.push('/add-product')}
-                      style={({ pressed }) => [styles.sellBtn, pressed && { opacity: 0.9 }]}
-                    >
-                      <Text style={styles.sellBtnLabel}>Sell now</Text>
-                    </Pressable>
-                  </View>
-                  <Image source={heroInfo.image} style={styles.heroImage} resizeMode="cover" />
-                </View>
-              )}
-              <Text style={[type.captionUpper, styles.resultLabel]}>
-                {headline.toUpperCase()} · {data.length} RESULT{data.length === 1 ? '' : 'S'}
+            <View style={styles.pageHead}>
+              <Text style={styles.pageTitle}>{submittedQuery ? 'Search results' : copy.title}</Text>
+              <Text style={styles.pageBody}>
+                {submittedQuery
+                  ? `${filtered.length} ${filtered.length === 1 ? 'listing' : 'listings'} matching “${submittedQuery}”`
+                  : copy.description}
               </Text>
+              {!submittedQuery ? (
+                <Text style={styles.pageCount}>
+                  {filtered.length} {filtered.length === 1 ? 'listing' : 'listings'}
+                </Text>
+              ) : null}
+              {submittedQuery ? (
+                <Pressable
+                  onPress={() => router.setParams({ q: '' })}
+                  style={styles.clearBtn}
+                >
+                  <Text style={styles.clearLabel}>Clear search</Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  onPress={() => router.push('/add-product')}
+                  style={({ pressed }) => [styles.sellBtn, pressed && { opacity: 0.9 }]}
+                >
+                  <Text style={styles.sellBtnLabel}>Sell now</Text>
+                </Pressable>
+              )}
             </View>
           }
-          renderItem={({ item }) => (
-            <View style={styles.cell}>
-              <ListingCard listing={item} />
-            </View>
-          )}
+          renderItem={({ item }) => <ListingCard listing={item} variant="listing" />}
         />
-      )}
-      <View style={styles.bottomBarContainer}>
-        <CategoryRail value={category} />
-      </View>
-
-      {/* Filter Modal */}
-      {showFilters && (
-        <View style={styles.modalOverlay}>
-          <View style={styles.filterModal}>
-            <View style={styles.filterModalHeader}>
-              <Text style={[type.titleMd, { color: palette.foreground }]}>Filters</Text>
-              <Pressable onPress={() => setShowFilters(false)} hitSlop={8}>
-                <X color={palette.foreground} size={24} strokeWidth={1.5} />
-              </Pressable>
-            </View>
-            <Text style={[type.captionUpper, { color: palette.muted, marginTop: spacing.base, marginBottom: spacing.sm }]}>
-              CATEGORIES
-            </Text>
-            {CATEGORIES.map((cat) => (
-              <Pressable
-                key={cat}
-                style={styles.filterRow}
-                onPress={() => {
-                  setShowFilters(false);
-                  router.setParams({ category: cat });
-                }}
-              >
-                <Text style={[type.body, { color: category === cat ? palette.foreground : palette.mutedForeground }]}>
-                  {categoryLabels[cat] || cat}
-                </Text>
-                {category === cat && <ChevronRight color={palette.foreground} size={16} />}
-              </Pressable>
-            ))}
-          </View>
-        </View>
       )}
     </Screen>
   );
 }
 
+function FilterRow({
+  label,
+  checked,
+  disabled,
+  onPress,
+}: {
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={disabled ? undefined : onPress}
+      style={styles.filterRow}
+      accessibilityRole="radio"
+      accessibilityState={{ checked, disabled }}
+    >
+      <View style={[styles.check, checked && styles.checkOn, disabled && { opacity: 0.4 }]}>
+        {checked ? <Check color={palette.background} size={12} strokeWidth={2.5} /> : null}
+      </View>
+      <Text style={[styles.filterOption, checked && styles.filterOptionOn, disabled && { opacity: 0.4 }]}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  headerWrap: {
-    borderBottomWidth: 1,
-    borderBottomColor: palette.border,
-    paddingBottom: spacing.sm,
-  },
-  searchWrap: {
-    paddingHorizontal: spacing.base,
-    paddingTop: spacing.sm,
-  },
-  resultLabel: {
-    color: palette.mutedForeground,
-    marginBottom: spacing.sm,
-  },
-  heroBanner: {
-    marginBottom: spacing.lg,
-    borderRadius: 20,
-    overflow: 'hidden',
+  filterBar: {
+    marginHorizontal: spacing.base,
+    marginTop: spacing.base,
+    minHeight: 40,
+    borderRadius: radius.md,
     borderWidth: 1,
     borderColor: palette.border,
     backgroundColor: palette.card,
+    paddingHorizontal: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  heroLeft: {
-    padding: spacing.lg,
+  filterLabel: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  filterText: { ...type.body, color: palette.foreground, fontWeight: '500' },
+  filterState: { ...type.bodySm, color: palette.mutedForeground },
+  filters: {
+    marginHorizontal: spacing.base,
+    marginTop: spacing.base,
+    paddingBottom: spacing.sm,
   },
-  heroHeadline: {
-    ...type.titleMd,
-    fontSize: 22,
-    lineHeight: 28,
-    fontFamily: type.titleMd.fontFamily,
+  legend: {
+    ...type.captionUpper,
     color: palette.foreground,
     marginBottom: spacing.sm,
   },
-  heroBody: {
+  filterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 36,
+  },
+  check: {
+    width: 20,
+    height: 20,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: palette.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkOn: { backgroundColor: palette.foreground, borderColor: palette.foreground },
+  filterOption: { ...type.bodySm, color: palette.mutedForeground },
+  filterOptionOn: { color: palette.foreground },
+  pageHead: {
+    marginBottom: spacing.lg,
+    gap: spacing.sm,
+  },
+  pageTitle: {
+    ...type.titleMd,
+    fontSize: 28,
+    lineHeight: 34,
+    color: palette.foreground,
+  },
+  pageBody: {
     ...type.body,
     color: palette.mutedForeground,
-    marginBottom: spacing.lg,
-    maxWidth: 320,
+  },
+  pageCount: {
+    ...type.bodySm,
+    color: palette.mutedForeground,
+    marginTop: spacing.xs,
   },
   sellBtn: {
-    alignSelf: 'flex-start',
+    alignSelf: 'stretch',
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
     backgroundColor: palette.foreground,
     paddingHorizontal: spacing.lg,
-    paddingVertical: 10,
-    borderRadius: radius.lg,
+    borderRadius: radius.md,
+    marginTop: spacing.sm,
   },
   sellBtnLabel: {
     ...type.button,
     color: palette.background,
     fontFamily: type.titleMd.fontFamily,
   },
-  heroImage: {
-    width: '100%',
-    height: 180,
+  clearBtn: {
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.base,
+  },
+  clearLabel: {
+    ...type.button,
+    color: palette.foreground,
   },
   list: {
     padding: spacing.base,
     paddingBottom: spacing.xxl,
     gap: spacing.base,
   },
-  column: { gap: spacing.base },
-  cell: { flex: 1 },
   loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  bottomBarContainer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-  },
-  modalOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-    zIndex: 100,
-  },
-  filterModal: {
-    backgroundColor: palette.card,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.base,
-    paddingBottom: spacing.xxl,
-  },
-  filterModalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingBottom: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.border,
-  },
-  filterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.hairlineSoft,
-  },
 });

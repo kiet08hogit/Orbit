@@ -3,14 +3,19 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { BadgeCheck, Heart, Star, Tag } from 'lucide-react-native';
-import { palette, radius, spacing, type } from '@/theme';
+import { categoryLabels, palette, radius, spacing, type } from '@/theme';
 import type { Listing } from '@/lib/types';
 import { formatPrice } from '@/lib/format';
 import { getImageUrl, listingsApi } from '@/lib/api';
 
 interface Props {
   listing: Listing;
-  variant?: 'grid' | 'wide';
+  variant?: 'grid' | 'wide' | 'listing';
+}
+
+function formatCategory(category?: string) {
+  if (!category) return '';
+  return categoryLabels[category] ?? category.charAt(0) + category.slice(1).toLowerCase();
 }
 
 /** Mirrors web home/listings ListingCard — price first, muted title, seller footer. */
@@ -18,6 +23,47 @@ export function ListingCard({ listing, variant = 'grid' }: Props) {
   const router = useRouter();
   const img = getImageUrl(listing.images?.[0]?.url);
   const [saved, setSaved] = useState(false);
+
+  if (variant === 'listing') {
+    return (
+      <Pressable
+        onPress={() => router.push(`/listings/${listing.id}` as any)}
+        accessibilityRole="button"
+        accessibilityLabel={`${listing.title}, ${formatPrice(listing.price)}`}
+        style={({ pressed }) => [styles.listingWrap, pressed && { opacity: 0.95 }]}
+      >
+        <View style={styles.listingImageWrap}>
+          {img ? (
+            <Image source={{ uri: img }} style={styles.image} transition={250} contentFit="cover" />
+          ) : (
+            <View style={[styles.image, styles.imagePlaceholder]}>
+              <Tag color={palette.mutedForeground} size={32} strokeWidth={1.5} />
+            </View>
+          )}
+        </View>
+        <Text numberOfLines={2} style={styles.listingTitle}>
+          {listing.title}
+        </Text>
+        <Text style={styles.listingMeta}>{formatCategory(listing.category)}</Text>
+        {listing.seller?.university || listing.seller?.isEduVerified ? (
+          <View style={styles.listingSeller}>
+            {listing.seller?.university ? (
+              <Text numberOfLines={1} style={styles.listingMeta}>
+                {listing.seller.university}
+              </Text>
+            ) : null}
+            {listing.seller?.isEduVerified ? (
+              <BadgeCheck size={14} color={palette.foreground} strokeWidth={1.8} />
+            ) : null}
+          </View>
+        ) : null}
+        <Text style={styles.listingPrice}>${listing.price.toFixed(2)}</Text>
+        <View style={styles.viewBtn}>
+          <Text style={styles.viewBtnLabel}>View listing</Text>
+        </View>
+      </Pressable>
+    );
+  }
 
   const reviews = (listing.seller as { reviewsReceived?: { rating: number }[] } | undefined)
     ?.reviewsReceived;
@@ -167,5 +213,55 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
+  },
+  listingWrap: {
+    backgroundColor: palette.card,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: palette.border,
+    padding: spacing.base,
+    gap: 4,
+  },
+  listingImageWrap: {
+    aspectRatio: 1,
+    borderRadius: radius.sm,
+    overflow: 'hidden',
+    backgroundColor: palette.background,
+    marginBottom: spacing.sm,
+  },
+  listingTitle: {
+    fontFamily: type.bodyStrong.fontFamily,
+    fontSize: 16,
+    lineHeight: 22,
+    color: palette.foreground,
+  },
+  listingMeta: {
+    fontFamily: type.body.fontFamily,
+    fontSize: 14,
+    color: palette.mutedForeground,
+  },
+  listingSeller: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  listingPrice: {
+    marginTop: spacing.xs,
+    fontFamily: type.bodyStrong.fontFamily,
+    fontSize: 16,
+    color: palette.foreground,
+  },
+  viewBtn: {
+    marginTop: spacing.sm,
+    minHeight: 36,
+    borderRadius: radius.md,
+    backgroundColor: palette.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewBtnLabel: {
+    fontFamily: type.bodyStrong.fontFamily,
+    fontSize: 14,
+    color: palette.onAccent,
   },
 });
