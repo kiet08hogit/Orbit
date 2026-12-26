@@ -1063,19 +1063,30 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     }
 
     async handleWebhook(signature: string, body: Buffer) {
-        const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
-        
+        const webhookSecrets = [
+            process.env.STRIPE_WEBHOOK_SECRET,
+            process.env.STRIPE_CONNECT_WEBHOOK_SECRET,
+        ].filter((secret): secret is string => Boolean(secret));
+
         let event: any;
 
         // Refuse unsigned events: without the secret anyone could forge a payment.
-        if (!webhookSecret) {
+        if (webhookSecrets.length === 0) {
             throw new InternalServerErrorException('STRIPE_WEBHOOK_SECRET is not configured');
         }
 
-        try {
-            event = this.stripe.webhooks.constructEvent(body, signature, webhookSecret);
-        } catch (err: any) {
-            throw new BadRequestException(`Webhook Error: ${err.message}`);
+        let lastError: any;
+        for (const webhookSecret of webhookSecrets) {
+            try {
+                event = this.stripe.webhooks.constructEvent(body, signature, webhookSecret);
+                lastError = null;
+                break;
+            } catch (err: any) {
+                lastError = err;
+            }
+        }
+        if (!event) {
+            throw new BadRequestException(`Webhook Error: ${lastError.message}`);
         }
 
         if (event.type === 'payment_intent.amount_capturable_updated') {

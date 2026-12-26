@@ -226,6 +226,7 @@ describe('PaymentsService', () => {
   let prisma: any;
   let notificationsService: any;
   const originalWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  const originalConnectWebhookSecret = process.env.STRIPE_CONNECT_WEBHOOK_SECRET;
   const originalFrontendUrl = process.env.FRONTEND_URL;
 
   beforeEach(async () => {
@@ -280,6 +281,11 @@ describe('PaymentsService', () => {
   afterEach(() => {
     jest.clearAllMocks();
     process.env.STRIPE_WEBHOOK_SECRET = originalWebhookSecret;
+    if (originalConnectWebhookSecret === undefined) {
+      delete process.env.STRIPE_CONNECT_WEBHOOK_SECRET;
+    } else {
+      process.env.STRIPE_CONNECT_WEBHOOK_SECRET = originalConnectWebhookSecret;
+    }
     if (originalFrontendUrl === undefined) {
       delete process.env.FRONTEND_URL;
     } else {
@@ -1988,6 +1994,7 @@ describe('PaymentsService', () => {
 
     beforeEach(() => {
       process.env.STRIPE_WEBHOOK_SECRET = 'whsec_test';
+      delete process.env.STRIPE_CONNECT_WEBHOOK_SECRET;
     });
 
     it('rejects events with an invalid signature', async () => {
@@ -2004,6 +2011,37 @@ describe('PaymentsService', () => {
 
       await expect(service.handleWebhook('sig', body)).resolves.toEqual({ received: true });
       expect(mockStripe.webhooks.constructEvent).toHaveBeenCalledWith(body, 'sig', 'whsec_test');
+    });
+
+    it('accepts a connected-account event signed with the Connect webhook secret', async () => {
+      process.env.STRIPE_CONNECT_WEBHOOK_SECRET = 'whsec_connect';
+      mockStripe.webhooks.constructEvent.mockImplementation((_payload: Buffer, _sig: string, secret: string) => {
+        if (secret === 'whsec_connect') {
+          return {
+            type: 'payment_intent.amount_capturable_updated',
+            account: 'acct_seller',
+            data: { object: { id: 'pi_1' } },
+          };
+        }
+        throw new Error('No signatures found matching the expected signature');
+      });
+      prisma.transaction.findUnique
+        .mockResolvedValueOnce(tx)
+        .mockResolvedValue({ ...tx, orderStatus: 'PAID_PENDING_MEETUP', paymentStatus: 'PAID_HELD' });
+      prisma.transaction.findFirst.mockResolvedValue({ id: tx.id });
+      prisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv_existing' });
+      prisma.user.findUnique.mockResolvedValueOnce({ id: 'buyer_db', name: 'Alex' });
+      prisma.listing.findUnique
+        .mockResolvedValueOnce({ id: 'listing_1', status: 'RESERVED' })
+        .mockResolvedValueOnce({ id: 'listing_1', title: 'Desk lamp' });
+
+      await expect(service.handleWebhook('sig', body)).resolves.toEqual({ received: true });
+      expect(mockStripe.webhooks.constructEvent).toHaveBeenCalledWith(body, 'sig', 'whsec_test');
+      expect(mockStripe.webhooks.constructEvent).toHaveBeenCalledWith(body, 'sig', 'whsec_connect');
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: tx.id, orderStatus: 'PENDING_PAYMENT' },
+        data: { paymentStatus: 'PAID_HELD', orderStatus: 'PAID_PENDING_MEETUP' },
+      });
     });
 
     it('reserves the listing when a connected-account authorization webhook arrives', async () => {
@@ -3730,6 +3768,7 @@ describe('PaymentsService', () => {
 
     it('rejects unsigned events when no webhook secret is configured', async () => {
       delete process.env.STRIPE_WEBHOOK_SECRET;
+      delete process.env.STRIPE_CONNECT_WEBHOOK_SECRET;
       const forged = Buffer.from(JSON.stringify({
         type: 'payment_intent.amount_capturable_updated',
         data: { object: { id: 'pi_1' } },
