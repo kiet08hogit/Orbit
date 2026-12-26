@@ -5,6 +5,7 @@
   "main": "src/main.ts",
   "scripts": {
     "start:dev": "nest start --watch",
+    "start": "node dist/src/main.js",
     "build": "nest build",
     "test": "jest",
     "test:watch": "jest --watch",

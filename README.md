@@ -826,6 +826,7 @@ cp mobile/.env.example mobile/.env
 
 - `CORS_ORIGINS`: comma-separated web origins allowed to call the REST API and Socket.io server. Defaults to `http://localhost:3001`. Set it to your deployed frontend URL in production. The native mobile app sends no `Origin` header, so CORS doesn't affect it.
 - `THROTTLE_LIMIT`: requests per minute per IP (default 100). Raise it only for local load tests. Code-verification, email, and AI endpoints have their own stricter limits.
+- `REDIS_URL`: hosted Redis URL from Railway, Render, or Fly. When set, it overrides `REDIS_HOST`.
 - `REDIS_HOST` / `REDIS_AUTH_TOKEN`: ElastiCache primary endpoint and AUTH token. TLS is on for `*.cache.amazonaws.com`. Put the token in when you have it.
 - `BREVO_API_KEY` / `BREVO_FROM`: Brevo key and verified sender for signup and `.edu` codes. If Brevo is unset or the send fails, Orbit uses Resend.
 - `RESEND_FROM`: verified sender for the Resend backup. The Resend test domain is refused.
@@ -839,6 +840,8 @@ npx prisma generate
 npx prisma migrate deploy         # fresh local database only, never shared RDS
 npm run start:dev                 # http://localhost:3000
 ```
+
+Public HTTPS deploy uses the repo `Dockerfile`. The container listens on `PORT` and `0.0.0.0`, and `GET /health` is the host health check. Set `REDIS_URL` or `REDIS_HOST`, `FRONTEND_URL` to the live web origin used by Stripe Connect return pages, `CORS_ORIGINS` for that origin, and Brevo as the primary mail sender with Resend as backup. Do not run Prisma migrations against the shared RDS database from the deploy host.
 
 ### 4. Frontend
 

@@ -35,6 +35,34 @@ describe('readRedisSettings', () => {
     expect(redisUrl(settings)).toBe('redis://master.orbit.abc.use1.cache.amazonaws.com:6379');
   });
 
+  it('reads REDIS_URL from a hosted Redis service', () => {
+    const settings = readRedisSettings({
+      REDIS_URL: 'redis://default:p%2Fass@redis.railway.internal:6379',
+      REDIS_HOST: 'localhost',
+    });
+    expect(settings).toEqual({
+      host: 'redis.railway.internal',
+      port: 6379,
+      username: 'default',
+      password: 'p/ass',
+      tls: false,
+    });
+    expect(redisUrl(settings)).toBe('redis://default:p%2Fass@redis.railway.internal:6379');
+  });
+
+  it('turns on TLS for a rediss URL', () => {
+    const settings = readRedisSettings({
+      REDIS_URL: 'rediss://:secret@hosted.example:6380',
+    });
+    expect(settings.tls).toBe(true);
+    expect(bullRedisConnection(settings)).toEqual({
+      host: 'hosted.example',
+      port: 6380,
+      password: 'secret',
+      tls: {},
+    });
+  });
+
   it('includes the username when Redis ACL auth is configured', () => {
     const settings = readRedisSettings({
       REDIS_HOST: 'localhost',
