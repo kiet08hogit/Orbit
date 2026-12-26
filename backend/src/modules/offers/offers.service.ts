@@ -218,7 +218,7 @@ export class OffersService {
                 content: `Your offer for ${offer.listing.title} was accepted`,
                 actorId: dbUser.id,
                 listingId: offer.listingId,
-                linkUrl: `/listings/${offer.listingId}`,
+                linkUrl: '/offers',
             });
         } catch (error) {
             console.error('Failed to notify buyer that offer was accepted:', error);
@@ -233,7 +233,7 @@ export class OffersService {
                     content: `Your offer for ${offer.listing.title} was declined`,
                     actorId: dbUser.id,
                     listingId: offer.listingId,
-                    linkUrl: `/listings/${offer.listingId}`,
+                    linkUrl: '/offers',
                 });
             } catch (error) {
                 console.error('Failed to notify buyer that offer was declined:', error);
@@ -277,7 +277,7 @@ export class OffersService {
                 content: `Your offer for ${offer.listing.title} was declined`,
                 actorId: dbUser.id,
                 listingId: offer.listingId,
-                linkUrl: `/listings/${offer.listingId}`,
+                linkUrl: '/offers',
             });
         } catch (error) {
             console.error('Failed to notify buyer that offer was declined:', error);

@@ -271,7 +271,22 @@ describe('OffersService', () => {
         userId: buyer.id,
         type: 'OFFER',
         title: 'Offer accepted',
-        linkUrl: `/listings/${listing.id}`,
+        linkUrl: '/offers',
+      }));
+    });
+
+    it('notifies other pending buyers with an /offers link when their offers are auto-declined', async () => {
+      prisma.user.findUnique.mockResolvedValue(seller);
+      prisma.offer.findUnique.mockResolvedValue(pendingOffer);
+      prisma.offer.findMany.mockResolvedValue([{ buyerId: 'other-buyer' }]);
+
+      await service.acceptOffer(seller.clerkUserId, pendingOffer.id);
+
+      expect(notificationsService.createNotification).toHaveBeenCalledWith(expect.objectContaining({
+        userId: 'other-buyer',
+        type: 'OFFER',
+        title: 'Offer declined',
+        linkUrl: '/offers',
       }));
     });
   });
@@ -295,6 +310,7 @@ describe('OffersService', () => {
         userId: buyer.id,
         type: 'OFFER',
         title: 'Offer declined',
+        linkUrl: '/offers',
       }));
     });
 

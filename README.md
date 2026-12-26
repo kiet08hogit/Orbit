@@ -553,8 +553,7 @@ The iOS app stores the Expo token through `POST /notifications/push-token` and r
 Tokens live in Redis under `orbit:expo-push:*` so the shared RDS schema stays unchanged.
 Tapping a push opens the matching Orbit screen from `linkUrl`.
 A missing `linkUrl` opens `/notifications`.
-New-offer and cancelled-offer taps stay on `/offers`.
-Accepted and declined offer taps open the listing.
+Offer taps stay on `/offers`.
 Meetup taps stay on `/purchase-history`.
 
 ### Secure Meetup Verification
