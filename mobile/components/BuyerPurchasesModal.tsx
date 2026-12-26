@@ -18,7 +18,7 @@ export function BuyerPurchasesModal({ visible, onClose, sellerId, onReload }: Bu
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [codes, setCodes] = useState<Record<string, string | null>>({});
+  const [codes, setCodes] = useState<Record<string, string | null | 'failed'>>({});
   const loadGen = useRef(0);
 
   const fetchTransactions = useCallback(async () => {
@@ -38,15 +38,19 @@ export function BuyerPurchasesModal({ visible, onClose, sellerId, onReload }: Bu
       setTransactions(filtered);
       setFailed(false);
 
-      const nextCodes: Record<string, string | null> = {};
+      const nextCodes: Record<string, string | null | 'failed'> = {};
       await Promise.all(
         filtered.map(async (transaction) => {
           if (transaction.paymentMethod !== 'STRIPE' || transaction.orderStatus !== 'MEETING_STARTED') {
             nextCodes[transaction.id] = null;
             return;
           }
-          const codeRes = await transactionsApi.activeMeetupCode(transaction.listingId, sellerId);
-          nextCodes[transaction.id] = codeRes.activeCode?.code ?? null;
+          try {
+            const codeRes = await transactionsApi.activeMeetupCode(transaction.listingId, sellerId);
+            nextCodes[transaction.id] = codeRes.activeCode?.code ?? null;
+          } catch {
+            nextCodes[transaction.id] = 'failed';
+          }
         }),
       );
       if (gen !== loadGen.current) return;
@@ -97,7 +101,7 @@ export function BuyerPurchasesModal({ visible, onClose, sellerId, onReload }: Bu
               <View>
                 <TransactionRow transaction={item} linked={false} />
                 {item.paymentMethod === 'STRIPE' && item.orderStatus === 'MEETING_STARTED' ? (
-                  <MeetupCode code={codes[item.id]} />
+                  <MeetupCode code={codes[item.id]} onRetry={() => void fetchTransactions()} />
                 ) : null}
                 {note ? <Text style={[type.body, styles.note]}>{note}</Text> : null}
               </View>

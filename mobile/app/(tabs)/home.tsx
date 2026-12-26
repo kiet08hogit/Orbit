@@ -115,7 +115,7 @@ export default function HomeTab() {
 
         {!sections ? (
           <HomeSkeleton width={featureWidth} />
-        ) : failed ? (
+        ) : failed && isEmpty ? (
           <EmptyState
             title="Listings did not load"
             body="Check your connection, then try again."
@@ -134,6 +134,7 @@ export default function HomeTab() {
           </>
         ) : (
           <>
+            {failed ? <LoadError what="Listings" onRetry={load} /> : null}
             {saved.failed ? <LoadError what="Saved listings" onRetry={saved.reload} /> : null}
             {forYou.length > 0 ? (
               <Section title="For you" onSeeAll={() => browse()}>

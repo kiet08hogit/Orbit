@@ -142,8 +142,8 @@ export default function PurchaseHistoryScreen() {
 
       {!isLoaded || loading ? (
         <SkeletonRows />
-      ) : failed || offersFailed ? (
-        <LoadError what={failed ? 'Purchase history' : 'Offers'} onRetry={load} />
+      ) : failed ? (
+        <LoadError what="Purchase history" onRetry={load} />
       ) : (
         <FlatList
           data={items}
@@ -153,34 +153,40 @@ export default function PurchaseHistoryScreen() {
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
-            visibleOffers.length > 0 ? (
+            offersFailed || visibleOffers.length > 0 ? (
               <View style={styles.offers}>
-                <Text accessibilityRole="header" style={[type.titleMd, { color: palette.foreground }]}>
-                  Open offers
-                </Text>
-                {visibleOffers.map((offer, i) => (
-                  <View key={offer.id} style={i > 0 && styles.divided}>
-                    <OfferRow
-                      offer={offer}
-                      selling={tab === 'selling'}
-                      busy={actingId === offer.id}
-                      onAct={(action) => actOnOffer(offer.id, action)}
-                    />
-                  </View>
-                ))}
-                {items.length > 0 ? (
-                  <Text
-                    accessibilityRole="header"
-                    style={[type.titleMd, { color: palette.foreground, marginTop: spacing.xl }]}
-                  >
-                    {tab === 'buying' ? 'Purchases' : 'Sales'}
-                  </Text>
-                ) : null}
+                {offersFailed ? (
+                  <LoadError what="Offers" onRetry={load} />
+                ) : (
+                  <>
+                    <Text accessibilityRole="header" style={[type.titleMd, { color: palette.foreground }]}>
+                      Open offers
+                    </Text>
+                    {visibleOffers.map((offer, i) => (
+                      <View key={offer.id} style={i > 0 && styles.divided}>
+                        <OfferRow
+                          offer={offer}
+                          selling={tab === 'selling'}
+                          busy={actingId === offer.id}
+                          onAct={(action) => actOnOffer(offer.id, action)}
+                        />
+                      </View>
+                    ))}
+                    {items.length > 0 ? (
+                      <Text
+                        accessibilityRole="header"
+                        style={[type.titleMd, { color: palette.foreground, marginTop: spacing.xl }]}
+                      >
+                        {tab === 'buying' ? 'Purchases' : 'Sales'}
+                      </Text>
+                    ) : null}
+                  </>
+                )}
               </View>
             ) : null
           }
           ListEmptyComponent={
-            visibleOffers.length === 0 ? (
+            visibleOffers.length === 0 && !offersFailed ? (
               tab === 'buying' ? (
                 <EmptyState
                   title="Nothing bought yet"
