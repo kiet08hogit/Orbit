@@ -30,7 +30,8 @@ export default function PurchaseHistoryScreen() {
   const [verifyCodes, setVerifyCodes] = useState<Record<string, string>>({});
 
   const load = useCallback(() => {
-    transactionsApi
+    setLoading(true);
+    const historyLoad = transactionsApi
       .history()
       .then(async (history) => {
         setData(history);
@@ -54,15 +55,16 @@ export default function PurchaseHistoryScreen() {
       .catch(() => {
         setData({ buying: [], selling: [] });
         setFailed(true);
-      })
-      .finally(() => setLoading(false));
+      });
 
-    Promise.all([offersApi.mySentOffers(), offersApi.myReceivedOffers()])
+    const offersLoad = Promise.all([offersApi.mySentOffers(), offersApi.myReceivedOffers()])
       .then(([sent, received]) => {
         setOffers({ sent, received });
         setOffersFailed(false);
       })
       .catch(() => setOffersFailed(true));
+
+    Promise.all([historyLoad, offersLoad]).finally(() => setLoading(false));
   }, []);
 
   useFocusEffect(
