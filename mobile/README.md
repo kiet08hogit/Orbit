@@ -53,7 +53,7 @@ mobile/
 ├─ components/
 │  ├─ ui/               # Button, Input, Card, Pill, Avatar, Divider, Screen, AppHeader, EmptyState
 │  ├─ ListingCard.tsx
-│  ├─ CategoryRail.tsx
+│  ├─ TabBar.tsx
 │  ├─ LandingScenes.tsx # landing product preview and meetup handoff
 │  ├─ HeroBeams.tsx     # landing hero light
 │  ├─ CategoryPanels.tsx
@@ -79,8 +79,8 @@ Defined in `theme/colors.ts`. Dark surfaces, primary, and ring follow `frontend/
 - **Ink:** `#26251e` (warm near-black, used for second-tile contrast band)
 - **Primary / accent:** `#f7f7f4` with `#14120b` labels — primary CTAs and active states
 - **Category tones:** peach / mint / blue / lavender / gold pastels (timeline palette reused as category tags)
-- **Type:** Inter at weight 400 for display with negative tracking (magazine voice, never bold);
-  JetBrains Mono for prices, timestamps, and small caps labels;
+- **Type:** Inter for headings at Medium with tight tracking, matching the landing page;
+  JetBrains Mono for the meetup code;
   Instrument Serif Italic for landing category panel titles
 - **Depth:** hairline-only — no drop shadows, surfaces separated by `#262626` / `#3a3833` 1px borders
 - **Radii:** 8 (buttons / inputs), 12 (cards), pill (chips & accent-y CTAs)
