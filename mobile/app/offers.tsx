@@ -60,7 +60,7 @@ export default function OffersScreen() {
 
       {loading ? (
         <SkeletonRows />
-      ) : failed && !data ? (
+      ) : failed ? (
         <LoadError what="Reservations" onRetry={load} />
       ) : items.length === 0 ? (
         <EmptyState title={EMPTY[tab].title} body={EMPTY[tab].body} />
