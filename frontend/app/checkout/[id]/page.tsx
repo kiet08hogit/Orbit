@@ -14,9 +14,19 @@ import { useAuth } from "@/lib/auth";
 import { Loader2, ArrowLeft, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-const stripePromise = loadStripe(
-  process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || "",
-);
+const stripePublishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || "";
+const stripePromises = new Map<string, ReturnType<typeof loadStripe>>();
+
+function getStripePromise(publishableKey: string, stripeAccountId: string | null) {
+  const cacheKey = `${publishableKey}:${stripeAccountId ?? ""}`;
+  const cached = stripePromises.get(cacheKey);
+  if (cached) return cached;
+  const promise = stripeAccountId
+    ? loadStripe(publishableKey, { stripeAccount: stripeAccountId })
+    : loadStripe(publishableKey);
+  stripePromises.set(cacheKey, promise);
+  return promise;
+}
 
 function CheckoutForm({
   clientSecret,
@@ -87,8 +97,12 @@ export default function CheckoutPage() {
   const router = useRouter();
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const [clientSecret, setClientSecret] = useState("");
+  const [stripeAccountId, setStripeAccountId] = useState<string | null | undefined>(undefined);
   const [listing, setListing] = useState<any>(null);
   const [isInitializing, setIsInitializing] = useState(true);
+  const stripePromise = stripeAccountId !== undefined
+    ? getStripePromise(stripePublishableKey, stripeAccountId)
+    : null;
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -116,6 +130,7 @@ export default function CheckoutPage() {
           { headers: { Authorization: `Bearer ${token}` } },
         );
         setClientSecret(intentRes.data.clientSecret);
+        setStripeAccountId(intentRes.data.stripeAccountId ?? null);
       } catch (err: any) {
         console.error("Checkout initialization failed:", err);
         alert(err.response?.data?.message || "Failed to initialize checkout.");
@@ -136,7 +151,7 @@ export default function CheckoutPage() {
     );
   }
 
-  if (!clientSecret || !listing) return null;
+  if (!clientSecret || !listing || !stripePromise) return null;
 
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-secondary py-12 px-4 sm:px-6 font-sans">

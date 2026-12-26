@@ -45,7 +45,7 @@ This README documents how Orbit is actually built — the services, the data mod
 | **iOS push** | Expo push for inbox rows, including chat, offers, and meetups, with tap-through to the matching screen |
 | **AI meetup detection** | Gemini reads chat for a proposed time and place, then offers to schedule it |
 | **Secure meetups** | Six-digit codes verified in person to confirm handoff |
-| **Protected payments** | Stripe Connect escrow — funds held at authorization, captured after the meetup |
+| **Protected payments** | Stripe Connect direct charges on the seller account. Funds stay held until the meetup, Stripe bills the seller, and Orbit takes no application fee |
 | **Moderation** | Reports, warnings, bans, and an admin dashboard |
 
 ---
@@ -60,7 +60,7 @@ This README documents how Orbit is actually built — the services, the data mod
 | **Database** | PostgreSQL with the `pgvector` extension, via Prisma 7 (Amazon RDS) |
 | **Cache / Queue** | Amazon ElastiCache (Redis) for response cache, rate-limit store, BullMQ broker, and Expo push tokens |
 | **Auth** | Supabase Auth (`@supabase/ssr`, `@supabase/supabase-js`) |
-| **Payments** | Stripe Connect with manual capture |
+| **Payments** | Stripe Connect direct charges with manual capture |
 | **AI** | Google Gemini — embeddings, vision, and LangChain structured output |
 | **Storage** | Amazon S3 with presigned URLs |
 | **Maps** | Mapbox GL |
@@ -422,7 +422,7 @@ sequenceDiagram
 
 Existing Clerk accounts are not migrated. `GET /users/me` looks up the Supabase UUID in `clerkUserId`. If that email already belongs to a different Orbit row, the API returns 409 and does not attach the old listings, chats, or payments.
 
-Account deletion removes the Supabase Auth user with the backend secret key first. If that Auth delete fails, the RDS row stays unchanged. After Auth is gone, Orbit anonymizes the matching Postgres user instead of deleting the row and keeps that user's listings, posts, and messages. The handler keeps `clerkUserId` so a still-valid access token cannot create a new row, and rewrites `email`, `name`, `username`, `bio`, `avatarUrl`, and the Stripe account fields.
+Account deletion removes the Supabase Auth user with the backend secret key first. If that Auth delete fails, the RDS row stays unchanged. After Auth is gone, Orbit anonymizes the matching Postgres user instead of deleting the row and keeps that user's listings, posts, and messages. The handler keeps `clerkUserId` so a still-valid access token cannot create a new row, rewrites `email`, `name`, `username`, `bio`, and `avatarUrl`, sets `stripeAccountLinked` to false, and keeps `stripeAccountId` so capture, cancel, and refund can still find a seller-account PaymentIntent.
 
 Supabase Auth is the sign-in provider on web, Expo, and NestJS.
 The NestJS API verifies the Supabase access token and still rejects non-`.edu` emails.
@@ -595,7 +595,7 @@ Meetups can also be scheduled ahead of time on a live reservation. The `propose`
 
 ### Protected Payments
 
-Stripe Connect holds the money between authorization and handoff, so a buyer is not paying a stranger up front.
+Stripe Connect holds the money between authorization and handoff, so a buyer is not paying a stranger up front. Protected card checkout is a direct charge on the seller account with no Orbit application fee, so Stripe bills the seller and Orbit receives $0. Checkout returns `stripeAccountId` for the account that owns the PaymentIntent. A null `stripeAccountId` means an in-flight destination-charge PaymentIntent still lives on the platform, and the client confirms that intent on the platform. Sellers need a Connect account that can take card payments and pays its own Stripe fees. An older Express account that billed the platform is unlinked until the seller reconnects.
 
 ```mermaid
 sequenceDiagram
@@ -612,28 +612,28 @@ sequenceDiagram
     API->>DB: Expire unpaid Stripe checkouts older than 15 minutes for this listing
     alt Buyer already has an open checkout
         API->>DB: Reuse that checkout
-        API-->>FE: existing clientSecret
+        API-->>FE: existing clientSecret and stripeAccountId
     else New checkout
-        API->>DB: Validate listing, seller payout account, accepted offer
+        API->>DB: Validate listing, seller Connect account, accepted offer
         API->>DB: Claim the listing ACTIVE to PENDING_PAYMENT<br/>and create Transaction = PENDING_PAYMENT
-        API->>St: Create PaymentIntent<br/>capture_method = manual<br/>transfer_data.destination = seller
+        API->>St: Create PaymentIntent on the seller account<br/>capture_method = manual<br/>no application fee
         St-->>API: clientSecret
         API->>DB: Attach the PaymentIntent to the checkout
-        API-->>FE: clientSecret
+        API-->>FE: clientSecret and stripeAccountId
     end
 
-    FE->>St: Confirm card payment
+    FE->>St: Confirm card payment on the returned Stripe account
     St-->>API: Webhook payment_intent.amount_capturable_updated
     API->>DB: Only from PENDING_PAYMENT:<br/>paymentStatus = PAID_HELD<br/>orderStatus = PAID_PENDING_MEETUP<br/>Listing = RESERVED
 
     Note over B,St: Meetup happens and the code is verified
 
-    API->>St: Capture PaymentIntent after the live meetup code is verified
-    St-->>API: Captured, funds transfer to seller
+    API->>St: Capture PaymentIntent on the seller account after the live meetup code is verified
+    St-->>API: Captured on the seller account; Stripe bills the seller
     API->>DB: paymentStatus = RELEASED_TO_SELLER<br/>orderStatus = COMPLETED, Listing = SOLD
 ```
 
-An unpaid Stripe checkout holds the listing for 15 minutes. Reloading checkout returns the same open PaymentIntent, and reloading after authorization still returns `clientSecret`. A 60-second sweep, a later checkout, or Stripe `payment_intent.canceled` expires that unpaid checkout after 15 minutes, and the listing can be reserved again. `payment_intent.payment_failed` cancels the unpaid checkout. Either the buyer or the seller can cancel an open reservation with `POST /transactions/:id/cancel`. A paid Stripe hold is refunded; an unpaid checkout is cancelled. A later Stripe cancel of an already authorized hold leaves that paid reservation in place until a party cancels it. When a closed checkout actually returns its listing to the seller, it records `listingHoldReleasedAt`. Closed checkouts whose listing is already back with the seller, including listings that are already `ACTIVE`, are stamped the same way. The close that still owns a `RESERVED` hold relists it with that close. After the checkout is closed, an unproven `RESERVED` listing stays `RESERVED` on cancel retry, the 60-second sweep, payment recovery, payment intent, and direct reservation. A leftover `PENDING_PAYMENT` hold can still be relisted on those paths. A later seller-set `RESERVED` listing with no open checkout stays `RESERVED`. A later checkout can relist its own hold when no occupying order remains, even if an earlier closed checkout on the same listing still has an unreleased Stripe PaymentIntent. That earlier PaymentIntent is retried on the earlier checkout, including by the 60-second sweep when the listing is already `ACTIVE`. When that PaymentIntent is canceled, fully refunded, or otherwise no longer holding funds, the checkout records `stripeReleasedAt`. Later sweeps, payment intent, direct reservation, unpaid-checkout recovery, and cancel retry skip a checkout that already has that mark.
+An unpaid Stripe checkout holds the listing for 15 minutes. Reloading checkout returns the same open PaymentIntent with `clientSecret` and `stripeAccountId`, and reloading after authorization still returns those fields. A 60-second sweep, a later checkout, or Stripe `payment_intent.canceled` expires that unpaid checkout after 15 minutes, and the listing can be reserved again. `payment_intent.payment_failed` cancels the unpaid checkout. Either the buyer or the seller can cancel an open reservation with `POST /transactions/:id/cancel`. A paid Stripe hold is refunded; an unpaid checkout is cancelled. A later Stripe cancel of an already authorized hold leaves that paid reservation in place until a party cancels it. When a closed checkout actually returns its listing to the seller, it records `listingHoldReleasedAt`. Closed checkouts whose listing is already back with the seller, including listings that are already `ACTIVE`, are stamped the same way. The close that still owns a `RESERVED` hold relists it with that close. After the checkout is closed, an unproven `RESERVED` listing stays `RESERVED` on cancel retry, the 60-second sweep, payment recovery, payment intent, and direct reservation. A leftover `PENDING_PAYMENT` hold can still be relisted on those paths. A later seller-set `RESERVED` listing with no open checkout stays `RESERVED`. A later checkout can relist its own hold when no occupying order remains, even if an earlier closed checkout on the same listing still has an unreleased Stripe PaymentIntent. That earlier PaymentIntent is retried on the earlier checkout, including by the 60-second sweep when the listing is already `ACTIVE`. When that PaymentIntent is canceled, fully refunded, or otherwise no longer holding funds, the checkout records `stripeReleasedAt`. Later sweeps, payment intent, direct reservation, unpaid-checkout recovery, and cancel retry skip a checkout that already has that mark.
 
 The full order state machine covers both the direct-payment path (cash in person) and the Stripe escrow path:
 
@@ -775,9 +775,9 @@ All routes are served from the backend root (`http://localhost:3000` in developm
 | `POST` | `/transactions/verify-meetup-code` 🔒 | Confirm the handoff; rejects expired codes |
 | `POST` | `/transactions/:id/meetup/propose` · `/accept` · `/cancel` 🔒 | Schedule a meetup on a live reservation |
 | `GET` | `/transactions/active/seller` · `/active/buyer` · `/history` 🔒 | Order views; `meetupCode` is returned only to the buyer |
-| `POST` | `/payments/connect` · `GET /payments/connect/status` 🔒 | Stripe Connect onboarding. `{ "client": "ios" }` returns through the web handoff pages and the Orbit app scheme. |
-| `POST` | `/payments/intent` 🔒 | Create or reuse an escrow PaymentIntent |
-| `POST` | `/payments/webhook` | Stripe authorization, failure, and cancel events (signature-verified) |
+| `POST` | `/payments/connect` · `GET /payments/connect/status` 🔒 | Stripe Connect onboarding for card payments and seller-paid fees. `{ "client": "ios" }` returns through the web handoff pages and the Orbit app scheme. |
+| `POST` | `/payments/intent` 🔒 | Create or reuse an escrow PaymentIntent. Returns `stripeAccountId` for the account that owns the intent, or null when the intent lives on the platform |
+| `POST` | `/payments/webhook` | Stripe authorization, failure, and cancel events, including connected-account events. Verified with `STRIPE_WEBHOOK_SECRET` or `STRIPE_CONNECT_WEBHOOK_SECRET` |
 
 ### WebSocket events
 

@@ -277,7 +277,6 @@ export class UsersService {
                 major: null,
                 classYear: null,
                 university: null,
-                stripeAccountId: null,
                 stripeAccountLinked: false,
                 isEduVerified: false,
                 isBanned: true,
