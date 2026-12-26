@@ -24,6 +24,7 @@ export default function PurchaseHistoryScreen() {
   const [offers, setOffers] = useState<{ sent: Offer[]; received: Offer[] }>({ sent: [], received: [] });
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [offersFailed, setOffersFailed] = useState(false);
   const [actingId, setActingId] = useState<string | null>(null);
   const [codes, setCodes] = useState<Record<string, string | null>>({});
   const [verifyCodes, setVerifyCodes] = useState<Record<string, string>>({});
@@ -57,11 +58,11 @@ export default function PurchaseHistoryScreen() {
       .finally(() => setLoading(false));
 
     Promise.all([offersApi.mySentOffers(), offersApi.myReceivedOffers()])
-      .then(([sent, received]) => setOffers({ sent, received }))
-      .catch((e) => {
-        setOffers({ sent: [], received: [] });
-        Alert.alert('Could not load offers', e instanceof Error ? e.message : 'Try again.');
-      });
+      .then(([sent, received]) => {
+        setOffers({ sent, received });
+        setOffersFailed(false);
+      })
+      .catch(() => setOffersFailed(true));
   }, []);
 
   useFocusEffect(
@@ -124,6 +125,8 @@ export default function PurchaseHistoryScreen() {
 
       {loading ? (
         <SkeletonRows />
+      ) : failed || offersFailed ? (
+        <LoadError what={failed ? 'Purchase history' : 'Offers'} onRetry={load} />
       ) : (
         <FlatList
           data={items}
@@ -160,9 +163,7 @@ export default function PurchaseHistoryScreen() {
             ) : null
           }
           ListEmptyComponent={
-            failed ? (
-              <LoadError what="Purchase history" onRetry={load} />
-            ) : visibleOffers.length === 0 ? (
+            visibleOffers.length === 0 ? (
               tab === 'buying' ? (
                 <EmptyState
                   title="Nothing bought yet"
