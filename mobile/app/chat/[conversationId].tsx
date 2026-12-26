@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  type FlatListInstance,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -68,7 +69,7 @@ export default function Thread() {
     };
   }, []);
 
-  const listRef = useRef<FlatList<Message>>(null);
+  const listRef = useRef<FlatListInstance>(null);
 
   const load = useCallback(async () => {
     if (!isLoaded) return;
@@ -154,7 +155,10 @@ export default function Thread() {
       listingIdFromRoute && !messages.some((m) => m.listingId === listingIdFromRoute)
         ? listingIdFromRoute
         : undefined;
-    socket.emit('send_message', { conversationId: id, content, listingId: attachListingId });
+    socket.emit('send_message', { conversationId: id, content, listingId: attachListingId }, (saved: Message) => {
+      if (!saved?.id) return;
+      setMessages((prev) => (prev.some((m) => m.id === saved.id) ? prev : [...prev, saved]));
+    });
     setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 50);
   };
 

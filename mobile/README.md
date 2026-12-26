@@ -6,7 +6,7 @@ same backend (NestJS at `:3000`), same Supabase Auth, same Socket.IO chat.
 
 ## Stack
 
-- **Expo SDK 51** + **Expo Router** (file-based routing)
+- **Expo SDK 58** + **Expo Router** (file-based routing)
 - **TypeScript** strict
 - **Supabase Auth** for sign-in, **Stripe React Native** for protected payments
 - **expo-notifications** for iOS push registration, badge count, and tap routing
@@ -28,6 +28,17 @@ npm run ios            # or: npm run android, npm run web
 ```
 
 If `EXPO_PUBLIC_SUPABASE_URL` or `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is missing, the app shows a configuration screen instead of the sign-in form.
+
+## TestFlight
+
+Protected checkout needs a signed iOS build. From `mobile/`:
+
+```bash
+npx eas-cli build --platform ios --profile production
+npx eas-cli submit --platform ios --profile production --latest
+```
+
+The production profile points the app at the public HTTPS API.
 
 ## Project layout
 

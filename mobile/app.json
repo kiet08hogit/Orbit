@@ -2,21 +2,20 @@
   "expo": {
     "name": "Orbit",
     "slug": "orbit",
+    "owner": "kietcantcodes-team",
     "version": "0.1.0",
     "scheme": "orbit",
     "orientation": "portrait",
     "icon": "./assets/images/orbit-logo-solid.png",
     "userInterfaceStyle": "dark",
-    "splash": {
-      "image": "./assets/images/orbit-logo.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0a0a0a"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.orbit.mobile",
       "infoPlist": {
-        "UIBackgroundModes": ["remote-notification"]
+        "UIBackgroundModes": [
+          "remote-notification"
+        ],
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -48,7 +47,18 @@
           "photosPermission": "Orbit needs access to your photos so you can upload listing images.",
           "cameraPermission": "Orbit needs camera access to capture listing photos."
         }
-      ]
+      ],
+      "expo-image",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/orbit-logo.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#0a0a0a"
+        }
+      ],
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true

@@ -21,11 +21,10 @@ function setSocketReady(ready: boolean) {
 
 function joinPersonalRoom() {
   if (!socket) return;
-  socketReady = false;
-  socket.emit('authenticate', () => {
-    if (!socket?.connected) return;
-    setSocketReady(true);
-  });
+  // The live API joins the room, but its authenticate ack often never returns.
+  // Waiting on that ack leaves send disabled, so mark the socket ready once connected.
+  socket.emit('authenticate');
+  setSocketReady(true);
 }
 
 export function isSocketReady() {

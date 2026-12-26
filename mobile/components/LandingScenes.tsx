@@ -7,6 +7,7 @@ import {
   Text,
   TextInput,
   View,
+  type ViewInstance,
 } from 'react-native';
 import { BadgeCheck, Check, Lock, RotateCcw } from 'lucide-react-native';
 import { fontFamily, palette, radius, spacing } from '@/theme';
@@ -123,7 +124,7 @@ export function ProductPreview() {
 }
 
 export function AsciiMeetup({ children }: { children?: React.ReactNode }) {
-  const wrapRef = useRef<View>(null);
+  const wrapRef = useRef<ViewInstance>(null);
   const reducedRef = useRef(false);
   const remainingRef = useRef(1700);
   const [inView, setInView] = useState(false);
@@ -446,7 +447,7 @@ const styles = StyleSheet.create({
   digitActive: { borderColor: palette.foreground },
   digitError: { borderColor: palette.error },
   digitLabel: { fontFamily: fontFamily.monoMedium, fontSize: 22, color: palette.foreground },
-  codeInput: { ...StyleSheet.absoluteFillObject, opacity: 0 },
+  codeInput: { ...StyleSheet.absoluteFill, opacity: 0 },
   error: {
     minHeight: 18,
     marginTop: spacing.xs,

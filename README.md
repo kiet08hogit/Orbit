@@ -55,7 +55,7 @@ This README documents how Orbit is actually built — the services, the data mod
 | Layer | Technology |
 |---|---|
 | **Web** | Next.js 16 (App Router), React 19, Tailwind CSS v4, shadcn/ui, Framer Motion |
-| **Mobile** | Expo SDK 51, Expo Router, React Native |
+| **Mobile** | Expo SDK 58, Expo Router, React Native |
 | **Backend** | NestJS 11, TypeScript, Socket.io |
 | **Database** | PostgreSQL with the `pgvector` extension, via Prisma 7 (Amazon RDS) |
 | **Cache / Queue** | Amazon ElastiCache (Redis) for response cache, rate-limit store, BullMQ broker, and Expo push tokens |

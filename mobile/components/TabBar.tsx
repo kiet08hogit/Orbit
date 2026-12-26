@@ -36,7 +36,7 @@ type TabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs>['tab
  * Sliding-pill tab bar. Pattern from "Tab bar" by xevrion on 21st.dev (MIT),
  * rebuilt on Reanimated with labels always visible.
  */
-export function TabBar({ state, navigation }: TabBarProps) {
+export function TabBar({ state, emitter, navigateToTab }: TabBarProps) {
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
   const unread = useUnreadChats();
@@ -72,10 +72,10 @@ export function TabBar({ state, navigation }: TabBarProps) {
               accessibilityLabel={badge > 0 ? `${tab.label}, ${badge} unread` : tab.label}
               accessibilityState={{ selected: focused }}
               onPress={() => {
-                const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+                const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
                 if (focused || event.defaultPrevented) return;
                 Haptics.selectionAsync().catch(() => {});
-                navigation.navigate(route.name);
+                navigateToTab(route.key);
               }}
               style={styles.tab}
             >
