@@ -67,7 +67,7 @@ const FAQS = [
 
 export default function Landing() {
   const router = useRouter();
-  const { isSignedIn } = useAuth();
+  const { isSignedIn, isLoaded } = useAuth();
   const [query, setQuery] = useState('');
   const [openFaqs, setOpenFaqs] = useState<Record<string, boolean>>({});
 
@@ -94,7 +94,7 @@ export default function Landing() {
           <Pressable onPress={() => router.push('/about')} accessibilityRole="link" style={styles.navLink}>
             <Text style={styles.navLinkLabel}>About Orbit</Text>
           </Pressable>
-          {!isSignedIn ? (
+          {isLoaded && !isSignedIn ? (
             <Pressable onPress={() => router.push('/sign-in')} accessibilityRole="button" style={styles.joinBtn}>
               <Text style={styles.joinLabel}>Join the community</Text>
             </Pressable>
@@ -112,6 +112,7 @@ export default function Landing() {
             <View style={styles.searchField}>
               <Search size={16} color={palette.body} />
               <TextInput
+                keyboardAppearance="dark"
                 value={query}
                 onChangeText={setQuery}
                 placeholder="Search campus listings"

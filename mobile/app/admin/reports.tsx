@@ -1,8 +1,9 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { palette, radius, spacing, type } from '@/theme';
-import { Screen, AppHeader, Button, EmptyState } from '@/components/ui';
+import { Screen, AppHeader, Button, EmptyState, LoadError } from '@/components/ui';
+import { useAuth } from '@/lib/auth-context';
 import { adminApi } from '@/lib/api';
 import { formatRelative } from '@/lib/format';
 import type { Report } from '@/lib/types';
@@ -10,20 +11,36 @@ import type { Report } from '@/lib/types';
 const STATUS_COLOR: Record<string, string> = {
   PENDING: palette.warning,
   RESOLVED: palette.success,
-  DISMISSED: palette.muted,
+  DISMISSED: palette.body,
 };
 
 export default function AdminReports() {
   const [reports, setReports] = useState<Report[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const { isLoaded } = useAuth();
+  const loadGen = useRef(0);
 
   const load = useCallback(() => {
+    if (!isLoaded) return;
+    const gen = ++loadGen.current;
     adminApi
       .reports()
-      .then(setReports)
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
+      .then((next) => {
+        if (gen !== loadGen.current) return;
+        setReports(next);
+        setFailed(false);
+      })
+      .catch(() => {
+        if (gen !== loadGen.current) return;
+        setReports([]);
+        setFailed(true);
+      })
+      .finally(() => {
+        if (gen !== loadGen.current) return;
+        setLoading(false);
+      });
+  }, [isLoaded]);
 
   useFocusEffect(
     useCallback(() => {
@@ -42,13 +59,15 @@ export default function AdminReports() {
 
   return (
     <Screen padded={false}>
-      <AppHeader back title="Reports" eyebrow="ADMIN" />
-      {loading ? (
+      <AppHeader back title="Reports" />
+      {!isLoaded || loading ? (
         <View style={styles.loading}>
           <ActivityIndicator color={palette.foreground} />
         </View>
+      ) : failed ? (
+        <LoadError what="Reports" onRetry={load} />
       ) : reports.length === 0 ? (
-        <EmptyState eyebrow="ALL CLEAR" title="No reports" body="Nothing needs review right now." />
+        <EmptyState title="No reports" body="Nothing needs review right now." />
       ) : (
         <FlatList
           data={reports}
@@ -60,13 +79,13 @@ export default function AdminReports() {
               <View style={styles.cardTop}>
                 <Text
                   style={[
-                    type.captionUpper,
-                    { color: STATUS_COLOR[item.status] ?? palette.muted },
+                    type.label,
+                    { color: STATUS_COLOR[item.status] ?? palette.body },
                   ]}
                 >
                   {item.status}
                 </Text>
-                <Text style={[type.caption, { color: palette.muted }]}>
+                <Text style={[type.caption, { color: palette.body }]}>
                   {formatRelative(item.createdAt)}
                 </Text>
               </View>
@@ -78,7 +97,7 @@ export default function AdminReports() {
                     : 'Report'}
               </Text>
               <Text style={[type.body, { color: palette.body, marginTop: 4 }]}>{item.reason}</Text>
-              <Text style={[type.caption, { color: palette.muted, marginTop: spacing.xs }]}>
+              <Text style={[type.caption, { color: palette.body, marginTop: spacing.xs }]}>
                 Reported by {item.reporter?.name ?? item.reporter?.email ?? 'unknown'}
               </Text>
               {item.status === 'PENDING' ? (

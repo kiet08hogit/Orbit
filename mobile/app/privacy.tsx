@@ -39,7 +39,7 @@ export default function PrivacyScreen() {
         <Text style={[type.bodyLg, { color: palette.body, marginTop: spacing.sm }]}>
           What Orbit collects to run a verified student marketplace, and how that data is used.
         </Text>
-        <Text style={[type.caption, { color: palette.muted, marginTop: spacing.sm, marginBottom: spacing.xl }]}>
+        <Text style={[type.caption, { color: palette.body, marginTop: spacing.sm, marginBottom: spacing.xl }]}>
           Last updated December 25, 2026
         </Text>
         {SECTIONS.map((section, i) => (

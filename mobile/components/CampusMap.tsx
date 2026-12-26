@@ -22,7 +22,7 @@ export default function CampusMap({ locationName }: CampusMapProps) {
   if (!token) {
     return (
       <View style={styles.errorContainer}>
-        <Text style={styles.errorText}>Mapbox token missing in .env</Text>
+        <Text style={styles.errorText}>Map unavailable</Text>
       </View>
     );
   }
@@ -39,22 +39,22 @@ export default function CampusMap({ locationName }: CampusMapProps) {
         <script src="https://api.mapbox.com/mapbox-gl-js/v3.0.0/mapbox-gl.js"></script>
         <link href="https://api.mapbox.com/mapbox-gl-js/v3.0.0/mapbox-gl.css" rel="stylesheet" />
         <style>
-          body { margin: 0; padding: 0; background-color: #f9fafb; }
+          body { margin: 0; padding: 0; background-color: ${palette.card}; }
           #map { position: absolute; top: 0; bottom: 0; width: 100%; }
           .custom-marker {
             width: 16px;
             height: 16px;
-            background: #14120b;
+            background: ${palette.hairlineStrong};
             border-radius: 50%;
             box-shadow: 0 0 10px rgba(0,0,0,0.3);
-            border: 2px solid white;
+            border: 2px solid ${palette.foreground};
             cursor: pointer;
             transition: transform 0.2s;
           }
           .custom-marker.selected {
             width: 24px;
             height: 24px;
-            background: ${palette.success};
+            background: ${palette.foreground};
             transform: scale(1.2);
             z-index: 20;
           }
@@ -67,7 +67,7 @@ export default function CampusMap({ locationName }: CampusMapProps) {
           mapboxgl.accessToken = '${token}';
           const map = new mapboxgl.Map({
             container: 'map',
-            style: 'mapbox://styles/mapbox/light-v11',
+            style: 'mapbox://styles/mapbox/dark-v11',
             center: [${lng}, ${lat}],
             zoom: 15.5,
             pitch: 45,
@@ -88,7 +88,7 @@ export default function CampusMap({ locationName }: CampusMapProps) {
               type: 'fill-extrusion',
               minzoom: 14,
               paint: {
-                'fill-extrusion-color': '#e4e4e7',
+                'fill-extrusion-color': '#2a2a2a',
                 'fill-extrusion-height': ['get', 'height'],
                 'fill-extrusion-base': ['get', 'min_height'],
                 'fill-extrusion-opacity': 0.6
@@ -139,8 +139,8 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#e5e7eb',
-    backgroundColor: '#f9fafb',
+    borderColor: palette.border,
+    backgroundColor: palette.card,
   },
   map: {
     flex: 1,
@@ -151,13 +151,13 @@ const styles = StyleSheet.create({
     height: 240,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderColor: palette.border,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#f9fafb',
+    backgroundColor: palette.card,
   },
   errorText: {
-    color: '#6b7280',
+    color: palette.body,
     fontSize: 14,
   },
 });

@@ -1,7 +1,7 @@
 # Orbit Mobile
 
 The React Native companion to the Orbit campus marketplace web app (`/frontend`).
-Same design language (solid black landing, Cursor black-and-white tokens, JetBrains Mono for data),
+Same design language (solid black landing, Cursor black-and-white tokens, JetBrains Mono for the meetup code),
 same backend (NestJS at `:3000`), same Supabase Auth, same Socket.IO chat.
 
 ## Stack
@@ -34,16 +34,18 @@ If `EXPO_PUBLIC_SUPABASE_URL` or `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is missi
 ```
 mobile/
 ├─ app/                 # expo-router file-based routes
-│  ├─ _layout.tsx       # root: fonts, Supabase Auth, status bar, socket bridge, push registration and tap routing
+│  ├─ _layout.tsx       # root: fonts, Supabase Auth, status bar, socket bridge, push registration and tap routing, Welcome to Orbit after sign-in
 │  ├─ index.tsx         # landing — dark catalog, preview, meetup, FAQ
 │  ├─ sign-in.tsx       # Supabase email/password sign-in
-│  ├─ (tabs)/           # bottom tab nav (browse · discover · chat · saved · you)
+│  ├─ (tabs)/           # bottom tab nav (Home · Community · Match · Chat · You)
+│  │  ├─ home.tsx       # signed-in home
+│  │  ├─ community.tsx  # community feed
 │  │  ├─ swipe.tsx      # tinder-style discovery deck (gesture + spring)
 │  │  ├─ chat.tsx       # conversations inbox
-│  │  ├─ wishlist.tsx   # saved listings
 │  │  └─ profile.tsx    # current user — stats, payouts, listings, settings
 │  ├─ listings/index.tsx # Filters, All products, Sell now, and search
-│  ├─ listings/[id].tsx # detail — gallery, specs, trust, sticky CTA bar
+│  ├─ listings/[id]/index.tsx # detail — gallery, specs, trust, sticky CTA bar
+│  ├─ wishlist.tsx      # saved listings
 │  ├─ add-product.tsx   # new listing flow with image picker
 │  ├─ chat/[conversationId].tsx  # thread with Socket.IO live updates
 │  ├─ profile/[id].tsx  # public profile + their listings
@@ -54,7 +56,7 @@ mobile/
 ├─ components/
 │  ├─ ui/               # Button, Input, Card, Pill, Avatar, Divider, Screen, AppHeader, EmptyState
 │  ├─ ListingCard.tsx
-│  ├─ CategoryRail.tsx
+│  ├─ TabBar.tsx
 │  ├─ LandingScenes.tsx # landing product preview and meetup handoff
 │  ├─ HeroBeams.tsx     # landing hero light
 │  ├─ CategoryPanels.tsx
@@ -65,8 +67,8 @@ mobile/
 │  └─ ShinyText.tsx     # subtle headline shimmer
 ├─ theme/               # colors, typography, spacing — single source of truth
 ├─ lib/                 # api (axios + Supabase Bearer), socket, auth, types, format, push, notification-link
-├─ hooks/               # useListings, useListing, useConversations, useMessages
-├─ data/mock.ts         # fallback when backend is offline
+├─ hooks/               # useSavedListings, useUnreadChats, useWarmUpBrowser
+├─ data/                # campus buildings for the meetup map
 ├─ assets/fonts/        # Instrument Serif Italic
 └─ assets/images/       # orbit logo, hero, and landing photos
 ```
@@ -79,9 +81,9 @@ Defined in `theme/colors.ts`. Dark surfaces, primary, and ring follow `frontend/
 - **Foreground:** `#f7f7f4` (warm cream)
 - **Ink:** `#26251e` (warm near-black, used for second-tile contrast band)
 - **Primary / accent:** `#f7f7f4` with `#14120b` labels — primary CTAs and active states
-- **Category tones:** peach / mint / blue / lavender / gold pastels (timeline palette reused as category tags)
-- **Type:** Inter at weight 400 for display with negative tracking (magazine voice, never bold);
-  JetBrains Mono for prices, timestamps, and small caps labels;
+- **Category tones:** peach / mint / blue / lavender / gold pastels remain in the palette
+- **Type:** Inter for headings at Medium with tight tracking, matching the landing page;
+  JetBrains Mono for the meetup code;
   Instrument Serif Italic for landing category panel titles
 - **Depth:** hairline-only — no drop shadows, surfaces separated by `#262626` / `#3a3833` 1px borders
 - **Radii:** 8 (buttons / inputs), 12 (cards), pill (chips & accent-y CTAs)
@@ -115,6 +117,3 @@ Endpoints used:
 | `POST` · `DELETE /notifications/push-token` | Register or remove the Expo push token |
 
 Protected checkout uses Stripe Payment Sheet and needs a development or TestFlight build. Expo Go cannot host the native Stripe module. The iOS beta accepts `pk_test_` publishable keys only.
-
-If the backend is unreachable, the hooks gracefully fall back to mock data so the UI never
-shows a blank screen during local development.

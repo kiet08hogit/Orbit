@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { palette, radius, spacing, type } from '@/theme';
-import { AppHeader, Card, Divider } from '@/components/ui';
+import { palette, spacing } from '@/theme';
+import { AppHeader, ListGroup, ListRow, LoadError, SkeletonRows, ToggleRow } from '@/components/ui';
+import { useAuth } from '@/lib/auth-context';
 import { usersApi } from '@/lib/api';
 import type { User } from '@/lib/types';
 
@@ -31,15 +32,23 @@ const NOTIFICATION_PREFS: { key: PrefKey; title: string; body: string }[] = [
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const { isLoaded } = useAuth();
   const [me, setMe] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [savingKey, setSavingKey] = useState<PrefKey | null>(null);
+  const loadGen = useRef(0);
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    if (!isLoaded) return;
+    const gen = ++loadGen.current;
     usersApi
       .me()
-      .then(setMe)
+      .then((next) => {
+        if (gen !== loadGen.current) return;
+        setMe(next);
+      })
       .catch((e: any) => {
+        if (gen !== loadGen.current) return;
         if (e?.response?.status === 409) {
           const message = e.response?.data?.message;
           Alert.alert(
@@ -48,8 +57,13 @@ export default function SettingsScreen() {
           );
         }
       })
-      .finally(() => setLoading(false));
-  }, []);
+      .finally(() => {
+        if (gen !== loadGen.current) return;
+        setLoading(false);
+      });
+  }, [isLoaded]);
+
+  useEffect(load, [load]);
 
   const toggle = async (key: PrefKey, value: boolean) => {
     if (!me) return;
@@ -67,108 +81,43 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: palette.background }}>
       <AppHeader back title="Preferences" />
-      {loading || !me ? (
-        <View style={styles.loading}>
-          <ActivityIndicator color={palette.foreground} />
-        </View>
+      {!isLoaded || loading ? (
+        <SkeletonRows />
+      ) : !me ? (
+        <LoadError what="Preferences" onRetry={load} />
       ) : (
         <ScrollView contentContainerStyle={styles.scroll}>
-          <Text style={[type.captionUpper, styles.sectionLabel]}>NOTIFICATIONS</Text>
-          <Card padded={false}>
-            {NOTIFICATION_PREFS.map((pref, i) => (
-              <React.Fragment key={pref.key}>
-                {i > 0 ? <Divider strength="soft" /> : null}
-                <PrefRow
-                  title={pref.title}
-                  body={pref.body}
-                  value={!!me[pref.key]}
-                  saving={savingKey === pref.key}
-                  onChange={(v) => toggle(pref.key, v)}
-                />
-              </React.Fragment>
+          <ListGroup title="Notifications">
+            {NOTIFICATION_PREFS.map((pref) => (
+              <ToggleRow
+                key={pref.key}
+                title={pref.title}
+                body={pref.body}
+                value={!!me[pref.key]}
+                disabled={savingKey === pref.key}
+                onChange={(v) => toggle(pref.key, v)}
+              />
             ))}
-          </Card>
-
-          <Text style={[type.captionUpper, styles.sectionLabel, { marginTop: spacing.lg }]}>
-            SAFETY
-          </Text>
-          <Card padded={false}>
-            <PrefRow
+          </ListGroup>
+          <ListGroup title="Safety">
+            <ToggleRow
               title="Profanity filter"
               body="Hide listings and posts with strong language."
               value={!!me.profanityFilter}
-              saving={savingKey === 'profanityFilter'}
+              disabled={savingKey === 'profanityFilter'}
               onChange={(v) => toggle('profanityFilter', v)}
             />
-          </Card>
-
-          <View style={styles.metaCard}>
-            <Text style={[type.captionUpper, { color: palette.muted }]}>ACCOUNT</Text>
-            <Text style={[type.body, { color: palette.body, marginTop: spacing.xs }]}>
-              Signed in as {me.email}
-              {me.isEduVerified ? ' · .edu verified' : ''}
-            </Text>
-            <Pressable
-              onPress={() => router.push('/privacy' as any)}
-              style={{ marginTop: spacing.base }}
-              accessibilityRole="link"
-            >
-              <Text style={[type.bodyStrong, { color: palette.foreground }]}>Privacy policy</Text>
-            </Pressable>
-          </View>
+          </ListGroup>
+          <ListGroup title="Account">
+            <ListRow label={me.email ?? 'Signed in'} detail={me.isEduVerified ? 'Verified .edu email' : undefined} />
+            <ListRow label="Privacy policy" onPress={() => router.push('/privacy' as any)} />
+          </ListGroup>
         </ScrollView>
       )}
     </SafeAreaView>
   );
 }
 
-function PrefRow({
-  title,
-  body,
-  value,
-  saving,
-  onChange,
-}: {
-  title: string;
-  body: string;
-  value: boolean;
-  saving: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <View style={styles.prefRow}>
-      <View style={{ flex: 1, marginRight: spacing.sm }}>
-        <Text style={[type.bodyStrong, { color: palette.foreground }]}>{title}</Text>
-        <Text style={[type.bodySm, { color: palette.body, marginTop: 2 }]}>{body}</Text>
-      </View>
-      {saving ? (
-        <ActivityIndicator color={palette.muted} size="small" />
-      ) : (
-        <Switch
-          value={value}
-          onValueChange={onChange}
-          trackColor={{ true: palette.accent, false: palette.hairlineStrong }}
-          thumbColor={palette.foreground}
-        />
-      )}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  scroll: { padding: spacing.base, paddingBottom: spacing.xxl },
-  sectionLabel: { color: palette.muted, marginBottom: spacing.sm },
-  prefRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: spacing.base,
-  },
-  metaCard: {
-    marginTop: spacing.lg,
-    padding: spacing.base,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: palette.hairline,
-  },
+  scroll: { padding: spacing.base, paddingTop: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.xl },
 });

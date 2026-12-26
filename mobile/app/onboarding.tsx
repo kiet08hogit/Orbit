@@ -1,15 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { palette, spacing, type } from '@/theme';
 import { Input, Button, Pill } from '@/components/ui';
+import { BottomBar } from '@/components/BottomBar';
+import { useAuth } from '@/lib/auth-context';
 import { usersApi } from '@/lib/api';
 
 const CLASS_YEARS = ['2026', '2027', '2028', '2029', '2030', 'Grad'];
 
 export default function Onboarding() {
   const router = useRouter();
+  const { isLoaded } = useAuth();
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [major, setMajor] = useState('');
@@ -17,11 +20,15 @@ export default function Onboarding() {
   const [university, setUniversity] = useState('');
   const [bio, setBio] = useState('');
   const [busy, setBusy] = useState(false);
+  const loadGen = useRef(0);
 
   useEffect(() => {
+    if (!isLoaded) return;
+    const gen = ++loadGen.current;
     usersApi
       .me()
       .then((me) => {
+        if (gen !== loadGen.current) return;
         if (me.onboardingComplete) {
           router.replace('/(tabs)/home');
           return;
@@ -31,6 +38,7 @@ export default function Onboarding() {
         if (me.university) setUniversity(me.university);
       })
       .catch((e: any) => {
+        if (gen !== loadGen.current) return;
         if (e?.response?.status === 409) {
           const message = e.response?.data?.message;
           Alert.alert(
@@ -39,7 +47,7 @@ export default function Onboarding() {
           );
         }
       });
-  }, [router]);
+  }, [router, isLoaded]);
 
   const submit = async () => {
     if (!name.trim() || !username.trim()) {
@@ -62,7 +70,7 @@ export default function Onboarding() {
       const msg = e instanceof Error ? e.message : 'Try again.';
       Alert.alert(
         'Could not save profile',
-        msg.includes('409') ? 'That username is taken — try another.' : msg,
+        msg.includes('409') ? 'That username is taken. Try another.' : msg,
       );
     } finally {
       setBusy(false);
@@ -71,38 +79,37 @@ export default function Onboarding() {
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: palette.background }}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        <Text style={[type.captionUpper, { color: palette.accent }]}>WELCOME TO ORBIT</Text>
+      <ScrollView contentContainerStyle={styles.scroll} automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
         <Text style={[type.displayLg, styles.title]}>Set up your profile</Text>
         <Text style={[type.bodyLg, styles.subtitle]}>
-          A real name and campus details help buyers and sellers trust you.
+          Buyers and sellers see this before they meet you.
         </Text>
 
-        <Input label="FULL NAME" placeholder="Jordan Kim" value={name} onChangeText={setName} />
+        <Input label="Full name" placeholder="Jordan Kim" value={name} onChangeText={setName} />
         <Input
-          label="USERNAME"
+          label="Username"
           placeholder="jordan.kim"
           value={username}
           onChangeText={setUsername}
           autoCapitalize="none"
-          containerStyle={{ marginTop: spacing.base }}
+          containerStyle={{ marginTop: spacing.lg }}
         />
         <Input
-          label="UNIVERSITY"
+          label="University"
           placeholder="University of Illinois Chicago"
           value={university}
           onChangeText={setUniversity}
-          containerStyle={{ marginTop: spacing.base }}
+          containerStyle={{ marginTop: spacing.lg }}
         />
         <Input
-          label="MAJOR"
+          label="Major"
           placeholder="Computer Science"
           value={major}
           onChangeText={setMajor}
-          containerStyle={{ marginTop: spacing.base }}
+          containerStyle={{ marginTop: spacing.lg }}
         />
 
-        <Text style={[type.captionUpper, styles.label, { marginTop: spacing.lg }]}>CLASS YEAR</Text>
+        <Text style={[type.label, styles.label, { marginTop: spacing.lg }]}>Class year</Text>
         <View style={styles.pillRow}>
           {CLASS_YEARS.map((y) => (
             <Pill key={y} label={y} selected={classYear === y} onPress={() => setClassYear(y)} />
@@ -110,7 +117,7 @@ export default function Onboarding() {
         </View>
 
         <Input
-          label="BIO"
+          label="Bio"
           placeholder="What are you into? What do you usually sell?"
           value={bio}
           onChangeText={setBio}
@@ -119,23 +126,18 @@ export default function Onboarding() {
           containerStyle={{ marginTop: spacing.lg }}
         />
 
-        <Button
-          label={busy ? 'Saving…' : 'Enter your orbit'}
-          loading={busy}
-          onPress={submit}
-          size="lg"
-          fullWidth
-          style={{ marginTop: spacing.xl }}
-        />
       </ScrollView>
+      <BottomBar>
+        <Button label="Save and continue" loading={busy} onPress={submit} style={{ flex: 1 }} />
+      </BottomBar>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   scroll: { padding: spacing.base, paddingTop: spacing.xl, paddingBottom: spacing.xxl },
-  title: { color: palette.foreground, marginTop: spacing.xs, letterSpacing: -0.6 },
+  title: { color: palette.foreground },
   subtitle: { color: palette.body, marginTop: spacing.xs, marginBottom: spacing.xl },
-  label: { color: palette.muted, marginBottom: spacing.xs },
+  label: { color: palette.foreground, marginBottom: spacing.xs },
   pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
 });

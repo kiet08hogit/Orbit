@@ -1,12 +1,14 @@
-import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { ImagePlus, Sparkles, X } from 'lucide-react-native';
-import { categoryColors, categoryLabels, palette, radius, spacing, type } from '@/theme';
-import { AppHeader, Input, Button, Pill } from '@/components/ui';
+import { categoryLabels, palette, radius, spacing, type } from '@/theme';
+import { AppHeader, Input, Button, ListGroup, Pill, ToggleRow } from '@/components/ui';
+import { BottomBar } from '@/components/BottomBar';
+import { useAuth } from '@/lib/auth-context';
 import { listingsApi, paymentsApi } from '@/lib/api';
 import type { ListingCategory } from '@/lib/types';
 
@@ -23,6 +25,7 @@ const CATEGORIES: ListingCategory[] = [
 
 export default function AddProductScreen() {
   const router = useRouter();
+  const { isLoaded } = useAuth();
   const [title, setTitle] = useState('');
   const [price, setPrice] = useState('');
   const [description, setDescription] = useState('');
@@ -34,13 +37,22 @@ export default function AddProductScreen() {
   const [stripeLinked, setStripeLinked] = useState<boolean | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
+  const stripeGen = useRef(0);
 
   useEffect(() => {
+    if (!isLoaded) return;
+    const gen = ++stripeGen.current;
     paymentsApi
       .connectStatus()
-      .then((s) => setStripeLinked(s.linked))
-      .catch(() => setStripeLinked(false));
-  }, []);
+      .then((s) => {
+        if (gen !== stripeGen.current) return;
+        setStripeLinked(s.linked);
+      })
+      .catch(() => {
+        if (gen !== stripeGen.current) return;
+        setStripeLinked(false);
+      });
+  }, [isLoaded]);
 
   const pickImages = async () => {
     const res = await ImagePicker.launchImageLibraryAsync({
@@ -124,9 +136,12 @@ export default function AddProductScreen() {
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: palette.background }}>
       <AppHeader back title="New listing" />
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.scroll} automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
         {/* Image grid */}
-        <Text style={[type.captionUpper, styles.label]}>PHOTOS · {images.length}/6</Text>
+        <View style={styles.photoHead}>
+          <Text style={[type.label, { color: palette.foreground }]}>Photos</Text>
+          <Text style={[type.bodySm, { color: palette.body }]}>{images.length} of 6</Text>
+        </View>
         <View style={styles.imageGrid}>
           {images.map((uri) => (
             <View key={uri} style={styles.imageCell}>
@@ -144,31 +159,31 @@ export default function AddProductScreen() {
           {images.length < 6 ? (
             <Pressable
               onPress={pickImages}
-              style={[styles.imageCell, styles.addCell]}
+              style={[images.length === 0 ? styles.addFirst : styles.imageCell, styles.addCell]}
               accessibilityRole="button"
               accessibilityLabel="Add photo"
             >
               <ImagePlus color={palette.body} size={22} strokeWidth={1.6} />
-              <Text style={[type.captionUpper, { color: palette.muted, marginTop: 6 }]}>
-                ADD PHOTO
+              <Text style={[type.bodySm, { color: palette.body, marginTop: 6 }]}>
+                {images.length === 0 ? 'Add photos' : 'Add more'}
               </Text>
             </Pressable>
           ) : null}
         </View>
 
         <Button
-          label={suggesting ? 'Reading your photo…' : 'AI autofill from photo'}
-          variant="secondary"
+          label="Fill in details from photo"
+          variant="outline"
           loading={suggesting}
           onPress={aiAutofill}
           fullWidth
-          icon={<Sparkles color={palette.accent} size={15} strokeWidth={1.8} />}
-          style={{ marginTop: spacing.base }}
+          icon={<Sparkles color={palette.foreground} size={16} strokeWidth={1.8} />}
+          style={{ marginTop: spacing.lg }}
         />
 
         {/* Form fields */}
         <Input
-          label="TITLE"
+          label="Title"
           placeholder="What are you listing?"
           value={title}
           onChangeText={setTitle}
@@ -178,16 +193,16 @@ export default function AddProductScreen() {
 
         <View style={styles.row}>
           <Input
-            label="PRICE"
+            label="Price"
             placeholder="0"
             value={price}
             onChangeText={setPrice}
             keyboardType="numeric"
             containerStyle={{ flex: 1 }}
-            leadingIcon={<Text style={[type.bodyLg, { color: palette.muted }]}>$</Text>}
+            leadingIcon={<Text style={[type.bodyLg, { color: palette.body }]}>$</Text>}
           />
           <Input
-            label="LOCATION"
+            label="Meetup spot"
             placeholder="e.g. Student Center"
             value={location}
             onChangeText={setLocation}
@@ -195,14 +210,12 @@ export default function AddProductScreen() {
           />
         </View>
 
-        <Text style={[type.captionUpper, styles.label, { marginTop: spacing.lg }]}>CATEGORY</Text>
+        <Text style={[type.label, styles.label, { marginTop: spacing.lg }]}>Category</Text>
         <View style={styles.categoryRow}>
           {CATEGORIES.map((c) => (
             <Pill
               key={c}
               label={categoryLabels[c]}
-              tone="category"
-              color={categoryColors[c]}
               selected={category === c}
               onPress={() => setCategory(c)}
             />
@@ -210,8 +223,8 @@ export default function AddProductScreen() {
         </View>
 
         <Input
-          label="DESCRIPTION"
-          placeholder="Condition, history, why you're parting with it…"
+          label="Description"
+          placeholder="Condition, age, why you're passing it on"
           value={description}
           onChangeText={setDescription}
           multiline
@@ -220,69 +233,32 @@ export default function AddProductScreen() {
         />
 
         {/* Payments */}
-        <Text style={[type.captionUpper, styles.label, { marginTop: spacing.lg }]}>PAYMENTS</Text>
-        <View style={styles.toggleCard}>
-          <ToggleRow
-            title="Direct payment"
-            body="Cash, Venmo, Zelle — you arrange it."
-            value={acceptsDirect}
-            onChange={setAcceptsDirect}
-          />
-          <View style={styles.toggleDivider} />
-          <ToggleRow
-            title="Protected payment"
-            body={
-              stripeLinked === false
-                ? 'Requires a linked Stripe account — set it up from your profile.'
-                : 'Buyer pays through Orbit; funds release on pickup.'
-            }
-            value={acceptsProtected}
-            onChange={setAcceptsProtected}
-            disabled={stripeLinked === false}
-          />
-        </View>
-
-        <View style={styles.footer}>
-          <Button
-            label={submitting ? 'Publishing…' : 'Publish listing'}
-            loading={submitting}
-            onPress={submit}
-            size="lg"
-            fullWidth
-          />
+        <View style={{ marginTop: spacing.xl }}>
+          <ListGroup title="How you get paid">
+            <ToggleRow
+              title="Direct payment"
+              body="Cash, Venmo or Zelle. You arrange it."
+              value={acceptsDirect}
+              onChange={setAcceptsDirect}
+            />
+            <ToggleRow
+              title="Protected payment"
+              body={
+                stripeLinked === false
+                  ? 'Connect Stripe from your profile to turn this on.'
+                  : 'The buyer pays in Orbit. Funds release at the meetup.'
+              }
+              value={acceptsProtected}
+              onChange={setAcceptsProtected}
+              disabled={stripeLinked === false}
+            />
+          </ListGroup>
         </View>
       </ScrollView>
+      <BottomBar>
+        <Button label="Publish listing" loading={submitting} onPress={submit} style={{ flex: 1 }} />
+      </BottomBar>
     </SafeAreaView>
-  );
-}
-
-function ToggleRow({
-  title,
-  body,
-  value,
-  onChange,
-  disabled,
-}: {
-  title: string;
-  body: string;
-  value: boolean;
-  onChange: (v: boolean) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <View style={[styles.toggleRow, disabled && { opacity: 0.5 }]}>
-      <View style={{ flex: 1, marginRight: spacing.sm }}>
-        <Text style={[type.bodyStrong, { color: palette.foreground }]}>{title}</Text>
-        <Text style={[type.bodySm, { color: palette.body, marginTop: 2 }]}>{body}</Text>
-      </View>
-      <Switch
-        value={value}
-        onValueChange={onChange}
-        disabled={disabled}
-        trackColor={{ true: palette.accent, false: palette.hairlineStrong }}
-        thumbColor={palette.foreground}
-      />
-    </View>
   );
 }
 
@@ -291,7 +267,8 @@ const styles = StyleSheet.create({
     padding: spacing.base,
     paddingBottom: spacing.xxl,
   },
-  label: { color: palette.muted, marginBottom: spacing.xs },
+  label: { color: palette.foreground, marginBottom: spacing.xs },
+  photoHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.xs },
   imageGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -303,46 +280,30 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     overflow: 'hidden',
     backgroundColor: palette.card,
-    borderWidth: 1,
-    borderColor: palette.hairline,
   },
   image: { width: '100%', height: '100%' },
   addCell: {
-    borderStyle: 'dashed',
-    borderColor: palette.hairlineStrong,
+    borderWidth: 1,
+    borderColor: palette.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  addFirst: { width: '100%', height: 150, borderRadius: radius.md, backgroundColor: palette.card },
   removeBtn: {
     position: 'absolute',
     top: 6,
     right: 6,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: palette.scrimStrong,
   },
-  row: { flexDirection: 'row', gap: spacing.base, marginTop: spacing.base },
+  row: { flexDirection: 'row', gap: spacing.base, marginTop: spacing.lg },
   categoryRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.xs,
-  },
-  toggleCard: {
-    backgroundColor: palette.card,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: palette.hairline,
-  },
-  toggleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: spacing.base,
-  },
-  toggleDivider: { height: 1, backgroundColor: palette.hairlineSoft },
-  footer: {
-    marginTop: spacing.xl,
   },
 });

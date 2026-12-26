@@ -1,22 +1,39 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Platform, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { palette, radius, spacing, type } from '@/theme';
-import { Screen, AppHeader, Avatar, Button, EmptyState } from '@/components/ui';
+import { Screen, AppHeader, Avatar, Button, EmptyState, LoadError } from '@/components/ui';
+import { useAuth } from '@/lib/auth-context';
 import { adminApi, getImageUrl } from '@/lib/api';
 import type { User } from '@/lib/types';
 
 export default function AdminUsers() {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const { isLoaded } = useAuth();
+  const loadGen = useRef(0);
 
   const load = useCallback(() => {
+    if (!isLoaded) return;
+    const gen = ++loadGen.current;
     adminApi
       .users()
-      .then(setUsers)
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
+      .then((next) => {
+        if (gen !== loadGen.current) return;
+        setUsers(next);
+        setFailed(false);
+      })
+      .catch(() => {
+        if (gen !== loadGen.current) return;
+        setUsers([]);
+        setFailed(true);
+      })
+      .finally(() => {
+        if (gen !== loadGen.current) return;
+        setLoading(false);
+      });
+  }, [isLoaded]);
 
   useFocusEffect(
     useCallback(() => {
@@ -70,13 +87,15 @@ export default function AdminUsers() {
 
   return (
     <Screen padded={false}>
-      <AppHeader back title="Users" eyebrow="ADMIN" />
-      {loading ? (
+      <AppHeader back title="Users" />
+      {!isLoaded || loading ? (
         <View style={styles.loading}>
           <ActivityIndicator color={palette.foreground} />
         </View>
+      ) : failed ? (
+        <LoadError what="Users" onRetry={load} />
       ) : users.length === 0 ? (
-        <EmptyState eyebrow="EMPTY" title="No users found" />
+        <EmptyState title="No users found" />
       ) : (
         <FlatList
           data={users}
@@ -94,11 +113,11 @@ export default function AdminUsers() {
                 <Text style={[type.bodyStrong, { color: palette.foreground }]} numberOfLines={1}>
                   {item.name ?? item.username ?? '—'}
                 </Text>
-                <Text style={[type.caption, { color: palette.muted }]} numberOfLines={1}>
+                <Text style={[type.caption, { color: palette.body }]} numberOfLines={1}>
                   {item.email}
                 </Text>
                 {item.isBanned ? (
-                  <Text style={[type.captionUpper, { color: palette.error, marginTop: 2 }]}>
+                  <Text style={[type.label, { color: palette.error, marginTop: 2 }]}>
                     BANNED
                   </Text>
                 ) : null}

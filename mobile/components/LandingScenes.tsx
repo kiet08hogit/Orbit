@@ -261,6 +261,7 @@ export function AsciiMeetup({ children }: { children?: React.ReactNode }) {
             );
           })}
           <TextInput
+            keyboardAppearance="dark"
             value={verified ? CODE : value}
             onChangeText={onType}
             editable={phase === 'ready'}

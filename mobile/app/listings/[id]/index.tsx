@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Platform,
   Pressable,
@@ -10,13 +9,15 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useUser } from '@/lib/auth-context';
-import { Flag, Heart, MapPin, MessageCircle, Pencil, ShieldCheck, Tag } from 'lucide-react-native';
-import { categoryColors, categoryLabels, palette, radius, spacing, type } from '@/theme';
-import { Screen, Button, AppHeader, Avatar, Pill, Divider } from '@/components/ui';
+import * as Haptics from 'expo-haptics';
+import { BadgeCheck, ChevronRight, Flag, Heart, HandCoins, MessageCircle, ShieldCheck } from 'lucide-react-native';
+import { categoryLabels, palette, radius, spacing, type } from '@/theme';
+import { AppHeader, Avatar, Button, EmptyState, LoadError, IconButton, Press, Screen, Skeleton } from '@/components/ui';
+import { BottomBar } from '@/components/BottomBar';
+import { ListingPhoto } from '@/components/ListingCard';
 import CampusMap from '@/components/CampusMap';
 import { listingsApi, chatApi, transactionsApi, reportsApi, offersApi, getImageUrl } from '@/lib/api';
 import { formatPrice, formatRelative } from '@/lib/format';
@@ -26,74 +27,130 @@ import { ImageViewerModal } from '@/components/ImageViewerModal';
 export default function ListingDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { user } = useUser();
+  const { user, isLoaded } = useUser();
   const { width } = useWindowDimensions();
+  const loadGen = useRef(0);
+  const idRef = useRef(id);
+  idRef.current = id;
 
   const [data, setData] = useState<Listing | null>(null);
   const [loading, setLoading] = useState(true);
+  const [missing, setMissing] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [savedFailed, setSavedFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [existingOffer, setExistingOffer] = useState<Offer | null>(null);
+  const [offersFailed, setOffersFailed] = useState(false);
+  const [offersSettled, setOffersSettled] = useState(false);
+  const [page, setPage] = useState(0);
   const [enlargedImage, setEnlargedImage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!id) return;
+    if (!id || !isLoaded) return;
+    const gen = ++loadGen.current;
+    const requestedId = id;
+    const current = () => gen === loadGen.current && requestedId === idRef.current;
     try {
       const listing = await listingsApi.get(id);
+      if (!current()) return;
       setData(listing);
       listingsApi.view(id).catch(() => {});
-      listingsApi
-        .wishlist()
-        .then((items) => setSaved(items.some((l) => l.id === id)))
-        .catch(() => {});
-        
       if (user) {
+        listingsApi
+          .wishlist()
+          .then((items) => {
+            if (!current()) return;
+            setSaved(items.some((l) => l.id === requestedId));
+            setSavedFailed(false);
+          })
+          .catch(() => {
+            if (!current()) return;
+            setSavedFailed(true);
+          });
+      } else {
+        setSaved(false);
+        setSavedFailed(false);
+      }
+
+      const isOwner = listing.seller?.clerkUserId === user?.id;
+      if (user && !isOwner) {
+        setOffersSettled(false);
+        setOffersFailed(false);
         offersApi
           .mySentOffers()
           .then((offers) => {
-             const offer = offers.find(o => o.listingId === id && o.status !== 'CANCELLED');
+             if (!current()) return;
+             const offer = offers.find(o => o.listingId === requestedId && o.status !== 'CANCELLED');
              setExistingOffer(offer || null);
+             setOffersFailed(false);
           })
-          .catch(() => {});
+          .catch(() => {
+            if (!current()) return;
+            setOffersFailed(true);
+          })
+          .finally(() => {
+            if (!current()) return;
+            setOffersSettled(true);
+          });
+      } else {
+        setExistingOffer(null);
+        setOffersFailed(false);
+        setOffersSettled(true);
       }
-    } catch {
+    } catch (e: any) {
+      if (!current()) return;
       setData(null);
+      setMissing(e?.response?.status === 404);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [id]);
+  }, [id, user, isLoaded]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
 
-  if (loading || !data) {
+  if (!isLoaded || loading || !data) {
     return (
-      <Screen>
-        <AppHeader back />
-        <View style={styles.loadingWrap}>
-          {loading ? (
-            <ActivityIndicator color={palette.foreground} />
-          ) : (
-            <Text style={[type.body, { color: palette.body }]}>Listing not found.</Text>
-          )}
-        </View>
+      <Screen padded={false}>
+        <AppHeader back borderless />
+        {!isLoaded || loading ? (
+          <View accessibilityLabel="Loading listing">
+            <Skeleton style={{ width, height: width, borderRadius: 0 }} />
+            <View style={{ padding: spacing.base, gap: spacing.sm }}>
+              <Skeleton style={{ width: '70%', height: 26 }} />
+              <Skeleton style={{ width: 80, height: 22 }} />
+            </View>
+          </View>
+        ) : !missing ? (
+          <LoadError what="This listing" onRetry={load} />
+        ) : (
+          <EmptyState
+            title="Listing not found"
+            body="It may have been removed by the seller."
+            actionLabel="Browse listings"
+            onAction={() => router.replace('/listings' as any)}
+          />
+        )}
       </Screen>
     );
   }
 
-  const tone = categoryColors[data.category];
   const isMine = data.seller?.clerkUserId === user?.id;
   const images = data.images ?? [];
 
   const toggleSave = async () => {
     if (isMine) return;
-    setSaved((v) => !v);
+    const next = savedFailed && !saved ? true : !saved;
+    setSaved(next);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     try {
       // LIKE both saves to wishlist and re-LIKE toggles off server-side interaction
-      await listingsApi.swipe(data.id, saved ? 'SKIP' : 'LIKE');
+      await listingsApi.swipe(data.id, next ? 'LIKE' : 'SKIP');
     } catch {
-      setSaved((v) => !v);
+      setSaved(!next);
     }
   };
 
@@ -117,7 +174,7 @@ export default function ListingDetail() {
     }
     Alert.alert(
       'Reserve this item',
-      'This seller takes direct payment (cash, Venmo…). Reserve it and arrange the meetup in chat.',
+      'This seller takes direct payment (cash, Venmo and so on). Reserve it and arrange the meetup in chat.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -125,7 +182,7 @@ export default function ListingDetail() {
           onPress: async () => {
             try {
               await transactionsApi.directReservation(data.id);
-              Alert.alert('Reserved', 'The item is held for you — message the seller to arrange pickup.');
+              Alert.alert('Reserved', 'The item is held for you. Message the seller to arrange pickup.');
             } catch (e) {
               Alert.alert('Could not reserve', e instanceof Error ? e.message : 'Try again.');
             }
@@ -159,7 +216,7 @@ export default function ListingDetail() {
   const handleMakeOffer = () => {
     if (Platform.OS === 'ios') {
       Alert.prompt(
-        'Make an Offer',
+        'Make an offer',
         'Enter your offer amount (USD)',
         [
           { text: 'Cancel', style: 'cancel' },
@@ -179,9 +236,9 @@ export default function ListingDetail() {
               try {
                 const newOffer = await offersApi.create({ listingId: data.id, price: amount });
                 setExistingOffer(newOffer);
-                Alert.alert('Success', 'Offer submitted! The seller will be notified.');
+                Alert.alert('Offer sent', 'The seller will be notified.');
               } catch (e: any) {
-                Alert.alert('Error', e.response?.data?.message || 'Failed to submit offer.');
+                Alert.alert('Could not send offer', e.response?.data?.message || 'Try again.');
               }
             },
           },
@@ -198,10 +255,10 @@ export default function ListingDetail() {
 
   const handleCancelOffer = () => {
     if (!existingOffer) return;
-    Alert.alert('Cancel Offer', 'Are you sure you want to cancel your offer?', [
-      { text: 'No', style: 'cancel' },
+    Alert.alert('Cancel this offer?', 'The seller will no longer see it.', [
+      { text: 'Keep offer', style: 'cancel' },
       {
-        text: 'Yes',
+        text: 'Cancel offer',
         style: 'destructive',
         onPress: async () => {
           try {
@@ -209,252 +266,237 @@ export default function ListingDetail() {
             setExistingOffer(null);
             Alert.alert('Cancelled', 'Your offer has been cancelled.');
           } catch (e: any) {
-            Alert.alert('Error', 'Failed to cancel offer.');
+            Alert.alert('Could not cancel offer', 'Try again.');
           }
         },
       }
     ]);
   };
 
-  return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: palette.background }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: spacing.xxl }}>
-        <AppHeader
-          back
-          borderless
-          trailing={
-            <View style={{ flexDirection: 'row', gap: spacing.base }}>
-              {isMine ? (
-                <Pressable
-                  onPress={() => router.push(`/listings/${data.id}/edit` as any)}
-                  accessibilityLabel="Edit listing"
-                  hitSlop={8}
-                >
-                  <Pencil color={palette.foreground} size={19} strokeWidth={1.6} />
-                </Pressable>
-              ) : (
-                <>
-                  <Pressable onPress={report} accessibilityLabel="Report" hitSlop={8}>
-                    <Flag color={palette.muted} size={19} strokeWidth={1.6} />
-                  </Pressable>
-                </>
-              )}
-            </View>
-          }
-        />
+  const specs = [
+    ['Category', categoryLabels[data.category] ?? data.category],
+    ['Brand', data.brand],
+    ['Size', data.size],
+    ['Material', data.material],
+    ['Color', data.colors],
+  ].filter((spec): spec is [string, string] => !!spec[1]);
+  const sellerName = data.seller?.name ?? data.seller?.username ?? 'Student';
 
-        {/* Gallery */}
+  return (
+    <SafeAreaView edges={['top']} style={styles.screen}>
+      <AppHeader
+        back
+        borderless
+        trailing={
+          isMine ? null : (
+            <>
+              <IconButton label="Report listing" onPress={report}>
+                <Flag color={palette.body} size={20} strokeWidth={1.6} />
+              </IconButton>
+              <IconButton
+                label={
+                  savedFailed && !saved
+                    ? 'Saved state unavailable'
+                    : saved
+                      ? 'Remove from wishlist'
+                      : 'Save to wishlist'
+                }
+                onPress={toggleSave}
+              >
+                <Heart
+                  color={savedFailed && !saved ? palette.mutedForeground : palette.foreground}
+                  fill={
+                    saved
+                      ? palette.foreground
+                      : savedFailed
+                        ? palette.mutedForeground
+                        : 'transparent'
+                  }
+                  size={21}
+                  strokeWidth={1.7}
+                />
+              </IconButton>
+            </>
+          )
+        }
+      />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: spacing.xxl }}>
         <ScrollView
           horizontal
           pagingEnabled
           showsHorizontalScrollIndicator={false}
-          style={{ height: width * 0.88 }}
+          scrollEventThrottle={32}
+          onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
         >
-          {(images.length > 0 ? images : [{ url: '' }]).map((img, i) => (
-            <Pressable key={i} onPress={() => setEnlargedImage(img.url)}>
-              <Image
-                source={{ uri: getImageUrl(img.url) }}
-                style={{ width, height: width * 0.88, backgroundColor: palette.surfaceElevated }}
-                contentFit="cover"
-              />
-            </Pressable>
-          ))}
+          {images.length > 0 ? (
+            images.map((img, i) => (
+              <Pressable
+                key={img.id ?? i}
+                onPress={() => setEnlargedImage(img.url)}
+                accessibilityRole="imagebutton"
+                accessibilityLabel={`Photo ${i + 1} of ${images.length}. View larger`}
+              >
+                <ListingPhoto url={img.url} style={{ width, height: width, borderRadius: 0 }} />
+              </Pressable>
+            ))
+          ) : (
+            <ListingPhoto style={{ width, height: width * 0.6, borderRadius: 0 }} />
+          )}
         </ScrollView>
+        {images.length > 1 ? (
+          <View style={styles.dots} accessible={false}>
+            {images.map((img, i) => (
+              <View key={img.id ?? i} style={[styles.dot, i === page && styles.dotOn]} />
+            ))}
+          </View>
+        ) : null}
 
-        {/* Title + price */}
-        <View style={styles.section}>
-          <Pill label={categoryLabels[data.category] ?? data.category} tone="category" color={tone} dot />
-          <Text style={[type.displayLg, styles.title]}>{data.title}</Text>
-          <Text style={[type.price, { color: palette.foreground, fontSize: 32, lineHeight: 36, marginTop: spacing.xs }]}>
-            {formatPrice(data.price)}
+        {savedFailed && !isMine ? <LoadError what="Saved listings" onRetry={load} /> : null}
+        {offersFailed && !isMine ? <LoadError what="Your offer" onRetry={load} /> : null}
+
+        <View style={styles.head}>
+          <Text accessibilityRole="header" style={[type.displayMd, styles.ink]}>
+            {data.title}
           </Text>
-          <View style={styles.metaRow}>
-            {data.location ? (
-              <>
-                <MapPin color={palette.muted} size={14} strokeWidth={1.6} />
-                <Text style={[type.bodySm, { color: palette.muted, marginLeft: 6 }]}>
-                  {data.location}
-                </Text>
-              </>
-            ) : null}
-            <Text style={[type.bodySm, { color: palette.muted }]}>
-              {data.location ? ' · ' : ''}{formatRelative(data.createdAt)}
-            </Text>
-            {data.status !== 'ACTIVE' ? (
-              <Text style={[type.captionUpper, { color: palette.warning, marginLeft: spacing.xs }]}>
-                {data.status}
+          <Text style={[type.displaySm, styles.ink, { marginTop: spacing.xs }]}>{formatPrice(data.price)}</Text>
+          <Text style={[type.body, styles.quiet, { marginTop: spacing.xs }]}>
+            {data.status !== 'ACTIVE' ? `${STATUS_COPY[data.status] ?? data.status} · ` : ''}
+            Listed {formatRelative(data.createdAt)}
+          </Text>
+        </View>
+
+        {existingOffer ? (
+          <View style={styles.offer}>
+            <View style={{ flex: 1 }}>
+              <Text style={[type.titleSm, styles.ink]}>
+                Your offer of {formatPrice(existingOffer.price)}
+                {existingOffer.status === 'ACCEPTED'
+                  ? ' was accepted'
+                  : existingOffer.status === 'REJECTED'
+                    ? ' was declined'
+                    : ''}
               </Text>
+              <Text style={[type.bodySm, styles.quiet, { marginTop: 2 }]}>
+                {existingOffer.status === 'PENDING'
+                  ? 'Waiting for the seller to respond.'
+                  : existingOffer.status === 'ACCEPTED'
+                    ? 'Reserve now to pay this price.'
+                    : 'You can still reserve at the asking price.'}
+              </Text>
+            </View>
+            {existingOffer.status === 'PENDING' ? (
+              <Press onPress={handleCancelOffer} style={styles.offerCancel}>
+                <Text style={[type.label, styles.ink]}>Cancel offer</Text>
+              </Press>
             ) : null}
           </View>
-        </View>
-
-        <Divider />
-
-        {/* Description */}
-        <View style={styles.section}>
-          <Text style={[type.captionUpper, { color: palette.muted, marginBottom: spacing.xs }]}>
-            DETAILS
-          </Text>
-          <Text style={[type.bodyLg, { color: palette.body }]}>{data.description}</Text>
-        </View>
-
-        {/* Spec strip */}
-        {(data.brand || data.size || data.material || data.colors) ? (
-          <>
-            <Divider />
-            <View style={styles.section}>
-              <Text style={[type.captionUpper, { color: palette.muted, marginBottom: spacing.sm }]}>
-                SPECS
-              </Text>
-              <View style={styles.specs}>
-                {data.brand ? <Spec label="BRAND" value={data.brand} /> : null}
-                {data.size ? <Spec label="SIZE" value={data.size} /> : null}
-                {data.material ? <Spec label="MATERIAL" value={data.material} /> : null}
-                {data.colors ? <Spec label="COLOR" value={data.colors} /> : null}
-              </View>
-            </View>
-          </>
         ) : null}
 
-        {/* Meetup Location Map */}
-        {data.location ? (
-          <>
-            <Divider />
-            <View style={styles.section}>
-              <Text style={[type.captionUpper, { color: palette.muted, marginBottom: spacing.sm }]}>
-                MEETUP LOCATION
-              </Text>
-              <CampusMap locationName={data.location} />
-            </View>
-          </>
+        {data.description ? (
+          <Text style={[type.bodyLg, styles.quiet, styles.description]}>{data.description}</Text>
         ) : null}
 
-        <Divider />
-
-        {/* Trust strip */}
-        <View style={styles.section}>
-          {data.acceptsProtectedPayment ? (
-            <View style={styles.trustRow}>
-              <ShieldCheck color={palette.success} size={16} strokeWidth={1.6} />
-              <Text style={[type.bodySm, { color: palette.body, marginLeft: spacing.xs }]}>
-                Protected payment available — funds release on confirmed pickup.
-              </Text>
-            </View>
-          ) : null}
-          {data.acceptsDirectPayment ? (
-            <View style={[styles.trustRow, { marginTop: spacing.xs }]}>
-              <Tag color={palette.muted} size={16} strokeWidth={1.6} />
-              <Text style={[type.bodySm, { color: palette.body, marginLeft: spacing.xs }]}>
-                Direct payment OK — Venmo, cash, or whatever you arrange.
-              </Text>
-            </View>
-          ) : null}
-        </View>
-
-        <Divider />
-
-        {/* Seller */}
         {data.seller ? (
-          <View style={styles.section}>
-            <Text style={[type.captionUpper, { color: palette.muted, marginBottom: spacing.sm }]}>
-              SELLER
+          <Press
+            scaleTo={0.99}
+            style={styles.seller}
+            accessibilityLabel={`${sellerName}, seller. View profile`}
+            onPress={() => router.push(`/profile/${data.seller!.clerkUserId}` as any)}
+          >
+            <Avatar name={sellerName} uri={getImageUrl(data.seller.avatarUrl) || undefined} size={48} />
+            <View style={{ flex: 1 }}>
+              <View style={styles.inline}>
+                <Text style={[type.titleSm, styles.ink]}>{sellerName}</Text>
+                {data.seller.isEduVerified ? (
+                  <BadgeCheck size={16} color={palette.foreground} strokeWidth={1.8} accessibilityLabel="Verified student" />
+                ) : null}
+              </View>
+              <Text numberOfLines={1} style={[type.bodySm, styles.quiet, { marginTop: 2 }]}>
+                {data.seller.university ?? data.seller.major ?? 'Student'}
+              </Text>
+            </View>
+            <ChevronRight color={palette.mutedForeground} size={18} strokeWidth={1.6} />
+          </Press>
+        ) : null}
+
+        <View style={styles.block}>
+          <Text accessibilityRole="header" style={[type.titleMd, styles.ink]}>
+            Details
+          </Text>
+          <View style={{ marginTop: spacing.xs }}>
+            {specs.map(([label, value], i) => (
+              <View key={label} style={[styles.spec, i > 0 && styles.specDivider]}>
+                <Text style={[type.body, styles.quiet]}>{label}</Text>
+                <Text style={[type.body, styles.ink, styles.specValue]}>{value}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+
+        {data.acceptsProtectedPayment || data.acceptsDirectPayment ? (
+          <View style={styles.block}>
+            <Text accessibilityRole="header" style={[type.titleMd, styles.ink, { marginBottom: spacing.sm }]}>
+              Payment
             </Text>
-            <Pressable
-              style={styles.sellerRow}
-              onPress={() => router.push(`/profile/${data.seller!.clerkUserId}` as any)}
-            >
-              <Avatar
-                name={data.seller.name ?? data.seller.username ?? '?'}
-                uri={getImageUrl(data.seller.avatarUrl) || undefined}
-                size={48}
-              />
-              <View style={{ marginLeft: spacing.sm, flex: 1 }}>
-                <Text style={[type.bodyStrong, { color: palette.foreground }]}>
-                  {data.seller.name ?? data.seller.username}
-                </Text>
-                <Text style={[type.bodySm, { color: palette.muted, marginTop: 2 }]}>
-                  {data.seller.university ?? data.seller.major ?? 'Student'}
+            {data.acceptsProtectedPayment ? (
+              <View style={styles.pay}>
+                <ShieldCheck color={palette.foreground} size={20} strokeWidth={1.6} />
+                <Text style={[type.body, styles.quiet, { flex: 1 }]}>
+                  Protected payment. Stripe holds it until the seller enters your code at the meetup.
                 </Text>
               </View>
-              <Text style={[type.button, { color: palette.accent }]}>View →</Text>
-            </Pressable>
+            ) : null}
+            {data.acceptsDirectPayment ? (
+              <View style={styles.pay}>
+                <HandCoins color={palette.foreground} size={20} strokeWidth={1.6} />
+                <Text style={[type.body, styles.quiet, { flex: 1 }]}>
+                  Direct payment. Cash, Venmo or whatever you two arrange.
+                </Text>
+              </View>
+            ) : null}
           </View>
         ) : null}
-        
-        {/* Action Buttons Section */}
-        {!isMine ? (
-          <View style={styles.section}>
-            <Text style={[type.captionUpper, { color: palette.muted, marginBottom: spacing.sm }]}>
-              ACTIONS
+
+        {data.location ? (
+          <View style={styles.block}>
+            <Text accessibilityRole="header" style={[type.titleMd, styles.ink]}>
+              Meetup spot
             </Text>
-            
-            <View style={{ gap: spacing.sm }}>
-              <Button 
-                label="Reserve Your Order" 
-                onPress={buy} 
-                disabled={data.status !== 'ACTIVE'} 
-                style={{ backgroundColor: palette.primary }}
-              />
-
-              {existingOffer ? (
-                <View style={{ backgroundColor: palette.surfaceElevated, padding: spacing.base, borderRadius: radius.lg, borderWidth: 1, borderColor: palette.hairline }}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.xs }}>
-                    <Text style={[type.bodyStrong, { color: palette.foreground }]}>Your Offer: ${existingOffer.price}</Text>
-                    <Text style={[type.captionUpper, { 
-                      color: existingOffer.status === 'PENDING' ? palette.warning : existingOffer.status === 'ACCEPTED' ? palette.success : palette.error
-                    }]}>
-                      {existingOffer.status}
-                    </Text>
-                  </View>
-                  <Text style={[type.bodySm, { color: palette.muted, marginBottom: spacing.base }]}>
-                    {existingOffer.status === 'PENDING' ? "Waiting for the seller to respond." :
-                     existingOffer.status === 'ACCEPTED' ? "Your offer was accepted! You can now reserve your order at this price." :
-                     "Your offer was rejected."}
-                  </Text>
-                  {existingOffer.status === 'PENDING' ? (
-                    <Button 
-                      label="Cancel Offer" 
-                      variant="secondary" 
-                      onPress={handleCancelOffer} 
-                    />
-                  ) : null}
-                </View>
-              ) : (
-                <Button 
-                  label="Make an Offer" 
-                  variant="secondary" 
-                  onPress={handleMakeOffer} 
-                />
-              )}
-
-              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-                <Button 
-                  label={saved ? "Saved" : "Wishlist"} 
-                  variant="secondary" 
-                  icon={
-                    <Heart 
-                      color={palette.foreground} 
-                      fill={saved ? palette.foreground : 'transparent'} 
-                      size={16} 
-                      strokeWidth={1.6} 
-                    />
-                  }
-                  onPress={toggleSave} 
-                  style={{ flex: 1 }}
-                />
-                <Button 
-                  label="Talk To Seller" 
-                  variant="secondary" 
-                  icon={<MessageCircle color={palette.foreground} size={16} strokeWidth={1.6} />}
-                  onPress={messageSeller}
-                  loading={busy}
-                  style={{ flex: 1 }}
-                />
-              </View>
-            </View>
+            <Text style={[type.body, styles.quiet, { marginTop: 2, marginBottom: spacing.sm }]}>{data.location}</Text>
+            <CampusMap locationName={data.location} />
           </View>
         ) : null}
       </ScrollView>
+
+      <BottomBar>
+        {isMine ? (
+          <Button
+            label="Edit listing"
+            onPress={() => router.push(`/listings/${data.id}/edit` as any)}
+            style={{ flex: 1 }}
+          />
+        ) : (
+          <>
+            <Press
+              onPress={messageSeller}
+              disabled={busy}
+              accessibilityLabel="Message seller"
+              accessibilityState={{ busy }}
+              style={styles.message}
+            >
+              <MessageCircle
+                color={busy ? palette.mutedForeground : palette.foreground}
+                size={20}
+                strokeWidth={1.7}
+              />
+            </Press>
+            {(!user || (offersSettled && !offersFailed)) && !existingOffer ? (
+              <Button label="Make offer" variant="outline" onPress={handleMakeOffer} style={{ flex: 1 }} />
+            ) : null}
+            <Button label="Reserve" onPress={buy} disabled={data.status !== 'ACTIVE'} style={{ flex: 1 }} />
+          </>
+        )}
+      </BottomBar>
 
       <ImageViewerModal
         visible={!!enlargedImage}
@@ -465,30 +507,57 @@ export default function ListingDetail() {
   );
 }
 
-function Spec({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.spec}>
-      <Text style={[type.captionUpper, { color: palette.muted }]}>{label}</Text>
-      <Text style={[type.bodyStrong, { color: palette.foreground, marginTop: 2 }]}>{value}</Text>
-    </View>
-  );
-}
+const STATUS_COPY: Record<string, string> = {
+  SOLD: 'Sold',
+  RESERVED: 'Reserved',
+  PENDING_PAYMENT: 'Payment pending',
+  REMOVED: 'Removed',
+};
 
 const styles = StyleSheet.create({
-  loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  section: { paddingHorizontal: spacing.base, paddingVertical: spacing.lg },
-  title: { color: palette.foreground, marginTop: spacing.sm, letterSpacing: -0.6 },
-  metaRow: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.sm },
-  specs: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg },
-  spec: { minWidth: 100 },
-  trustRow: { flexDirection: 'row', alignItems: 'center' },
-  sellerRow: {
+  screen: { flex: 1, backgroundColor: palette.background },
+  ink: { color: palette.foreground },
+  quiet: { color: palette.body },
+  inline: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingTop: spacing.sm },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: palette.hairlineStrong },
+  dotOn: { backgroundColor: palette.foreground },
+  head: { paddingHorizontal: spacing.base, paddingTop: spacing.lg },
+  offer: {
+    marginHorizontal: spacing.base,
+    marginTop: spacing.lg,
+    padding: spacing.base,
+    borderRadius: radius.lg,
+    backgroundColor: palette.card,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: palette.card,
-    borderRadius: radius.lg,
+    gap: spacing.sm,
+  },
+  offerCancel: { minHeight: 44, justifyContent: 'center' },
+  description: { paddingHorizontal: spacing.base, marginTop: spacing.lg },
+  seller: {
+    marginTop: spacing.xl,
+    marginHorizontal: spacing.base,
+    paddingVertical: spacing.base,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: palette.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  block: { paddingHorizontal: spacing.base, marginTop: spacing.xl },
+  spec: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.base },
+  specDivider: { borderTopWidth: 1, borderTopColor: palette.hairlineSoft },
+  specValue: { flex: 1, textAlign: 'right' },
+  pay: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, paddingVertical: spacing.xs },
+  message: {
+    width: 48,
+    minHeight: 48,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: palette.hairline,
-    padding: spacing.base,
+    borderColor: palette.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

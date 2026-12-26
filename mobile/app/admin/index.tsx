@@ -1,45 +1,53 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, Dimensions } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { ChevronRight, Flag, Package, ShoppingCart, Users } from 'lucide-react-native';
 import { palette, radius, spacing, type } from '@/theme';
-import { Screen, AppHeader, Card } from '@/components/ui';
+import { Screen, AppHeader, Card, LoadError } from '@/components/ui';
 import { LineChart, BarChart } from 'react-native-chart-kit';
+import { useAuth } from '@/lib/auth-context';
 import { adminApi } from '@/lib/api';
 import type { AdminStats } from '@/lib/types';
 
 export default function AdminDashboard() {
   const router = useRouter();
+  const { isLoaded } = useAuth();
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const loadGen = useRef(0);
 
-  useFocusEffect(
-    useCallback(() => {
-      adminApi
-        .stats()
-        .then((s) => {
-          setStats(s);
-          setError(null);
-        })
-        .catch((e) => setError(e instanceof Error ? e.message : 'Not authorized'))
-        .finally(() => setLoading(false));
-    }, []),
-  );
+  const load = useCallback(() => {
+    if (!isLoaded) return;
+    const gen = ++loadGen.current;
+    adminApi
+      .stats()
+      .then((s) => {
+        if (gen !== loadGen.current) return;
+        setStats(s);
+        setFailed(false);
+      })
+      .catch(() => {
+        if (gen !== loadGen.current) return;
+        setFailed(true);
+      })
+      .finally(() => {
+        if (gen !== loadGen.current) return;
+        setLoading(false);
+      });
+  }, [isLoaded]);
+
+  useFocusEffect(load);
 
   return (
     <Screen padded={false}>
-      <AppHeader back title="Admin" eyebrow="ORBIT CONTROL" />
-      {loading ? (
+      <AppHeader back title="Admin" />
+      {!isLoaded || loading ? (
         <View style={styles.loading}>
           <ActivityIndicator color={palette.foreground} />
         </View>
-      ) : error ? (
-        <View style={styles.loading}>
-          <Text style={[type.body, { color: palette.body, textAlign: 'center' }]}>
-            Could not load admin stats — admin access required.
-          </Text>
-        </View>
+      ) : failed ? (
+        <LoadError what="Admin stats" onRetry={load} />
       ) : (
         <ScrollView contentContainerStyle={styles.scroll}>
           <View style={styles.grid}>
@@ -80,7 +88,7 @@ export default function AdminDashboard() {
                 backgroundGradientTo: palette.card,
                 decimalPlaces: 0,
                 color: (opacity = 1) => palette.accent,
-                labelColor: (opacity = 1) => palette.muted,
+                labelColor: (opacity = 1) => palette.body,
                 propsForDots: { r: '4', strokeWidth: '2', stroke: palette.accent },
               }}
               bezier
@@ -105,7 +113,7 @@ export default function AdminDashboard() {
                 backgroundGradientTo: palette.card,
                 decimalPlaces: 0,
                 color: (opacity = 1) => palette.foreground,
-                labelColor: (opacity = 1) => palette.muted,
+                labelColor: (opacity = 1) => palette.body,
               }}
               style={{ borderRadius: radius.md, marginVertical: spacing.xs }}
             />
@@ -129,7 +137,7 @@ function StatCard({ icon, label, value }: { icon: React.ReactNode; label: string
       <Text style={[type.displayMd, { color: palette.foreground, marginTop: spacing.xs }]}>
         {value}
       </Text>
-      <Text style={[type.captionUpper, { color: palette.muted, marginTop: 2 }]}>{label}</Text>
+      <Text style={[type.label, { color: palette.body, marginTop: 2 }]}>{label}</Text>
     </View>
   );
 }
@@ -141,7 +149,7 @@ function NavRow({ label, onPress }: { label: string; onPress: () => void }) {
       style={({ pressed }) => [styles.navRow, pressed && { backgroundColor: palette.surfaceElevated }]}
     >
       <Text style={[type.body, { color: palette.foreground, flex: 1 }]}>{label}</Text>
-      <ChevronRight color={palette.muted} size={16} strokeWidth={1.6} />
+      <ChevronRight color={palette.body} size={16} strokeWidth={1.6} />
     </Pressable>
   );
 }

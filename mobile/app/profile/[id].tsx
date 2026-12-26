@@ -1,45 +1,80 @@
-import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useRef, useState } from 'react';
+import { Alert, FlatList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useUser } from '@/lib/auth-context';
-import { BadgeCheck, Star } from 'lucide-react-native';
+import { BadgeCheck } from 'lucide-react-native';
 import { palette, spacing, type } from '@/theme';
-import { Screen, AppHeader, Avatar, Divider, Button } from '@/components/ui';
+import { AppHeader, Avatar, Button, EmptyState, LoadError, Screen, Skeleton } from '@/components/ui';
+import { ProfileStats } from '@/components/ProfileStats';
 import { ListingCard } from '@/components/ListingCard';
+import { useSavedListings } from '@/hooks/useSavedListings';
 import { usersApi, reviewsApi, chatApi, getImageUrl } from '@/lib/api';
 import type { ReviewsResponse, User } from '@/lib/types';
 
 export default function PublicProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { user: clerkUser } = useUser();
+  const { user: clerkUser, isLoaded } = useUser();
+  const saved = useSavedListings();
+  const { width } = useWindowDimensions();
+  const cardWidth = (width - spacing.base * 2 - spacing.sm) / 2;
   const [profile, setProfile] = useState<User | null>(null);
   const [reviews, setReviews] = useState<ReviewsResponse | null>(null);
+  const [reviewsFailed, setReviewsFailed] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [missing, setMissing] = useState(false);
   const [following, setFollowing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const loadGen = useRef(0);
+  const idRef = useRef(id);
+  idRef.current = id;
 
-  useFocusEffect(
-    useCallback(() => {
-      if (!id) return;
-      usersApi
-        .get(id)
-        .then((u) => {
-          setProfile(u);
-          setFollowing(!!u.isFollowing);
-          if (u.id) reviewsApi.forUser(u.id).then(setReviews).catch(() => {});
-        })
-        .catch(() => setProfile(null))
-        .finally(() => setLoading(false));
-    }, [id]),
-  );
+  const load = useCallback(() => {
+    if (!id || !isLoaded) return;
+    const gen = ++loadGen.current;
+    const requestedId = id;
+    const current = () => gen === loadGen.current && requestedId === idRef.current;
+    setReviewsFailed(false);
+    usersApi
+      .get(id)
+      .then((u) => {
+        if (!current()) return;
+        setProfile(u);
+        setFollowing(!!u.isFollowing);
+        if (u.id) {
+          reviewsApi
+            .forUser(u.id)
+            .then((next) => {
+              if (!current()) return;
+              setReviews(next);
+              setReviewsFailed(false);
+            })
+            .catch(() => {
+              if (!current()) return;
+              setReviewsFailed(true);
+            });
+        }
+      })
+      .catch((e) => {
+        if (!current()) return;
+        setProfile(null);
+        setMissing(e?.response?.status === 404);
+      })
+      .finally(() => {
+        if (current()) setLoading(false);
+      });
+  }, [id, isLoaded]);
 
-  if (loading) {
+  useFocusEffect(load);
+
+  if (!isLoaded || loading) {
     return (
       <Screen padded={false}>
-        <AppHeader back />
-        <View style={styles.loading}>
-          <ActivityIndicator color={palette.foreground} />
+        <AppHeader back borderless />
+        <View accessibilityLabel="Loading profile" style={{ padding: spacing.base, gap: spacing.base }}>
+          <Skeleton style={{ width: 84, height: 84, borderRadius: 42 }} />
+          <Skeleton style={{ width: '55%', height: 30 }} />
+          <Skeleton style={{ width: '80%', height: 14 }} />
         </View>
       </Screen>
     );
@@ -48,10 +83,12 @@ export default function PublicProfile() {
   if (!profile) {
     return (
       <Screen padded={false}>
-        <AppHeader back />
-        <View style={styles.loading}>
-          <Text style={[type.body, { color: palette.body }]}>Profile not found.</Text>
-        </View>
+        <AppHeader back borderless />
+        {missing ? (
+          <EmptyState title="Profile not found" body="This student may have left Orbit." />
+        ) : (
+          <LoadError what="This profile" onRetry={load} />
+        )}
       </Screen>
     );
   }
@@ -84,124 +121,87 @@ export default function PublicProfile() {
     }
   };
 
+  const hasReviews = !!reviews && reviews.totalCount > 0;
+
   return (
     <Screen padded={false}>
-      <AppHeader back title={displayName} />
+      <AppHeader back borderless />
       <FlatList
         data={listings}
         keyExtractor={(l) => l.id}
         numColumns={2}
-        columnWrapperStyle={{ gap: spacing.base }}
+        columnWrapperStyle={{ gap: spacing.sm }}
         contentContainerStyle={styles.list}
-        ItemSeparatorComponent={() => <View style={{ height: spacing.base }} />}
         ListHeaderComponent={
-          <>
-            <View style={styles.idCard}>
-              <Avatar
-                name={displayName}
-                uri={getImageUrl(profile.avatarUrl) || undefined}
-                size={80}
-              />
-              <View style={styles.nameRow}>
-                <Text style={[type.displayMd, { color: palette.foreground }]}>{displayName}</Text>
-                {profile.isEduVerified ? (
-                  <BadgeCheck color={palette.accent} size={20} strokeWidth={1.8} />
-                ) : null}
-              </View>
-              <Text style={[type.bodySm, { color: palette.muted, marginTop: 4 }]}>
-                {[profile.major, profile.classYear, profile.university].filter(Boolean).join(' · ') ||
-                  'Student'}
+          <View>
+            <Avatar name={displayName} uri={getImageUrl(profile.avatarUrl) || undefined} size={84} />
+            <View style={styles.nameRow}>
+              <Text accessibilityRole="header" style={[type.displayLg, styles.name]}>
+                {displayName}
               </Text>
-              {profile.bio ? (
-                <Text style={[type.body, { color: palette.body, marginTop: spacing.sm, textAlign: 'center' }]}>
-                  {profile.bio}
-                </Text>
-              ) : null}
-
-              <View style={styles.statsRow}>
-                <Stat label="FOLLOWERS" value={String(profile._count?.followers ?? 0)} />
-                <Stat label="FOLLOWING" value={String(profile._count?.following ?? 0)} />
-                <View style={styles.statCell}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <Star color={palette.foreground} size={16} strokeWidth={1.8} fill={palette.foreground} />
-                    <Text style={[type.displaySm, { color: palette.foreground }]}>
-                      {reviews && reviews.totalCount > 0 ? reviews.averageRating.toFixed(1) : '—'}
-                    </Text>
-                  </View>
-                  <Text style={[type.captionUpper, { color: palette.muted, marginTop: 2 }]}>
-                    {reviews?.totalCount ?? 0} REVIEWS
-                  </Text>
-                </View>
-              </View>
-
-              {!isMe ? (
-                <View style={styles.actions}>
-                  <Button
-                    label={following ? 'Following' : 'Follow'}
-                    variant={following ? 'secondary' : 'primary'}
-                    loading={busy}
-                    onPress={toggleFollow}
-                  />
-                  <Button label="Message" variant="secondary" onPress={message} />
-                </View>
+              {profile.isEduVerified ? (
+                <BadgeCheck color={palette.foreground} size={22} strokeWidth={1.7} accessibilityLabel="Verified student" />
               ) : null}
             </View>
-            <Divider />
-            <Text style={[type.captionUpper, styles.sectionLabel]}>
-              {listings.length} ACTIVE LISTING{listings.length === 1 ? '' : 'S'}
+            <Text style={[type.body, { color: palette.body }]}>
+              {[profile.major, profile.classYear, profile.university].filter(Boolean).join(' · ') || 'Student'}
             </Text>
-          </>
-        }
-        renderItem={({ item }) => (
-          <View style={{ flex: 1 }}>
-            <ListingCard listing={item} />
+            {profile.bio ? (
+              <Text style={[type.bodyLg, { color: palette.foreground, marginTop: spacing.base }]}>{profile.bio}</Text>
+            ) : null}
+            <View style={{ marginTop: spacing.lg }}>
+              <ProfileStats
+                items={[
+                  { label: 'followers', value: profile._count?.followers ?? 0 },
+                  { label: 'following', value: profile._count?.following ?? 0 },
+                  ...(reviews
+                    ? [
+                        hasReviews
+                          ? {
+                              label: `from ${reviews.totalCount} ${reviews.totalCount === 1 ? 'review' : 'reviews'}`,
+                              value: reviews.averageRating.toFixed(1),
+                            }
+                          : { label: 'reviews', value: 0 },
+                      ]
+                    : []),
+                ]}
+              />
+            </View>
+            {reviewsFailed ? <LoadError what="Reviews" onRetry={load} /> : null}
+            {!isMe ? (
+              <View style={styles.actions}>
+                <Button
+                  label={following ? 'Following' : 'Follow'}
+                  variant={following ? 'secondary' : 'primary'}
+                  disabled={busy}
+                  onPress={toggleFollow}
+                  style={{ flex: 1 }}
+                />
+                <Button label="Message" variant="outline" disabled={busy} onPress={message} style={{ flex: 1 }} />
+              </View>
+            ) : null}
+            <Text accessibilityRole="header" style={[type.displaySm, styles.listingsTitle]}>
+              Listings
+            </Text>
+            {saved.failed ? <LoadError what="Saved listings" onRetry={saved.reload} /> : null}
           </View>
-        )}
+        }
+        ListEmptyComponent={
+          <Text style={[type.body, { color: palette.body }]}>
+            {isMe ? 'You have nothing listed right now.' : `${displayName} has nothing listed right now.`}
+          </Text>
+        }
+        extraData={[saved.ids, saved.failed]}
+        renderItem={({ item }) => <ListingCard listing={item} initialSaved={saved.ids.has(item.id)} savedUnknown={saved.failed} own={isMe} style={{ width: cardWidth }} />}
       />
     </Screen>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.statCell}>
-      <Text style={[type.displaySm, { color: palette.foreground }]}>{value}</Text>
-      <Text style={[type.captionUpper, { color: palette.muted, marginTop: 2 }]}>{label}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  list: { padding: spacing.base, paddingBottom: spacing.xxl },
-  idCard: {
-    alignItems: 'center',
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.xl,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginTop: spacing.base,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    marginTop: spacing.lg,
-    paddingTop: spacing.base,
-    borderTopWidth: 1,
-    borderTopColor: palette.hairline,
-    alignSelf: 'stretch',
-  },
-  statCell: { flex: 1, alignItems: 'center' },
-  actions: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    marginTop: spacing.lg,
-  },
-  sectionLabel: {
-    color: palette.muted,
-    marginTop: spacing.lg,
-    marginBottom: spacing.base,
-  },
+  list: { padding: spacing.base, paddingBottom: spacing.section, gap: spacing.lg },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.base },
+  name: { color: palette.foreground, flexShrink: 1 },
+  actions: { flexDirection: 'row', gap: spacing.xs, marginTop: spacing.lg },
+  listingsTitle: { color: palette.foreground, marginTop: spacing.xxl },
 });

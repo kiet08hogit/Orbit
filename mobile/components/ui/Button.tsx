@@ -1,7 +1,6 @@
 import React, { useCallback } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -9,6 +8,7 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { palette, radius, spacing, type } from '@/theme';
+import { Press } from './Press';
 
 type Variant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'link' | 'destructive';
 type Size = 'md' | 'lg';
@@ -53,20 +53,18 @@ export function Button({
   const isDisabled = disabled || loading;
 
   return (
-    <Pressable
+    <Press
       onPress={handle}
       disabled={isDisabled}
-      accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       testID={testID}
-      style={({ pressed }) => [
+      style={[
         styles.base,
         v.container,
         sz.container,
         fullWidth && styles.full,
-        isDisabled && styles.disabled,
-        pressed && !isDisabled && { transform: [{ scale: 0.97 }], opacity: 0.92 },
+        disabled && styles.disabled,
         style,
       ]}
     >
@@ -76,12 +74,12 @@ export function Button({
         ) : (
           <>
             {icon ? <View style={styles.iconLeft}>{icon}</View> : null}
-            <Text style={[type.button, v.text, sz.text]}>{label}</Text>
+            <Text maxFontSizeMultiplier={1.3} style={[type.button, v.text, sz.text, disabled && styles.disabledText]}>{label}</Text>
             {iconRight ? <View style={styles.iconRight}>{iconRight}</View> : null}
           </>
         )}
       </View>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -92,7 +90,7 @@ const variants = {
   },
   secondary: {
     container: { backgroundColor: palette.secondary },
-    text: { color: palette.secondaryForeground },
+    text: { color: palette.foreground },
   },
   outline: {
     container: {
@@ -118,11 +116,11 @@ const variants = {
 
 const sizes = {
   md: {
-    container: { height: 44, paddingHorizontal: spacing.md },
-    text: { fontSize: 14 },
+    container: { minHeight: 48, paddingHorizontal: spacing.md },
+    text: { fontSize: 15 },
   },
   lg: {
-    container: { height: 52, paddingHorizontal: spacing.lg },
+    container: { minHeight: 52, paddingHorizontal: spacing.lg },
     text: { fontSize: 16 },
   },
 } as const;
@@ -137,5 +135,6 @@ const styles = StyleSheet.create({
   iconLeft: { marginRight: spacing.xs },
   iconRight: { marginLeft: spacing.xs },
   full: { width: '100%' },
-  disabled: { opacity: 0.5 },
+  disabled: { backgroundColor: palette.secondary },
+  disabledText: { color: palette.mutedForeground },
 });

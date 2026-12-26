@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { AuthBrand } from '@/components/AuthBrand';
 import { palette, spacing, type } from '@/theme';
 import { Screen, Button, Input } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -23,10 +24,11 @@ export default function SignUpScreen() {
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'details' | 'code'>('details');
   const [busy, setBusy] = useState(false);
+  const passwordRef = useRef<TextInput>(null);
 
   const eduError =
     email.length > 3 && !isEduEmail(email)
-      ? 'Orbit is for students — use your .edu email.'
+      ? 'Orbit is for students. Use your .edu email.'
       : undefined;
 
   const sendCode = async () => {
@@ -35,7 +37,7 @@ export default function SignUpScreen() {
 
   const submit = async () => {
     if (eduError || !isEduEmail(email)) {
-      Alert.alert('University email required', eduError || 'Orbit is for students — use your .edu email.');
+      Alert.alert('University email required', eduError || 'Orbit is for students. Use your .edu email.');
       return;
     }
     setBusy(true);
@@ -82,29 +84,52 @@ export default function SignUpScreen() {
 
   return (
     <Screen scroll>
-      <View style={styles.brand}>
-        <Image
-          source={require('@/assets/images/orbit-logo.png')}
-          style={styles.logo}
-          resizeMode="contain"
-        />
-        <Text style={[type.captionUpper, { color: palette.muted, marginTop: spacing.xs, letterSpacing: 2 }]}>
-          ORBIT
-        </Text>
-      </View>
-
-      <Text style={[type.displayLg, styles.title]}>
-        {step === 'details' ? 'Create your Orbit account' : 'Enter your code'}
-      </Text>
-      <Text style={[type.bodyLg, styles.subtitle]}>
-        {step === 'details'
-          ? 'Join your campus marketplace — .edu email required.'
-          : `We sent a 6-digit code to ${email.trim()}.`}
-      </Text>
-      {step === 'details' ? (
+      <AuthBrand />
+      {step === 'code' ? (
         <>
+          <Text style={[type.displayLg, styles.title]}>Check your inbox</Text>
+          <Text style={[type.bodyLg, styles.subtitle]}>
+            We sent a 6-digit code to {email.trim()}.
+          </Text>
           <Input
-            label="UNIVERSITY EMAIL"
+            label="Verification code"
+            placeholder="123456"
+            value={code}
+            onChangeText={(value) => setCode(value.replace(/\D/g, '').slice(0, 6))}
+            keyboardType="number-pad"
+            maxLength={6}
+            autoComplete="one-time-code"
+            textContentType="oneTimeCode"
+          />
+          <Button
+            label="Verify and continue"
+            loading={busy}
+            onPress={submit}
+            fullWidth
+            style={{ marginTop: spacing.lg }}
+          />
+          <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
+            <Pressable onPress={resendCode} disabled={busy} hitSlop={8} style={{ alignItems: 'center' }}>
+              <Text style={[type.body, { color: palette.foreground }]}>Resend code</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                setStep('details');
+                setCode('');
+              }}
+              hitSlop={8}
+              style={{ alignItems: 'center' }}
+            >
+              <Text style={[type.body, { color: palette.body }]}>Edit email</Text>
+            </Pressable>
+          </View>
+        </>
+      ) : (
+        <>
+          <Text style={[type.displayLg, styles.title]}>Join Orbit</Text>
+          <Text style={[type.bodyLg, styles.subtitle]}>You need a .edu email to join.</Text>
+          <Input
+            label="University email"
             placeholder="you@uni.edu"
             value={email}
             onChangeText={setEmail}
@@ -112,72 +137,41 @@ export default function SignUpScreen() {
             autoComplete="email"
             keyboardType="email-address"
             textContentType="emailAddress"
+            returnKeyType="next"
+            blurOnSubmit={false}
+            onSubmitEditing={() => passwordRef.current?.focus()}
             error={eduError}
           />
           <Input
-            label="PASSWORD"
+            inputRef={passwordRef}
+            label="Password"
             placeholder="At least 8 characters"
             value={password}
             onChangeText={setPassword}
             secureTextEntry
             autoComplete="password-new"
             textContentType="newPassword"
-            containerStyle={{ marginTop: spacing.base }}
+            returnKeyType="go"
+            onSubmitEditing={submit}
+            containerStyle={{ marginTop: spacing.md }}
+          />
+          <Button
+            label="Create account"
+            loading={busy}
+            onPress={submit}
+            fullWidth
+            style={{ marginTop: spacing.lg }}
           />
         </>
-      ) : (
-        <Input
-          label="VERIFICATION CODE"
-          placeholder="6-digit code"
-          value={code}
-          onChangeText={(value) => setCode(value.replace(/\D/g, '').slice(0, 6))}
-          keyboardType="number-pad"
-          textContentType="oneTimeCode"
-          autoComplete="one-time-code"
-          maxLength={6}
-        />
       )}
-      <Button
-        label={
-          busy
-            ? step === 'details'
-              ? 'Sending code…'
-              : 'Creating account…'
-            : step === 'details'
-              ? 'Send code'
-              : 'Verify and create account'
-        }
-        loading={busy}
-        onPress={submit}
-        fullWidth
-        size="lg"
-        style={{ marginTop: spacing.lg }}
-      />
-      {step === 'code' ? (
-        <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
-          <Pressable onPress={resendCode} disabled={busy} hitSlop={8} style={{ alignItems: 'center' }}>
-            <Text style={[type.body, { color: palette.accent }]}>Resend code</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              setStep('details');
-              setCode('');
-            }}
-            hitSlop={8}
-            style={{ alignItems: 'center' }}
-          >
-            <Text style={[type.body, { color: palette.body }]}>Edit email</Text>
-          </Pressable>
-        </View>
-      ) : null}
 
       <Pressable
         onPress={() => router.replace('/sign-in')}
-        style={{ marginTop: spacing.xl, alignItems: 'center' }}
-        hitSlop={8}
+        accessibilityRole="link"
+        style={styles.swap}
       >
         <Text style={[type.body, { color: palette.body }]}>
-          Already have an account? <Text style={{ color: palette.accent }}>Sign in</Text>
+          Already have an account? <Text style={{ color: palette.foreground }}>Sign in</Text>
         </Text>
       </Pressable>
     </Screen>
@@ -185,19 +179,7 @@ export default function SignUpScreen() {
 }
 
 const styles = StyleSheet.create({
-  brand: {
-    alignItems: 'center',
-    marginTop: spacing.xl,
-    marginBottom: spacing.xxl,
-  },
-  logo: { width: 56, height: 56 },
-  title: {
-    color: palette.foreground,
-    letterSpacing: -0.6,
-    marginBottom: spacing.sm,
-  },
-  subtitle: {
-    color: palette.body,
-    marginBottom: spacing.xl,
-  },
+  title: { color: palette.foreground },
+  subtitle: { color: palette.body, marginTop: spacing.xs, marginBottom: spacing.xl },
+  swap: { minHeight: 48, marginTop: spacing.base, alignItems: 'center', justifyContent: 'center' },
 });

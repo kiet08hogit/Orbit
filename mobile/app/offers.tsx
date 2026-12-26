@@ -1,8 +1,9 @@
-import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useRef, useState } from 'react';
+import { FlatList, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { palette, spacing, type } from '@/theme';
-import { Screen, AppHeader, EmptyState } from '@/components/ui';
+import { useAuth } from '@/lib/auth-context';
+import { palette, spacing } from '@/theme';
+import { Screen, AppHeader, EmptyState, LoadError, Segmented, SkeletonRows } from '@/components/ui';
 import { TransactionRow } from '@/components/TransactionRow';
 import { transactionsApi } from '@/lib/api';
 import type { Transaction } from '@/lib/types';
@@ -15,7 +16,25 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: 'meetups', label: 'Meetups' },
 ];
 
+const EMPTY: Record<TabKey, { title: string; body: string }> = {
+  sent: { title: 'Nothing reserved', body: 'Items you reserve show up here. Price offers are in Purchase history.' },
+  received: { title: 'No reservations yet', body: 'When someone reserves one of your listings, it shows up here.' },
+  meetups: { title: 'No meetups yet', body: 'A meetup appears here once an item is reserved.' },
+};
+
+function counterpartyLabel(tab: TabKey, item: Transaction, myOffers: Transaction[]): string {
+  if (tab === 'received') {
+    return `From ${item.buyer?.name ?? item.buyer?.username ?? 'a buyer'}`;
+  }
+  const buying = tab === 'sent' || myOffers.some((row) => row.id === item.id);
+  if (buying) {
+    return `From ${item.seller?.name ?? item.seller?.username ?? 'the seller'}`;
+  }
+  return `To ${item.buyer?.name ?? item.buyer?.username ?? 'the buyer'}`;
+}
+
 export default function OffersScreen() {
+  const { isLoaded } = useAuth();
   const [tab, setTab] = useState<TabKey>('sent');
   const [data, setData] = useState<{
     my_offers: Transaction[];
@@ -23,16 +42,30 @@ export default function OffersScreen() {
     meetups: Transaction[];
   } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const loadGen = useRef(0);
 
-  useFocusEffect(
-    useCallback(() => {
-      transactionsApi
-        .offers()
-        .then(setData)
-        .catch(() => {})
-        .finally(() => setLoading(false));
-    }, []),
-  );
+  const load = useCallback(() => {
+    if (!isLoaded) return;
+    const gen = ++loadGen.current;
+    transactionsApi
+      .offers()
+      .then((result) => {
+        if (gen !== loadGen.current) return;
+        setData(result);
+        setFailed(false);
+      })
+      .catch(() => {
+        if (gen !== loadGen.current) return;
+        setFailed(true);
+      })
+      .finally(() => {
+        if (gen !== loadGen.current) return;
+        setLoading(false);
+      });
+  }, [isLoaded]);
+
+  useFocusEffect(load);
 
   const items =
     tab === 'sent'
@@ -45,48 +78,25 @@ export default function OffersScreen() {
     <Screen padded={false}>
       <AppHeader back title="Offers" />
       <View style={styles.tabs}>
-        {TABS.map((t) => (
-          <Pressable
-            key={t.key}
-            onPress={() => setTab(t.key)}
-            style={[styles.tab, tab === t.key && styles.tabActive]}
-          >
-            <Text
-              style={[
-                type.button,
-                { color: tab === t.key ? palette.background : palette.body },
-              ]}
-            >
-              {t.label}
-            </Text>
-          </Pressable>
-        ))}
+        <Segmented options={TABS} value={tab} onChange={setTab} />
       </View>
 
-      {loading ? (
-        <View style={styles.loading}>
-          <ActivityIndicator color={palette.foreground} />
-        </View>
+      {!isLoaded || loading ? (
+        <SkeletonRows />
+      ) : failed ? (
+        <LoadError what="Reservations" onRetry={load} />
       ) : items.length === 0 ? (
-        <EmptyState
-          eyebrow="NOTHING ACTIVE"
-          title={tab === 'meetups' ? 'No meetups yet' : 'No offers here'}
-          body="Reservations and meetup plans show up here as soon as they start."
-        />
+        <EmptyState title={EMPTY[tab].title} body={EMPTY[tab].body} />
       ) : (
         <FlatList
           data={items}
           keyExtractor={(t) => t.id}
           contentContainerStyle={styles.list}
-          ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
+          ItemSeparatorComponent={() => <View style={styles.separator} />}
           renderItem={({ item }) => (
             <TransactionRow
               transaction={item}
-              counterpartyLabel={
-                tab === 'received'
-                  ? `From ${item.buyer?.name ?? item.buyer?.username ?? 'a buyer'}`
-                  : `Seller: ${item.seller?.name ?? item.seller?.username ?? '—'}`
-              }
+              counterpartyLabel={counterpartyLabel(tab, item, data?.my_offers ?? [])}
             />
           )}
         />
@@ -96,27 +106,7 @@ export default function OffersScreen() {
 }
 
 const styles = StyleSheet.create({
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  tabs: {
-    flexDirection: 'row',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.hairline,
-  },
-  tab: {
-    paddingHorizontal: spacing.base,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: palette.hairlineStrong,
-  },
-  tabActive: {
-    backgroundColor: palette.foreground,
-    borderColor: palette.foreground,
-  },
-  list: { padding: spacing.base, paddingBottom: spacing.xxl },
+  tabs: { padding: spacing.base },
+  list: { paddingHorizontal: spacing.base, paddingBottom: spacing.xxl },
+  separator: { height: 1, backgroundColor: palette.border },
 });

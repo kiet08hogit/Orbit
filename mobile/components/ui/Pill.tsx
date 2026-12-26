@@ -1,98 +1,39 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
-import { palette, radius, spacing, type } from '@/theme';
+import { StyleSheet, Text } from 'react-native';
+import { fontFamily, palette, radius, spacing } from '@/theme';
+import { Press } from './Press';
 
 interface Props {
   label: string;
-  tone?: 'neutral' | 'accent' | 'category' | 'nav';
-  color?: string;
   selected?: boolean;
-  onPress?: () => void;
-  dot?: boolean;
+  onPress: () => void;
 }
 
-/**
- * Selected nav pills use palette.primary. Web nav pills use bg-primary from globals.css.
- */
-export function Pill({ label, tone = 'neutral', color, selected, onPress, dot }: Props) {
-  const isCategory = tone === 'category';
-  const isNav = tone === 'nav';
-  const tint = isCategory && color ? color : palette.primary;
-
-  let baseStyle: ViewStyle;
-  let textColor: string;
-
-  if (selected && isNav) {
-    baseStyle = {
-      backgroundColor: palette.primary,
-      borderColor: palette.primary,
-    };
-    textColor = palette.primaryForeground;
-  } else if (selected) {
-    baseStyle = {
-      backgroundColor: palette.primary,
-      borderColor: palette.primary,
-    };
-    textColor = palette.primaryForeground;
-  } else if (isNav) {
-    baseStyle = {
-      backgroundColor: 'transparent',
-      borderColor: 'transparent',
-    };
-    textColor = palette.mutedForeground;
-  } else if (isCategory) {
-    baseStyle = {
-      backgroundColor: `${tint}22`,
-      borderColor: `${tint}55`,
-    };
-    textColor = tint;
-  } else {
-    baseStyle = {
-      backgroundColor: palette.glass,
-      borderColor: palette.hairlineStrong,
-    };
-    textColor = palette.body;
-  }
-
-  const content = (
-    <>
-      {dot ? <View style={[styles.dot, { backgroundColor: tint }]} /> : null}
-      <Text style={[isNav ? type.body : type.captionUpper, { color: textColor, fontSize: isNav ? 13 : undefined }]}>
-        {label}
-      </Text>
-    </>
+/** Outlined filter chip from the landing page. White when selected. */
+export function Pill({ label, selected, onPress }: Props) {
+  return (
+    <Press
+      onPress={onPress}
+      hitSlop={{ top: 4, bottom: 4 }}
+      accessibilityState={{ selected: !!selected }}
+      style={[styles.chip, selected && styles.chipOn]}
+    >
+      <Text style={[styles.label, selected && styles.labelOn]}>{label}</Text>
+    </Press>
   );
-
-  if (onPress) {
-    return (
-      <Pressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityState={{ selected }}
-        style={({ pressed }) => [styles.base, baseStyle, pressed && { opacity: 0.7 }]}
-      >
-        {content}
-      </Pressable>
-    );
-  }
-
-  return <View style={[styles.base, baseStyle]}>{content}</View>;
 }
 
 const styles = StyleSheet.create({
-  base: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  chip: {
+    minHeight: 40,
     paddingHorizontal: spacing.base,
-    paddingVertical: 8,
     borderRadius: radius.pill,
     borderWidth: 1,
-    alignSelf: 'flex-start',
+    borderColor: palette.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 999,
-    marginRight: spacing.xs,
-  },
+  chipOn: { backgroundColor: palette.primary, borderColor: palette.primary },
+  label: { fontFamily: fontFamily.body, fontSize: 14, color: palette.body },
+  labelOn: { fontFamily: fontFamily.bodyMedium, color: palette.onAccent },
 });

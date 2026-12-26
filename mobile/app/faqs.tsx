@@ -34,12 +34,14 @@ export default function FAQs() {
           Everything you need to know about buying, selling, and swapping on Orbit safely.
         </Text>
         <Text style={styles.h2}>Frequently Asked Questions</Text>
-        {FAQ.map((item) => (
-          <View key={item.q} style={styles.card}>
-            <Text style={styles.q}>{item.q}</Text>
-            <Text style={styles.a}>{item.a}</Text>
-          </View>
-        ))}
+        <View style={styles.list}>
+          {FAQ.map((item) => (
+            <View key={item.q} style={styles.row}>
+              <Text style={styles.q}>{item.q}</Text>
+              <Text style={styles.a}>{item.a}</Text>
+            </View>
+          ))}
+        </View>
         <Pressable
           onPress={() => router.push('/privacy')}
           accessibilityRole="link"
@@ -82,12 +84,11 @@ const styles = StyleSheet.create({
     color: palette.foreground,
     marginBottom: spacing.xs,
   },
-  card: {
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: palette.card,
-    padding: spacing.lg,
+  list: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border },
+  row: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: palette.border,
+    paddingVertical: spacing.lg,
   },
   q: {
     fontFamily: fontFamily.bodySemi,

@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useUser } from '@/lib/auth-context';
 import { palette, spacing, type } from '@/theme';
-import { Screen, Avatar, EmptyState } from '@/components/ui';
+import { Screen, ScreenTitle, Avatar, EmptyState, LoadError, SkeletonRows } from '@/components/ui';
+import { useTabBarSpace } from '@/components/TabBar';
 import { chatApi, getImageUrl } from '@/lib/api';
 import { getSocket } from '@/lib/socket';
 import { formatRelative } from '@/lib/format';
@@ -11,17 +12,32 @@ import type { Conversation, Message, User } from '@/lib/types';
 
 export default function ChatTab() {
   const router = useRouter();
-  const { user } = useUser();
+  const { user, isLoaded } = useUser();
+  const tabBarSpace = useTabBarSpace();
   const [data, setData] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const loadGen = useRef(0);
 
   const load = useCallback(() => {
+    if (!isLoaded) return;
+    const gen = ++loadGen.current;
     chatApi
       .inbox()
-      .then(setData)
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
+      .then((next) => {
+        if (gen !== loadGen.current) return;
+        setData(next);
+        setFailed(false);
+      })
+      .catch(() => {
+        if (gen !== loadGen.current) return;
+        setFailed(true);
+      })
+      .finally(() => {
+        if (gen !== loadGen.current) return;
+        setLoading(false);
+      });
+  }, [isLoaded]);
 
   useFocusEffect(
     useCallback(() => {
@@ -43,27 +59,25 @@ export default function ChatTab() {
 
   return (
     <Screen padded={false}>
-      <View style={styles.header}>
-        <Text style={[type.captionUpper, { color: palette.muted }]}>MESSAGES</Text>
-        <Text style={[type.displayLg, { color: palette.foreground }]}>Inbox</Text>
-      </View>
+      <ScreenTitle title="Messages" />
 
-      {loading ? (
-        <View style={styles.loading}>
-          <ActivityIndicator color={palette.foreground} />
-        </View>
+      {!isLoaded || loading ? (
+        <SkeletonRows round />
+      ) : failed && data.length === 0 ? (
+        <LoadError what="Messages" onRetry={load} />
       ) : data.length === 0 ? (
         <EmptyState
-          eyebrow="ALL CLEAR"
-          title="Your inbox is quiet"
-          body="Start a conversation from any listing — sellers respond fastest within an hour."
+          title="No messages yet"
+          body="Message a seller from any listing to start a chat."
+          actionLabel="Browse listings"
+          onAction={() => router.push('/listings' as any)}
         />
       ) : (
         <FlatList
           data={data}
           keyExtractor={(c) => c.id}
           ItemSeparatorComponent={() => <View style={styles.separator} />}
-          contentContainerStyle={{ paddingBottom: spacing.xxl }}
+          contentContainerStyle={{ paddingBottom: tabBarSpace + spacing.base }}
           renderItem={({ item }) => (
             <ConversationRow
               conversation={item}
@@ -78,6 +92,7 @@ export default function ChatTab() {
 }
 
 function otherMember(conversation: Conversation, myClerkId?: string): User | undefined {
+  if (!myClerkId) return undefined;
   const members = conversation.members ?? [];
   const other = members.find((m) => m.user.clerkUserId !== myClerkId);
   return (other ?? members[0])?.user;
@@ -99,19 +114,21 @@ function ConversationRow({
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${unread ? 'Unread. ' : ''}${other?.name ?? other?.username ?? 'Unknown'}`}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: palette.card }]}
     >
       <Avatar
         name={other?.name ?? other?.username ?? '?'}
         uri={getImageUrl(other?.avatarUrl) || undefined}
-        size={44}
+        size={52}
       />
       <View style={styles.rowBody}>
         <View style={styles.rowTop}>
-          <Text style={[type.bodyStrong, { color: palette.foreground }]} numberOfLines={1}>
+          <Text style={[type.titleSm, { color: palette.foreground, flex: 1 }]} numberOfLines={1}>
             {other?.name ?? other?.username ?? 'Unknown'}
           </Text>
-          <Text style={[type.monoSm, { color: palette.muted }]}>
+          <Text style={[type.bodySm, { color: unread ? palette.foreground : palette.mutedForeground }]}>
             {formatRelative(conversation.updatedAt)}
           </Text>
         </View>
@@ -133,14 +150,6 @@ function ConversationRow({
 }
 
 const styles = StyleSheet.create({
-  header: {
-    paddingHorizontal: spacing.base,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.hairline,
-  },
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   row: {
     flexDirection: 'row',
     paddingHorizontal: spacing.base,
@@ -162,8 +171,8 @@ const styles = StyleSheet.create({
   },
   separator: {
     height: 1,
-    backgroundColor: palette.hairlineSoft,
-    marginLeft: spacing.base + 44 + spacing.sm,
+    backgroundColor: palette.border,
+    marginLeft: spacing.base + 52 + spacing.sm,
   },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.accent },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.foreground },
 });

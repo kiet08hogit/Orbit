@@ -1,6 +1,7 @@
 import React from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
-import { palette, type } from '@/theme';
+import { StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { fontFamily, palette } from '@/theme';
 
 interface Props {
   uri?: string;
@@ -34,7 +35,7 @@ export function Avatar({ uri, name, size = 36 }: Props) {
       ]}
       accessibilityLabel={name ? `${name} avatar` : 'avatar'}
     >
-      <Text style={[type.captionUpper, { color: palette.foreground }]}>{initials}</Text>
+      <Text style={{ fontFamily: fontFamily.bodyMedium, fontSize: size * 0.36, color: palette.foreground }}>{initials}</Text>
     </View>
   );
 }
@@ -42,8 +43,6 @@ export function Avatar({ uri, name, size = 36 }: Props) {
 const styles = StyleSheet.create({
   base: {
     backgroundColor: palette.surfaceElevated,
-    borderWidth: 1,
-    borderColor: palette.hairlineStrong,
   },
   fallback: {
     alignItems: 'center',
