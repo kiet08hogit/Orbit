@@ -132,6 +132,14 @@ describe('TransactionsService', () => {
           }),
         }),
       );
+      expect(notificationsService.createNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: mockBuyer.id,
+          type: 'PURCHASE',
+          title: 'Meetup started',
+          linkUrl: '/purchase-history',
+        }),
+      );
       expect(chatGateway.sendMeetupCode).toHaveBeenCalledWith(
         mockBuyer.clerkUserId,
         expect.objectContaining({
@@ -140,6 +148,30 @@ describe('TransactionsService', () => {
           code: expect.any(String),
         })
       );
+    });
+
+    it('still starts the meetup when the inbox notification fails', async () => {
+      const sellerClerkUserId = 'seller_123';
+      const listingId = 'listing_abc';
+      const buyerId = 'buyer_456';
+      const mockSeller = { id: 'seller_db_id', clerkUserId: sellerClerkUserId };
+      const mockBuyer = { id: buyerId, clerkUserId: 'buyer_clerk_456' };
+      const mockListing = { id: listingId, sellerId: mockSeller.id, title: 'Desk lamp' };
+      const mockTransaction = { id: 'tx_789', listingId, buyerId, sellerId: mockSeller.id };
+      const updatedTransaction = { ...mockTransaction, orderStatus: 'MEETING_STARTED', meetupCode: '123456' };
+
+      prisma.user.findUnique
+        .mockResolvedValueOnce(mockSeller)
+        .mockResolvedValueOnce(mockBuyer);
+      prisma.listing.findUnique.mockResolvedValueOnce(mockListing);
+      prisma.transaction.findFirst.mockResolvedValueOnce(mockTransaction);
+      prisma.transaction.findUnique.mockResolvedValueOnce(updatedTransaction);
+      notificationsService.createNotification.mockRejectedValueOnce(new Error('inbox down'));
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      await expect(service.startMeetup(sellerClerkUserId, listingId, buyerId))
+        .resolves.toEqual({ message: 'Verification code sent to the buyer in the app.' });
+      expect(chatGateway.sendMeetupCode).toHaveBeenCalled();
     });
 
     it('should throw NotFoundException if seller not found', async () => {
@@ -1341,6 +1373,12 @@ describe('TransactionsService', () => {
         transactionId: liveTx.id,
         location: 'Student Center',
       }));
+      expect(notificationsService.createNotification).toHaveBeenCalledWith(expect.objectContaining({
+        userId: liveTx.buyerId,
+        type: 'PURCHASE',
+        title: 'Meetup proposed',
+        linkUrl: '/purchase-history',
+      }));
       expect(result).not.toHaveProperty('meetupCode');
     });
 
@@ -1386,6 +1424,12 @@ describe('TransactionsService', () => {
         type: 'ACCEPTED',
         transactionId: liveTx.id,
       });
+      expect(notificationsService.createNotification).toHaveBeenCalledWith(expect.objectContaining({
+        userId: liveTx.sellerId,
+        type: 'PURCHASE',
+        title: 'Meetup accepted',
+        linkUrl: '/purchase-history',
+      }));
       expect(result?.meetupCode).toBe('123456');
       expect(result?.meetupStatus).toBe('ACCEPTED');
     });
@@ -1442,6 +1486,12 @@ describe('TransactionsService', () => {
         type: 'CANCELLED',
         transactionId: liveTx.id,
       });
+      expect(notificationsService.createNotification).toHaveBeenCalledWith(expect.objectContaining({
+        userId: liveTx.buyerId,
+        type: 'PURCHASE',
+        title: 'Meetup cancelled',
+        linkUrl: '/purchase-history',
+      }));
       expect(result).not.toHaveProperty('meetupCode');
     });
   });

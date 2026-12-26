@@ -20,7 +20,7 @@ import { AppHeader, Input, Avatar } from '@/components/ui';
 import { ImageViewerModal } from '@/components/ImageViewerModal';
 import { chatApi, listingsApi, getImageUrl } from '@/lib/api';
 import { formatRelative } from '@/lib/format';
-import { getSocket } from '@/lib/socket';
+import { getSocket, isSocketReady, subscribeSocketReady } from '@/lib/socket';
 import type { Listing, Message, User } from '@/lib/types';
 import { LinkPreview } from '@/components/LinkPreview';
 import { SharedMediaModal } from '@/components/SharedMediaModal';
@@ -52,7 +52,7 @@ export default function Thread() {
         chatApi.messages(id),
         chatApi.inbox().catch(() => []),
       ]);
-      setMessages(data);
+      setMessages((prev) => mergeThread(prev, data));
       const conversation = inbox.find((c) => c.id === id);
       const member = conversation?.members?.find((m) => m.user.clerkUserId !== user?.id)?.user;
       if (member) setOther(member);
@@ -72,29 +72,56 @@ export default function Thread() {
   }, [load]);
 
   useEffect(() => {
-    const socket = getSocket();
-    if (!socket) return;
-    const onMessage = (msg: Message) => {
-      if (msg.conversationId !== id) return;
-      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+    let detach = () => {};
+    const attach = () => {
+      detach();
+      const socket = getSocket();
+      if (!socket || !isSocketReady()) {
+        detach = () => {};
+        return;
+      }
+      const onMessage = (msg: Message) => {
+        if (msg.conversationId !== id) return;
+        setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+        socket.emit('mark_read', { conversationId: id });
+      };
+      const onImages = (msg: Message) => {
+        if (msg.conversationId !== id) return;
+        setMessages((prev) => {
+          const idx = prev.findIndex((m) => m.id === msg.id);
+          if (idx === -1) return [...prev, msg];
+          const next = [...prev];
+          next[idx] = msg;
+          return next;
+        });
+      };
+      socket.on('receive_message', onMessage);
+      socket.on('message_images_uploaded', onImages);
       socket.emit('mark_read', { conversationId: id });
+      load();
+      detach = () => {
+        socket.off('receive_message', onMessage);
+        socket.off('message_images_uploaded', onImages);
+      };
     };
-    socket.on('receive_message', onMessage);
-    socket.emit('mark_read', { conversationId: id });
+    const unsubscribe = subscribeSocketReady(attach);
     return () => {
-      socket.off('receive_message', onMessage);
+      unsubscribe();
+      detach();
     };
-  }, [id]);
+  }, [id, load]);
 
   const send = () => {
     const content = draft.trim();
     if (!content) return;
+    const socket = getSocket();
+    if (!socket || !isSocketReady()) return;
     setDraft('');
     const attachListingId =
       listingIdFromRoute && !messages.some((m) => m.listingId === listingIdFromRoute)
         ? listingIdFromRoute
         : undefined;
-    getSocket()?.emit('send_message', { conversationId: id, content, listingId: attachListingId });
+    socket.emit('send_message', { conversationId: id, content, listingId: attachListingId });
     setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 50);
   };
 
@@ -119,7 +146,7 @@ export default function Thread() {
         } as unknown as Blob);
       });
       const msg = await chatApi.sendImages(id, form);
-      // Let the socket handle updating the UI for consistency, but we can optimistically scroll
+      setMessages((prev) => mergeThread(prev, [msg]));
       setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 50);
     } catch {
       // ignore
@@ -246,6 +273,23 @@ export default function Thread() {
         imageUrl={enlargedImage ? getImageUrl(enlargedImage) : null}
       />
     </SafeAreaView>
+  );
+}
+
+function mergeThread(prev: Message[], incoming: Message[]): Message[] {
+  const byId = new Map(incoming.map((message) => [message.id, message]));
+  for (const message of prev) {
+    const loaded = byId.get(message.id);
+    if (!loaded) {
+      byId.set(message.id, message);
+      continue;
+    }
+    if ((message.imageUrls?.length ?? 0) > (loaded.imageUrls?.length ?? 0)) {
+      byId.set(message.id, { ...loaded, ...message, imageUrls: message.imageUrls });
+    }
+  }
+  return [...byId.values()].sort(
+    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
   );
 }
 

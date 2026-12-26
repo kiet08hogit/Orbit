@@ -14,7 +14,10 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.orbit.mobile"
+      "bundleIdentifier": "com.orbit.mobile",
+      "infoPlist": {
+        "UIBackgroundModes": ["remote-notification"]
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -38,6 +41,7 @@
       ],
       "expo-font",
       "expo-secure-store",
+      "expo-notifications",
       [
         "expo-image-picker",
         {
@@ -50,7 +54,10 @@
       "typedRoutes": true
     },
     "extra": {
-      "apiUrl": "http://127.0.0.1:3000"
+      "apiUrl": "http://127.0.0.1:3000",
+      "eas": {
+        "projectId": "f32b2f5e-4b0b-4732-8854-c5e94903de75"
+      }
     }
   }
 }

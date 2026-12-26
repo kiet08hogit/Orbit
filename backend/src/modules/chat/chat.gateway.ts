@@ -31,10 +31,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   // A user authenticates and joins their own personal room
   @UseGuards(WsClerkAuthGuard)
   @SubscribeMessage('authenticate')
-  handleAuthenticate(@ConnectedSocket() client: any) {
+  async handleAuthenticate(@ConnectedSocket() client: any) {
     const clerkUserId = client.user.clerkUserId;
-    client.join(clerkUserId);
+    await client.join(clerkUserId);
     console.log(`User ${client.user.email} joined personal room: ${clerkUserId}`);
+    return { ok: true };
   }
 
   // A user sends a new message

@@ -117,7 +117,7 @@ export default function SettingsPage() {
     { key: "notifyMeetups", label: "Meetup & Reservation Updates" },
     {
       key: "notifyReminders",
-      label: "Reminders to verify meetups & leave ratings",
+      label: "Nudges about pending offers, pickups & ratings",
     },
   ] as const;
 

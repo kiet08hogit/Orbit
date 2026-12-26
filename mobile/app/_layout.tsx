@@ -17,6 +17,15 @@ import { AuthProvider, useAuth } from '@/lib/auth-context';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { registerTokenGetter, usersApi } from '@/lib/api';
 import { connectSocket, disconnectSocket } from '@/lib/socket';
+import * as Notifications from 'expo-notifications';
+import {
+  clearHandledNotificationResponse,
+  readLaunchNotificationRoute,
+  registerForPushNotifications,
+  resetHandledNotificationResponses,
+  syncNotificationBadge,
+  takeNotificationRoute,
+} from '@/lib/push';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -40,7 +49,25 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
   const segments = useSegments();
   const router = useRouter();
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
+  const [launchCheckDone, setLaunchCheckDone] = useState(false);
   const checkedRef = useRef(false);
+  const launchRouteRef = useRef<string | null>(null);
+  const landingRef = useRef(true);
+  const launchCheckDoneRef = useRef(false);
+  const launchNavKeyRef = useRef<string | undefined>(undefined);
+  landingRef.current = !segments[0];
+
+  const openSignedInLaunch = (route: string | null) => {
+    const key = route ?? '';
+    if (launchNavKeyRef.current === key) return;
+    launchNavKeyRef.current = key;
+    if (route) {
+      router.replace('/(tabs)/home' as never);
+      router.push(route as never);
+    } else {
+      router.replace('/(tabs)/home' as never);
+    }
+  };
 
   useEffect(() => {
     registerTokenGetter(async () => {
@@ -53,15 +80,69 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
   }, [getToken]);
 
   useEffect(() => {
+    if (!isLoaded) return;
     (async () => {
       if (isSignedIn) {
         const token = await getToken();
         connectSocket(token);
+        await registerForPushNotifications();
       } else {
         disconnectSocket();
       }
     })();
-  }, [isSignedIn, getToken]);
+  }, [isLoaded, isSignedIn, getToken]);
+
+  useEffect(() => {
+    if (!isSignedIn) {
+      launchRouteRef.current = null;
+      launchCheckDoneRef.current = false;
+      launchNavKeyRef.current = undefined;
+      resetHandledNotificationResponses();
+      setLaunchCheckDone(false);
+      return;
+    }
+
+    let cancelled = false;
+    const openFromResponse = (response: Notifications.NotificationResponse | null) => {
+      const route = takeNotificationRoute(response);
+      if (route) {
+        if (landingRef.current) {
+          launchRouteRef.current = route;
+          if (launchCheckDoneRef.current) {
+            openSignedInLaunch(route);
+          }
+        } else {
+          router.push(route as never);
+        }
+      }
+      if (response) clearHandledNotificationResponse().catch(() => {});
+    };
+
+    readLaunchNotificationRoute()
+      .then((route) => {
+        if (cancelled) return;
+        if (route) launchRouteRef.current = route;
+      })
+      .finally(() => {
+        if (!cancelled) {
+          launchCheckDoneRef.current = true;
+          setLaunchCheckDone(true);
+        }
+      });
+
+    const received = Notifications.addNotificationReceivedListener(() => {
+      syncNotificationBadge().catch(() => {});
+    });
+    const tapped = Notifications.addNotificationResponseReceivedListener((response) => {
+      openFromResponse(response);
+    });
+
+    return () => {
+      cancelled = true;
+      received.remove();
+      tapped.remove();
+    };
+  }, [isSignedIn, router]);
 
   useEffect(() => {
     if (!isSignedIn) {
@@ -73,7 +154,12 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
     checkedRef.current = true;
     usersApi
       .me()
-      .then((me) => setOnboarded(me.onboardingComplete !== false))
+      .then((me) => {
+        setOnboarded(me.onboardingComplete !== false);
+        registerForPushNotifications()
+          .then((token) => (token ? token : registerForPushNotifications()))
+          .catch(() => {});
+      })
       .catch((e: any) => {
         if (e?.response?.status === 409) {
           const message = e.response?.data?.message;
@@ -101,14 +187,18 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
     }
 
     if (inAuthGroup || isLanding) {
-      router.replace('/(tabs)/home');
+      if (!launchCheckDone) return;
+      openSignedInLaunch(launchRouteRef.current);
       return;
     }
+
+    launchNavKeyRef.current = undefined;
+    launchRouteRef.current = null;
 
     if (onboarded === false && root !== 'onboarding' && root !== 'privacy') {
       router.replace('/onboarding');
     }
-  }, [isLoaded, isSignedIn, onboarded, segments, router]);
+  }, [isLoaded, isSignedIn, onboarded, segments, router, launchCheckDone]);
 
   return <>{children}</>;
 }
