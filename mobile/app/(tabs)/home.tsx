@@ -50,7 +50,7 @@ export default function HomeTab() {
       listingsApi.viewed().catch(orEmpty),
       listingsApi.all().catch(orEmpty),
     ]);
-    setFailed(failures === 4);
+    setFailed(failures > 0);
     setSections({ recommended, hot, viewed, latest });
   }, []);
 
@@ -76,7 +76,7 @@ export default function HomeTab() {
   const latest = [...(sections?.latest ?? [])].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
   );
-  const forYou = sections?.recommended.length ? sections.recommended : sections?.latest ?? [];
+  const forYou = sections?.recommended ?? [];
   const isEmpty =
     !!sections && !forYou.length && !sections.hot.length && !sections.viewed.length && !latest.length;
   const featureWidth = Math.min(width * 0.72, 320);

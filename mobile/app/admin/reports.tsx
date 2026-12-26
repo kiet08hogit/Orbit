@@ -2,7 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { palette, radius, spacing, type } from '@/theme';
-import { Screen, AppHeader, Button, EmptyState } from '@/components/ui';
+import { Screen, AppHeader, Button, EmptyState, LoadError } from '@/components/ui';
 import { adminApi } from '@/lib/api';
 import { formatRelative } from '@/lib/format';
 import type { Report } from '@/lib/types';
@@ -16,12 +16,19 @@ const STATUS_COLOR: Record<string, string> = {
 export default function AdminReports() {
   const [reports, setReports] = useState<Report[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(() => {
     adminApi
       .reports()
-      .then(setReports)
-      .catch(() => {})
+      .then((next) => {
+        setReports(next);
+        setFailed(false);
+      })
+      .catch(() => {
+        setReports([]);
+        setFailed(true);
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -47,6 +54,8 @@ export default function AdminReports() {
         <View style={styles.loading}>
           <ActivityIndicator color={palette.foreground} />
         </View>
+      ) : failed ? (
+        <LoadError what="Reports" onRetry={load} />
       ) : reports.length === 0 ? (
         <EmptyState title="No reports" body="Nothing needs review right now." />
       ) : (

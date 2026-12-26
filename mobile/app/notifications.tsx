@@ -38,7 +38,10 @@ export default function NotificationsScreen() {
         setItems(next);
         setFailed(false);
       })
-      .catch(() => setFailed(true))
+      .catch(() => {
+        setItems([]);
+        setFailed(true);
+      })
       .finally(() => setLoading(false));
   }, [filter]);
 
@@ -100,7 +103,7 @@ export default function NotificationsScreen() {
 
       {loading ? (
         <SkeletonRows round />
-      ) : failed && items.length === 0 ? (
+      ) : failed ? (
         <LoadError what="Notifications" onRetry={load} />
       ) : items.length === 0 ? (
         <EmptyState

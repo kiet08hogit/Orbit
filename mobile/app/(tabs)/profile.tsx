@@ -33,6 +33,7 @@ export default function ProfileTab() {
   const { signOut } = useAuth();
   const [me, setMe] = useState<User | null>(null);
   const [failed, setFailed] = useState(false);
+  const [listingsFailed, setListingsFailed] = useState(false);
   const [myListings, setMyListings] = useState<Listing[] | null>(null);
   const [reviews, setReviews] = useState<ReviewsResponse | null>(null);
   const [stripeLinked, setStripeLinked] = useState(false);
@@ -61,7 +62,13 @@ export default function ProfileTab() {
           );
         }
       });
-    listingsApi.myListings().then(setMyListings).catch(() => {});
+    listingsApi
+      .myListings()
+      .then((items) => {
+        setMyListings(items);
+        setListingsFailed(false);
+      })
+      .catch(() => setListingsFailed(true));
     paymentsApi
       .connectStatus()
       .then((s) => setStripeLinked(s.linked))
@@ -190,7 +197,9 @@ export default function ProfileTab() {
         </View>
       ) : null}
 
-      {listings.length > 0 ? (
+      {listingsFailed ? (
+        <LoadError what="Your listings" onRetry={load} />
+      ) : listings.length > 0 ? (
         <View>
           <Text accessibilityRole="header" style={[type.displaySm, styles.railTitle]}>
             Your listings

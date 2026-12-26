@@ -62,7 +62,7 @@ export default function CommunityTab() {
       setPosts(data);
       setFailed(false);
     } catch {
-      // keep whatever we have
+      setPosts([]);
       setFailed(true);
     }
   }, [filter]);
@@ -130,6 +130,8 @@ export default function CommunityTab() {
 
       {loading ? (
         <SkeletonRows count={5} round />
+      ) : failed ? (
+        <LoadError what="Posts" onRetry={load} />
       ) : (
         <FlatList
           data={posts}
@@ -142,16 +144,12 @@ export default function CommunityTab() {
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={palette.foreground} />
           }
           ListEmptyComponent={
-            failed ? (
-              <LoadError what="Posts" onRetry={load} />
-            ) : (
-              <EmptyState
-                title={filter === 'ALL' ? 'No posts yet' : 'Nothing here yet'}
-                body="Ask a question, plan an event or say where you are."
-                actionLabel="Write a post"
-                onAction={() => setComposing(true)}
-              />
-            )
+            <EmptyState
+              title={filter === 'ALL' ? 'No posts yet' : 'Nothing here yet'}
+              body="Ask a question, plan an event or say where you are."
+              actionLabel="Write a post"
+              onAction={() => setComposing(true)}
+            />
           }
           ItemSeparatorComponent={() => <View style={styles.separator} />}
           renderItem={({ item }) => <PostCard post={item} myClerkId={user?.id} onChanged={load} />}
@@ -304,6 +302,7 @@ function PostCard({
   const [likeCount, setLikeCount] = useState(post._count.likes);
   const [showComments, setShowComments] = useState(false);
   const [comments, setComments] = useState<PostComment[]>([]);
+  const [commentsFailed, setCommentsFailed] = useState(false);
   const [commentDraft, setCommentDraft] = useState('');
   const [commentCount, setCommentCount] = useState(post._count.comments);
 
@@ -330,14 +329,18 @@ function PostCard({
     }
   };
 
-  const loadComments = async () => {
-    if (!showComments) {
-      try {
-        setComments(await postsApi.comments(post.id));
-      } catch {
-        // ignore
-      }
+  const fetchComments = async () => {
+    try {
+      setComments(await postsApi.comments(post.id));
+      setCommentsFailed(false);
+    } catch {
+      setComments([]);
+      setCommentsFailed(true);
     }
+  };
+
+  const loadComments = async () => {
+    if (!showComments) await fetchComments();
     setShowComments((v) => !v);
   };
 
@@ -459,7 +462,9 @@ function PostCard({
 
       {showComments ? (
         <View style={styles.comments}>
-          {comments.map((c) => (
+          {commentsFailed ? (
+            <LoadError what="Comments" onRetry={fetchComments} />
+          ) : comments.map((c) => (
             <View key={c.id} style={styles.comment}>
               <Avatar name={c.author?.name ?? '?'} uri={getImageUrl(c.author?.avatarUrl) || undefined} size={28} />
               <View style={{ flex: 1 }}>

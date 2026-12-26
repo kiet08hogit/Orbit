@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, Dimen
 import { useFocusEffect, useRouter } from 'expo-router';
 import { ChevronRight, Flag, Package, ShoppingCart, Users } from 'lucide-react-native';
 import { palette, radius, spacing, type } from '@/theme';
-import { Screen, AppHeader, Card } from '@/components/ui';
+import { Screen, AppHeader, Card, LoadError } from '@/components/ui';
 import { LineChart, BarChart } from 'react-native-chart-kit';
 import { adminApi } from '@/lib/api';
 import type { AdminStats } from '@/lib/types';
@@ -12,20 +12,20 @@ export default function AdminDashboard() {
   const router = useRouter();
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
-  useFocusEffect(
-    useCallback(() => {
-      adminApi
-        .stats()
-        .then((s) => {
-          setStats(s);
-          setError(null);
-        })
-        .catch((e) => setError(e instanceof Error ? e.message : 'Not authorized'))
-        .finally(() => setLoading(false));
-    }, []),
-  );
+  const load = useCallback(() => {
+    adminApi
+      .stats()
+      .then((s) => {
+        setStats(s);
+        setFailed(false);
+      })
+      .catch(() => setFailed(true))
+      .finally(() => setLoading(false));
+  }, []);
+
+  useFocusEffect(load);
 
   return (
     <Screen padded={false}>
@@ -34,12 +34,8 @@ export default function AdminDashboard() {
         <View style={styles.loading}>
           <ActivityIndicator color={palette.foreground} />
         </View>
-      ) : error ? (
-        <View style={styles.loading}>
-          <Text style={[type.body, { color: palette.body, textAlign: 'center' }]}>
-            Could not load admin stats — admin access required.
-          </Text>
-        </View>
+      ) : failed ? (
+        <LoadError what="Admin stats" onRetry={load} />
       ) : (
         <ScrollView contentContainerStyle={styles.scroll}>
           <View style={styles.grid}>
