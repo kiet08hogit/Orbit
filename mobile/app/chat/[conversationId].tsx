@@ -167,7 +167,18 @@ export default function Thread() {
   }, [activeListingId]);
 
   const listing = contextListing ?? activeListingMessage?.listing;
-  const name = other?.name ?? other?.username ?? 'Conversation';
+  const listingSeller = listing?.seller;
+  const messageOther = messages.find((m) => m.sender && m.sender.clerkUserId !== user?.id)?.sender;
+  const counterparty =
+    other ??
+    messageOther ??
+    (listingSeller && listingSeller.clerkUserId !== user?.id ? listingSeller : undefined);
+  const counterpartyId =
+    counterparty?.id ?? (isBuyer ? listingSeller?.id ?? listing?.sellerId : undefined);
+  const name = counterparty?.name ?? counterparty?.username ?? 'Conversation';
+  const reloadDeals = () => {
+    void load();
+  };
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: palette.background }}>
@@ -183,12 +194,12 @@ export default function Thread() {
             <ChevronLeft color={palette.foreground} size={24} strokeWidth={1.6} />
           </IconButton>
           <Pressable
-            onPress={() => other && router.push(`/profile/${other.clerkUserId}` as any)}
+            onPress={() => counterparty && router.push(`/profile/${counterparty.clerkUserId}` as any)}
             accessibilityRole="button"
             accessibilityLabel={`${name}. View profile`}
             style={styles.person}
           >
-            <Avatar name={name} uri={getImageUrl(other?.avatarUrl) || undefined} size={32} />
+            <Avatar name={name} uri={getImageUrl(counterparty?.avatarUrl) || undefined} size={32} />
             <Text numberOfLines={1} style={[type.titleMd, { color: palette.foreground, flexShrink: 1 }]}>
               {name}
             </Text>
@@ -308,12 +319,14 @@ export default function Thread() {
       <SellerVerificationModal
         visible={showSellerModal}
         onClose={() => setShowSellerModal(false)}
-        buyerId={other?.id}
+        buyerId={counterpartyId}
+        onReload={reloadDeals}
       />
       <BuyerPurchasesModal
         visible={showBuyerModal}
         onClose={() => setShowBuyerModal(false)}
-        sellerId={other?.id}
+        sellerId={counterpartyId}
+        onReload={reloadDeals}
       />
       <ImageViewerModal
         visible={!!enlargedImage}

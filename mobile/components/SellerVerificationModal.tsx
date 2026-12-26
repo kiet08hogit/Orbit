@@ -11,9 +11,10 @@ interface SellerVerificationModalProps {
   visible: boolean;
   onClose: () => void;
   buyerId: string | undefined;
+  onReload?: () => void;
 }
 
-export function SellerVerificationModal({ visible, onClose, buyerId }: SellerVerificationModalProps) {
+export function SellerVerificationModal({ visible, onClose, buyerId, onReload }: SellerVerificationModalProps) {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -21,7 +22,13 @@ export function SellerVerificationModal({ visible, onClose, buyerId }: SellerVer
   const [codes, setCodes] = useState<Record<string, string>>({});
 
   const fetchTransactions = useCallback(async () => {
-    if (!visible || !buyerId) return;
+    if (!visible) return;
+    if (!buyerId) {
+      setTransactions([]);
+      setFailed(true);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const data = await transactionsApi.activeAsSeller();
@@ -84,7 +91,13 @@ export function SellerVerificationModal({ visible, onClose, buyerId }: SellerVer
       {loading ? (
         <SkeletonRows count={2} />
       ) : failed ? (
-        <LoadError what="Meetups" onRetry={fetchTransactions} />
+        <LoadError
+          what="Meetups"
+          onRetry={() => {
+            onReload?.();
+            void fetchTransactions();
+          }}
+        />
       ) : transactions.length === 0 ? (
         <EmptyState title="No active meetups" body="When this buyer reserves an item, you run the meetup from here." />
       ) : (

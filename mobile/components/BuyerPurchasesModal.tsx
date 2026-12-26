@@ -11,16 +11,23 @@ interface BuyerPurchasesModalProps {
   visible: boolean;
   onClose: () => void;
   sellerId: string | undefined;
+  onReload?: () => void;
 }
 
-export function BuyerPurchasesModal({ visible, onClose, sellerId }: BuyerPurchasesModalProps) {
+export function BuyerPurchasesModal({ visible, onClose, sellerId, onReload }: BuyerPurchasesModalProps) {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [codes, setCodes] = useState<Record<string, string | null>>({});
 
   const fetchTransactions = useCallback(async () => {
-    if (!visible || !sellerId) return;
+    if (!visible) return;
+    if (!sellerId) {
+      setTransactions([]);
+      setFailed(true);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const data = await transactionsApi.activeAsBuyer();
@@ -57,7 +64,13 @@ export function BuyerPurchasesModal({ visible, onClose, sellerId }: BuyerPurchas
       {loading ? (
         <SkeletonRows count={2} />
       ) : failed ? (
-        <LoadError what="Purchases" onRetry={fetchTransactions} />
+        <LoadError
+          what="Purchases"
+          onRetry={() => {
+            onReload?.();
+            void fetchTransactions();
+          }}
+        />
       ) : transactions.length === 0 ? (
         <EmptyState title="No active purchases" body="Reserve one of this seller's items and it shows up here." />
       ) : (
