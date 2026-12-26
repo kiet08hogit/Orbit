@@ -69,12 +69,15 @@ export default function CommunityTab() {
       if (requested !== filterRef.current) return;
       setPosts([]);
       setFailed(true);
+    } finally {
+      if (requested !== filterRef.current) return;
+      setLoading(false);
     }
   }, [filter]);
 
   useFocusEffect(
     useCallback(() => {
-      load().finally(() => setLoading(false));
+      load();
     }, [load]),
   );
 
@@ -129,7 +132,16 @@ export default function CommunityTab() {
         style={{ flexGrow: 0, flexShrink: 0 }}
       >
         {POST_TYPES.map((t) => (
-          <Pill key={t.key} label={t.label} selected={filter === t.key} onPress={() => setFilter(t.key)} />
+          <Pill
+            key={t.key}
+            label={t.label}
+            selected={filter === t.key}
+            onPress={() => {
+              if (t.key === filter) return;
+              setLoading(true);
+              setFilter(t.key);
+            }}
+          />
         ))}
       </ScrollView>
 

@@ -50,7 +50,10 @@ export default function NotificationsScreen() {
         setItems([]);
         setFailed(true);
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (requested !== filterRef.current) return;
+        setLoading(false);
+      });
   }, [filter]);
 
   useFocusEffect(
@@ -128,7 +131,16 @@ export default function NotificationsScreen() {
         style={{ flexGrow: 0, flexShrink: 0 }}
       >
         {FILTERS.map((f) => (
-          <Pill key={f.key} label={f.label} selected={filter === f.key} onPress={() => setFilter(f.key)} />
+          <Pill
+            key={f.key}
+            label={f.label}
+            selected={filter === f.key}
+            onPress={() => {
+              if (f.key === filter) return;
+              setLoading(true);
+              setFilter(f.key);
+            }}
+          />
         ))}
       </ScrollView>
 
