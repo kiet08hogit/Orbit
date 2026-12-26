@@ -1,70 +1,52 @@
-import { Controller, Post, Req, Headers, BadRequestException, RawBodyRequest } from '@nestjs/common';
+import { Controller, Post, Req, Headers, BadRequestException, UnauthorizedException, RawBodyRequest } from '@nestjs/common';
 import { Request } from 'express';
-import { Webhook } from 'svix';
 import { UsersService } from '../users/users.service';
-import { createClerkClient } from '@clerk/backend';
+import { deleteSupabaseUser } from '../../common/auth/supabase-admin';
 
 @Controller('webhooks')
 export class WebhooksController {
-    private clerkClient;
+    constructor(private readonly usersService: UsersService) {}
 
-    constructor(private readonly usersService: UsersService) {
-        this.clerkClient = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
-    }
+    @Post('supabase')
+    async handleSupabaseWebhook(
+        @Req() req: RawBodyRequest<Request>,
+        @Headers('authorization') authorization?: string,
+        @Headers('x-orbit-webhook-secret') webhookSecret?: string,
+    ) {
+        const expected = process.env.SUPABASE_WEBHOOK_SECRET || '';
+        const provided = webhookSecret || (authorization?.startsWith('Bearer ') ? authorization.slice(7) : '');
+        if (!expected || provided !== expected) {
+            throw new UnauthorizedException('Invalid webhook secret');
+        }
 
-    @Post('clerk')
-    async handleClerkWebhook(@Req() req: RawBodyRequest<Request>, @Headers() headers: any) {
-        const payload = req.rawBody?.toString('utf8');
+        const payload = req.rawBody?.toString('utf8') || (req.body ? JSON.stringify(req.body) : '');
         if (!payload) {
             throw new BadRequestException('Missing raw body');
         }
 
-        const svixHeaders = {
-            'svix-id': headers['svix-id'],
-            'svix-timestamp': headers['svix-timestamp'],
-            'svix-signature': headers['svix-signature'],
-        };
-
-        const wh = new Webhook(process.env.CLERK_WEBHOOK_SECRET || '');
-        let evt: any;
-
+        let event: any;
         try {
-            evt = wh.verify(payload, svixHeaders);
-        } catch (err) {
-            console.error('[Webhook Error] Invalid signature', err);
-            throw new BadRequestException('Invalid webhook signature');
+            event = JSON.parse(payload);
+        } catch {
+            throw new BadRequestException('Invalid webhook payload');
         }
 
-        const eventType = evt.type;
+        const type = event.type || event.event || '';
+        const user = event.record || event.user || event.data || {};
+        const id = user.id || user.user_id;
+        const email = user.email || user.email_address || '';
 
-        // Auto-delete non-university signups
-        if (eventType === 'user.created') {
-            const { id, email_addresses, primary_email_address_id } = evt.data;
-            const primaryEmailObj = email_addresses?.find(
-                (email: any) => email.id === primary_email_address_id
-            );
-            const email = primaryEmailObj?.email_address;
-
-            if (!email || !email.endsWith('.edu')) {
-                console.log(`[Webhook] Restricting non-edu signup: ${email}. Deleting user ${id}...`);
-                try {
-                    await this.clerkClient.users.deleteUser(id);
-                    console.log(`[Webhook] Successfully deleted non-edu user: ${id}`);
-                } catch (err) {
-                    console.error(`[Webhook] Failed to delete non-edu user: ${id}`, err);
-                }
+        if ((type === 'user.created' || type === 'INSERT' || type === 'signup') && id) {
+            if (!email || !String(email).toLowerCase().endsWith('.edu')) {
+                await deleteSupabaseUser(id);
                 return { success: true, message: 'Deleted non-edu user' };
             }
         }
 
-        // Anonymize the local user when Clerk deletes the account
-        if (eventType === 'user.deleted') {
-            const { id } = evt.data;
+        if ((type === 'user.deleted' || type === 'DELETE') && id) {
             try {
                 await this.usersService.deleteUserByClerkId(id);
-                console.log(`[Webhook] User deleted: ${id}`);
             } catch (err: any) {
-                // If user doesn't exist in our db yet, that's totally fine. Ignore P2025.
                 if (err.code !== 'P2025') {
                     throw err;
                 }

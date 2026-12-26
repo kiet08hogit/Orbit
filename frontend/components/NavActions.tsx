@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { auth } from "@clerk/nextjs/server";
+import { auth } from "@/lib/auth-server";
 import axios from "axios";
 import { ChatBadge } from "./ChatBadge";
 import { WishlistBadge } from "./WishlistBadge";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useAuth, SignUpButton } from "@clerk/nextjs";
+import { useAuth, SignUpButton } from "@/lib/auth";
 import { useParams, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import axios from "axios";

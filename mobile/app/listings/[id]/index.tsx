@@ -13,7 +13,7 @@ import {
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useUser } from '@clerk/clerk-expo';
+import { useUser } from '@/lib/auth-context';
 import { Flag, Heart, MapPin, MessageCircle, Pencil, ShieldCheck, Tag } from 'lucide-react-native';
 import { categoryColors, categoryLabels, palette, radius, spacing, type } from '@/theme';
 import { Screen, Button, AppHeader, Avatar, Pill, Divider } from '@/components/ui';

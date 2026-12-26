@@ -13,7 +13,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useUser } from '@clerk/clerk-expo';
+import { useUser } from '@/lib/auth-context';
 import { ImagePlus, Send, MoreVertical, ChevronLeft } from 'lucide-react-native';
 import { palette, radius, spacing, type } from '@/theme';
 import { AppHeader, Input, Avatar } from '@/components/ui';

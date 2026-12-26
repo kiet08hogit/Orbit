@@ -1,4 +1,4 @@
-import { auth } from "@clerk/nextjs/server";
+import { auth } from "@/lib/auth-server";
 import axios from "axios";
 import { CommunityClient } from "./CommunityClient";
 

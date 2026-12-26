@@ -1,18 +1,14 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
-import { createClerkClient } from '@clerk/backend';
 import { NotificationsService } from '../notifications/notifications.service';
+import { setSupabaseUserBan } from '../../common/auth/supabase-admin';
 
 @Injectable()
 export class AdminService {
-  private clerkClient;
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly notificationsService: NotificationsService,
-  ) {
-    this.clerkClient = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
-  }
+  ) {}
 
   async getStats() {
     const totalUsers = await this.prisma.user.count();
@@ -114,17 +110,7 @@ export class AdminService {
       throw new NotFoundException('User not found');
     }
 
-    // Sync ban status with Clerk to actually prevent logins and revoke sessions
-    try {
-      if (isBanned) {
-        await this.clerkClient.users.banUser(user.clerkUserId);
-      } else {
-        await this.clerkClient.users.unbanUser(user.clerkUserId);
-      }
-    } catch (error) {
-      console.error(`Failed to update ban status in Clerk for user ${user.clerkUserId}:`, error);
-      // Optional: You could throw an error here if you want to prevent DB update when Clerk fails
-    }
+    await setSupabaseUserBan(user.clerkUserId, isBanned);
 
     return this.prisma.user.update({
       where: { id },

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { MessageSquare } from "lucide-react";
-import { useAuth } from "@clerk/nextjs";
+import { useAuth } from "@/lib/auth";
 import { io, Socket } from "socket.io-client";
 import axios from "axios";
 

@@ -2,13 +2,13 @@
 
 The React Native companion to the Orbit campus marketplace web app (`/frontend`).
 Same design language (solid black landing, Cursor black-and-white tokens, JetBrains Mono for data),
-same backend (NestJS at `:3000`), same Clerk auth, same Socket.IO chat.
+same backend (NestJS at `:3000`), same Supabase Auth, same Socket.IO chat.
 
 ## Stack
 
 - **Expo SDK 51** + **Expo Router** (file-based routing)
 - **TypeScript** strict
-- **Clerk Expo** for auth, **Stripe React Native** for protected payments
+- **Supabase Auth** for sign-in, **Stripe React Native** for protected payments
 - **Reanimated** for swipe gestures
 - **Inter** (open-source CursorGothic substitute) + **JetBrains Mono** via `@expo-google-fonts`
 - **Instrument Serif Italic** for landing category panel titles
@@ -20,24 +20,22 @@ same backend (NestJS at `:3000`), same Clerk auth, same Socket.IO chat.
 ```bash
 cd mobile
 npm install
-cp .env.example .env   # set EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY, EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY, and EXPO_PUBLIC_API_URL
+cp .env.example .env   # set EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY, EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY, and EXPO_PUBLIC_API_URL
 
 # Make sure the backend + Redis stack is up — see the root /run-orbit skill.
 npm run ios            # or: npm run android, npm run web
 ```
 
-If `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` is missing, the app falls back to **demo mode**:
-all screens render with mock data and a "Continue to app" stub replaces the Clerk sign-in form.
-This is intentional — you can preview the UI without provisioning Clerk first.
+If `EXPO_PUBLIC_SUPABASE_URL` or `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is missing, the app shows a configuration screen instead of the sign-in form.
 
 ## Project layout
 
 ```
 mobile/
 ├─ app/                 # expo-router file-based routes
-│  ├─ _layout.tsx       # root: fonts, Clerk, status bar, socket bridge
+│  ├─ _layout.tsx       # root: fonts, Supabase Auth, status bar, socket bridge
 │  ├─ index.tsx         # landing — dark catalog, preview, meetup, FAQ
-│  ├─ sign-in.tsx       # Clerk sign-in (or demo continue)
+│  ├─ sign-in.tsx       # Supabase email/password sign-in
 │  ├─ (tabs)/           # bottom tab nav (browse · discover · chat · saved · you)
 │  │  ├─ swipe.tsx      # tinder-style discovery deck (gesture + spring)
 │  │  ├─ chat.tsx       # conversations inbox
@@ -65,7 +63,7 @@ mobile/
 │  ├─ Meteors.tsx       # ambient background motion
 │  └─ ShinyText.tsx     # subtle headline shimmer
 ├─ theme/               # colors, typography, spacing — single source of truth
-├─ lib/                 # api (axios + Clerk Bearer), socket, auth, types, format
+├─ lib/                 # api (axios + Supabase Bearer), socket, auth, types, format
 ├─ hooks/               # useListings, useListing, useConversations, useMessages
 ├─ data/mock.ts         # fallback when backend is offline
 ├─ assets/fonts/        # Instrument Serif Italic
@@ -89,7 +87,7 @@ Defined in `theme/colors.ts`. Dark surfaces, primary, and ring follow `frontend/
 
 ## Backend integration
 
-Set `EXPO_PUBLIC_API_URL` to your NestJS host. The axios client (`lib/api.ts`) attaches a Clerk
+Set `EXPO_PUBLIC_API_URL` to your NestJS host. The axios client (`lib/api.ts`) attaches a Supabase
 Bearer token via the `registerTokenGetter` bridge in `app/_layout.tsx`. The Socket.IO client
 (`lib/socket.ts`) connects with the same token in its `auth` payload and emits `authenticate`
 on connect — matching the web client's handshake.

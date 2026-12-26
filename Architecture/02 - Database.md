@@ -20,7 +20,7 @@ Stores verified student accounts.
 
 Fields:
 - `id` - Primary key
-- `clerk_user_id` - Unique Clerk user identifier
+- `clerk_user_id` - Unique auth subject; stores the Supabase user UUID
 - `email` - Unique UIC email
 - `first_name`
 - `last_name`

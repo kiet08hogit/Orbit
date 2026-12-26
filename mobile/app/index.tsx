@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { useAuth } from '@clerk/clerk-expo';
+import { useAuth } from '@/lib/auth-context';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowRight, Plus, Search } from 'lucide-react-native';
 import { fontFamily, palette, radius, spacing } from '@/theme';

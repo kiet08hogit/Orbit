@@ -1,9 +1,9 @@
-import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { Resend } from 'resend';
 import * as crypto from 'crypto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { sendOrbitEmail } from '../../common/mail/send-orbit-email';
 
 @Injectable()
 export class UsersService {
@@ -12,15 +12,10 @@ export class UsersService {
         private notificationsService: NotificationsService
     ) { }
 
-    // This function finds a user, or creates one if they don't exist yet!
+    // Find the row for this auth subject, or create one. A reused email is refused and is never relinked.
     async syncUser(clerkUserId: string, email: string) {
-        let user = await this.prisma.user.findFirst({
-            where: { 
-                OR: [
-                    { clerkUserId },
-                    { email }
-                ]
-            },
+        let user = await this.prisma.user.findUnique({
+            where: { clerkUserId },
         });
 
         let defaultUniversity = null;
@@ -30,24 +25,39 @@ export class UsersService {
         else if (email.endsWith('.edu')) defaultUniversity = email.split('@')[1];
 
         if (!user) {
-            user = await this.prisma.user.create({
-                data: { clerkUserId, email, university: defaultUniversity },
+            const existingEmail = await this.prisma.user.findUnique({
+                where: { email },
             });
-        } else {
-            let updateData: any = {};
-            if (user.clerkUserId !== clerkUserId) {
-                updateData.clerkUserId = clerkUserId;
+            if (existingEmail) {
+                throw new ConflictException('This email is already associated with an existing Orbit account.');
             }
-            if (!user.university && defaultUniversity) {
-                updateData.university = defaultUniversity;
-            }
-            
-            if (Object.keys(updateData).length > 0) {
-                user = await this.prisma.user.update({
-                    where: { email },
-                    data: updateData,
+            try {
+                user = await this.prisma.user.create({
+                    data: { clerkUserId, email, university: defaultUniversity },
                 });
+            } catch (error: any) {
+                if (error.code === 'P2002') {
+                    user = await this.prisma.user.findUnique({
+                        where: { clerkUserId },
+                    });
+                    if (!user) {
+                        const existingEmail = await this.prisma.user.findUnique({
+                            where: { email },
+                        });
+                        if (existingEmail && existingEmail.clerkUserId !== clerkUserId) {
+                            throw new ConflictException('This email is already associated with an existing Orbit account.');
+                        }
+                        throw error;
+                    }
+                } else {
+                    throw error;
+                }
             }
+        } else if (!user.university && defaultUniversity) {
+            user = await this.prisma.user.update({
+                where: { clerkUserId },
+                data: { university: defaultUniversity },
+            });
         }
 
         return user;
@@ -258,7 +268,6 @@ export class UsersService {
         return this.prisma.user.update({
             where: { id: user.id },
             data: {
-                clerkUserId: `deleted-${user.id}`,
                 email: `deleted-${user.id}@deleted.invalid`,
                 name: 'Deleted user',
                 username: null,
@@ -296,31 +305,22 @@ export class UsersService {
             }
         });
 
-        const from = process.env.RESEND_FROM?.trim();
-        if (!from || from.includes('resend.dev')) {
-            throw new BadRequestException('Verification email must be sent from a verified domain.');
-        }
-
-        const resend = new Resend(process.env.RESEND_API_KEY);
         try {
-            const { error } = await resend.emails.send({
-                from,
+            await sendOrbitEmail({
                 to: email,
                 subject: 'Verify your .edu email for Orbit',
                 html: `
                     <h2>Welcome to Orbit!</h2>
                     <p>Your verification code is: <strong>${code}</strong></p>
                     <p>This code will expire in 15 minutes.</p>
-                `
+                `,
+                text: `Your Orbit verification code is ${code}. This code will expire in 15 minutes.`,
             });
-            if (error) {
-                console.error('[EDU VERIFICATION] Failed to send email via Resend:', error);
-                throw new BadRequestException('Failed to send verification email. Please ensure your email is correct and try again.');
-            }
-            console.log(`[EDU VERIFICATION] Sent email to ${email} successfully.`);
         } catch (error) {
-            if (error instanceof BadRequestException) throw error;
-            console.error('[EDU VERIFICATION] Failed to send email via Resend:', error);
+            const message = error instanceof Error ? error.message : '';
+            if (message.includes('verified domain')) {
+                throw new BadRequestException('Verification email must be sent from a verified domain.');
+            }
             throw new BadRequestException('Failed to send verification email. Please ensure your email is correct and try again.');
         }
         

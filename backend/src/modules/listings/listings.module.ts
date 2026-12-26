@@ -4,9 +4,10 @@ import { ListingsService } from './listings.service';
 import { StorageModule } from '../storage/storage.module';
 import { AiModule } from '../ai/ai.module';
 import { ChatModule } from '../chat/chat.module';
+import { UsersModule } from '../users/users.module';
 
 @Module({
-  imports: [StorageModule, AiModule, ChatModule],
+  imports: [StorageModule, AiModule, ChatModule, UsersModule],
   controllers: [ListingsController],
   providers: [ListingsService]
 })

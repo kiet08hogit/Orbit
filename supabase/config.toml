@@ -1,0 +1,5 @@
+# Orbit uses Supabase Auth directly.
+# Marketplace tables stay on the shared RDS database.
+
+[auth]
+enable_signup = true

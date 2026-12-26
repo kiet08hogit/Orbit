@@ -10,7 +10,7 @@ jobs:
   backend-test:
     runs-on: ubuntu-latest
 
-    # Most unit tests mock Prisma, Stripe, Clerk, S3 and Gemini.
+    # Most unit tests mock Prisma, Stripe, Supabase, S3 and Gemini.
     # Migration, cache, and upload-queue tests need a local Postgres with pgvector and Redis.
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/orbit
@@ -71,7 +71,8 @@ jobs:
   frontend-build:
     runs-on: ubuntu-latest
     env:
-      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci
       NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }}
       NEXT_PUBLIC_MAPBOX_TOKEN: ${{ secrets.NEXT_PUBLIC_MAPBOX_TOKEN }}
     defaults:

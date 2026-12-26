@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/select";
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
-import { useAuth } from "@clerk/nextjs";
+import { useAuth } from "@/lib/auth";
 import axios from "axios";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
@@ -19,6 +19,7 @@ export default function SettingsPage() {
   const { getToken, userId, isLoaded, isSignedIn } = useAuth();
   const [settings, setSettings] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -33,9 +34,16 @@ export default function SettingsPage() {
           headers: { Authorization: `Bearer ${token}` },
         });
         setSettings(res.data);
-      } catch (err) {
+        setLoadError(null);
+      } catch (err: any) {
         console.error(err);
-        toast.error("Failed to load settings");
+        const message = err.response?.data?.message;
+        const conflict =
+          err.response?.status === 409 && typeof message === "string"
+            ? message
+            : null;
+        setLoadError(conflict);
+        toast.error(conflict || "Failed to load settings");
       } finally {
         setLoading(false);
       }
@@ -93,7 +101,7 @@ export default function SettingsPage() {
           Failed to load settings
         </h1>
         <p className="text-sm text-muted-foreground text-center max-w-sm">
-          Your preferences could not be loaded. Refresh the page to try again.
+          {loadError || "Your preferences could not be loaded. Refresh the page to try again."}
         </p>
       </div>
     );

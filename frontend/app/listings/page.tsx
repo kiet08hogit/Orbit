@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, useEffect, type ReactNode } from "react";
-import { useAuth } from "@clerk/nextjs";
+import { useAuth } from "@/lib/auth";
 import { Check, Filter, Loader2, Tag, BadgeCheck } from "lucide-react";
 import axios from "axios";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import {
@@ -151,7 +152,12 @@ export default function ListingsGridPage() {
               headers,
             });
             setUserProfile(userRes.data);
-          } catch (e) {}
+          } catch (e: any) {
+            if (e.response?.status === 409) {
+              const message = e.response?.data?.message;
+              toast.error(typeof message === "string" ? message : "This email is already associated with an existing Orbit account.");
+            }
+          }
         }
 
         const params = new URLSearchParams();

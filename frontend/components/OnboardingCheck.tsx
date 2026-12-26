@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useAuth } from '@clerk/nextjs';
+import { useAuth } from '@/lib/auth';
 import { usePathname, useRouter } from 'next/navigation';
 import axios from 'axios';
+import { toast } from 'sonner';
 
 export function OnboardingCheck() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
@@ -13,9 +14,6 @@ export function OnboardingCheck() {
   useEffect(() => {
     // If not signed in or still loading, do nothing
     if (!isLoaded || !isSignedIn) return;
-
-    // Do not redirect if we are already on the onboarding page
-    if (pathname === '/onboarding') return;
 
     const checkOnboarding = async () => {
       try {
@@ -30,10 +28,15 @@ export function OnboardingCheck() {
 
         const dbUser = res.data;
         // If the user exists but hasn't completed onboarding, redirect
-        if (dbUser && dbUser.onboardingComplete === false) {
+        if (pathname !== '/onboarding' && dbUser && dbUser.onboardingComplete === false) {
           router.push('/onboarding');
         }
-      } catch (e) {
+      } catch (e: any) {
+        if (e.response?.status === 409) {
+          const message = e.response?.data?.message;
+          toast.error(typeof message === 'string' ? message : 'This email is already associated with an existing Orbit account.');
+          return;
+        }
         console.error("Failed to check onboarding status", e);
       }
     };

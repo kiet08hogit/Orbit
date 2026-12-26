@@ -23,8 +23,8 @@ Postgres is **not** local — `backend/.env` points `DATABASE_URL` at the team's
 
 Both must exist before you launch. They are gitignored; copy from a teammate.
 
-- `backend/.env` — `DATABASE_URL`, `REDIS_HOST=localhost`, `REDIS_PORT=6379`, Clerk (`CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SECRET`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`), AWS (`AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_BUCKET_NAME`), Stripe (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`), `GEMINI_API_KEY`, `NODE_TLS_REJECT_UNAUTHORIZED`.
-- `frontend/.env` — `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `NEXT_PUBLIC_MAPBOX_TOKEN`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`.
+- `backend/.env` — `DATABASE_URL`, `REDIS_HOST=localhost`, `REDIS_PORT=6379`, Supabase (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SUPABASE_WEBHOOK_SECRET`), AWS (`AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_BUCKET_NAME`), Stripe (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`), `GEMINI_API_KEY`, `NODE_TLS_REJECT_UNAUTHORIZED`.
+- `frontend/.env` — `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_MAPBOX_TOKEN`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`.
 
 `backend/.env.example` is empty (0 bytes) — don't trust it as a template.
 
@@ -87,7 +87,7 @@ Frontend's `next dev` will auto-pick another port if 3001 is taken — pin it wi
 - **`npm install` in `backend/` fails without `--legacy-peer-deps`.** `nestjs-throttler-storage-redis@0.5.1` declares a peer of `@nestjs/common@^7-10`, but the project is on `@nestjs/common@11`. ERESOLVE. The project has no `.npmrc`, so the flag has to be passed on the command line. Frontend installs cleanly.
 - **`npx prisma generate` fails the first time with `Cannot find module 'dotenv/config'`** if you ran it before `npm install` (it falls back to `npx prisma@7.8.0` which doesn't have the project's deps). Always install first, then `npx prisma generate` — it'll pick up the local Prisma and load `prisma.config.ts`.
 - **Frontend default port (3000) collides with the backend.** Always start the frontend with `PORT=3001`. Without it, Next.js silently picks 3002+ and `smoke.sh` misses it.
-- **`.env` contains real RDS + Clerk + Stripe + AWS credentials.** All `.env` files are gitignored (backend's `.gitignore:.env*`, frontend's `.gitignore:.env*`), but be careful not to `cat` them in shared sessions — the RDS password is in plaintext in `DATABASE_URL`.
+- **`.env` contains real RDS + Supabase + Stripe + AWS credentials.** All `.env` files are gitignored (backend's `.gitignore:.env*`, frontend's `.gitignore:.env*`), but be careful not to `cat` them in shared sessions — the RDS password is in plaintext in `DATABASE_URL`.
 - **Do not run `prisma db push` or `prisma migrate` against the shared database.** `DATABASE_URL` points at a shared Amazon RDS cluster used by the team. The README's local `migrate deploy` is only for a throwaway local Postgres; `prisma generate` is all that's needed for this shared-RDS run path.
 
 ## Troubleshooting

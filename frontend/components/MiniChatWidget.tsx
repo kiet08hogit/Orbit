@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import axios from "axios";
-import { useAuth } from "@clerk/nextjs";
+import { useAuth } from "@/lib/auth";
 import { io, Socket } from "socket.io-client";
 import { toast } from "sonner";
 import { usePathname } from "next/navigation";

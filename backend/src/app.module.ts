@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { PrismaModule } from './database/prisma.module';
 import { HealthModule } from './modules/health/health.module';
 import { UsersModule } from './modules/users/users.module';
+import { AuthModule } from './modules/auth/auth.module';
 import { ListingsModule } from './modules/listings/listings.module';
 import { WebhooksModule } from './modules/webhooks/webhooks.module';
 import { ChatModule } from './modules/chat/chat.module';
@@ -50,6 +51,7 @@ export function redisCacheOptions(configService: ConfigService) {
         PrismaModule,
         HealthModule,
         UsersModule,
+        AuthModule,
         ListingsModule,
         WebhooksModule,
         ChatModule,

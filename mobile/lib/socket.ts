@@ -9,7 +9,7 @@ const baseURL =
 let socket: Socket | null = null;
 
 /**
- * Connect (or reconnect) with a Clerk session JWT.
+ * Connect (or reconnect) with a Supabase session JWT.
  * Mirrors the web client: token goes in handshake auth,
  * then `authenticate` joins the user's room.
  */
