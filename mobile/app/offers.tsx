@@ -21,6 +21,17 @@ const EMPTY: Record<TabKey, { title: string; body: string }> = {
   meetups: { title: 'No meetups yet', body: 'A meetup appears here once an item is reserved.' },
 };
 
+function counterpartyLabel(tab: TabKey, item: Transaction, myOffers: Transaction[]): string {
+  if (tab === 'received') {
+    return `From ${item.buyer?.name ?? item.buyer?.username ?? 'a buyer'}`;
+  }
+  const buying = tab === 'sent' || myOffers.some((row) => row.id === item.id);
+  if (buying) {
+    return `From ${item.seller?.name ?? item.seller?.username ?? 'the seller'}`;
+  }
+  return `To ${item.buyer?.name ?? item.buyer?.username ?? 'the buyer'}`;
+}
+
 export default function OffersScreen() {
   const [tab, setTab] = useState<TabKey>('sent');
   const [data, setData] = useState<{
@@ -73,11 +84,7 @@ export default function OffersScreen() {
           renderItem={({ item }) => (
             <TransactionRow
               transaction={item}
-              counterpartyLabel={
-                tab === 'received'
-                  ? `To ${item.buyer?.name ?? item.buyer?.username ?? 'a buyer'}`
-                  : `From ${item.seller?.name ?? item.seller?.username ?? 'the seller'}`
-              }
+              counterpartyLabel={counterpartyLabel(tab, item, data?.my_offers ?? [])}
             />
           )}
         />
