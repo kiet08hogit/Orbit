@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Alert, FlatList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useUser } from '@/lib/auth-context';
@@ -25,30 +25,44 @@ export default function PublicProfile() {
   const [missing, setMissing] = useState(false);
   const [following, setFollowing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const loadGen = useRef(0);
+  const idRef = useRef(id);
+  idRef.current = id;
 
   const load = useCallback(() => {
     if (!id) return;
+    const gen = ++loadGen.current;
+    const requestedId = id;
+    const current = () => gen === loadGen.current && requestedId === idRef.current;
     setReviewsFailed(false);
     usersApi
       .get(id)
       .then((u) => {
+        if (!current()) return;
         setProfile(u);
         setFollowing(!!u.isFollowing);
         if (u.id) {
           reviewsApi
             .forUser(u.id)
             .then((next) => {
+              if (!current()) return;
               setReviews(next);
               setReviewsFailed(false);
             })
-            .catch(() => setReviewsFailed(true));
+            .catch(() => {
+              if (!current()) return;
+              setReviewsFailed(true);
+            });
         }
       })
       .catch((e) => {
+        if (!current()) return;
         setProfile(null);
         setMissing(e?.response?.status === 404);
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (current()) setLoading(false);
+      });
   }, [id]);
 
   useFocusEffect(load);

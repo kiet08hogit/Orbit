@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useAuth } from '@/lib/auth-context';
 import { listingsApi } from '@/lib/api';
@@ -8,8 +8,10 @@ export function useSavedListings(): { ids: Set<string>; failed: boolean; reload:
   const { isSignedIn } = useAuth();
   const [ids, setIds] = useState<Set<string>>(() => new Set());
   const [failed, setFailed] = useState(false);
+  const loadGen = useRef(0);
 
   const reload = useCallback(() => {
+    const gen = ++loadGen.current;
     if (!isSignedIn) {
       setIds(new Set());
       setFailed(false);
@@ -18,10 +20,12 @@ export function useSavedListings(): { ids: Set<string>; failed: boolean; reload:
     listingsApi
       .wishlist()
       .then((items) => {
+        if (gen !== loadGen.current) return;
         setIds(new Set(items.map((l) => l.id)));
         setFailed(false);
       })
       .catch(() => {
+        if (gen !== loadGen.current) return;
         setFailed(true);
       });
   }, [isSignedIn]);

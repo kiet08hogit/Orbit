@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
@@ -43,24 +43,33 @@ export default function ProfileTab() {
   const [eduCode, setEduCode] = useState('');
   const [eduSent, setEduSent] = useState(false);
   const [eduBusy, setEduBusy] = useState(false);
+  const loadGen = useRef(0);
 
   const load = useCallback(() => {
+    const gen = ++loadGen.current;
+    const current = () => gen === loadGen.current;
     usersApi
       .me()
       .then((user) => {
+        if (!current()) return;
         setMe(user);
         setFailed(false);
         if (user.id) {
           reviewsApi
             .forUser(user.id)
             .then((next) => {
+              if (!current()) return;
               setReviews(next);
               setReviewsFailed(false);
             })
-            .catch(() => setReviewsFailed(true));
+            .catch(() => {
+              if (!current()) return;
+              setReviewsFailed(true);
+            });
         }
       })
       .catch((e: any) => {
+        if (!current()) return;
         setFailed(true);
         if (e?.response?.status === 409) {
           const message = e.response?.data?.message;
@@ -73,13 +82,20 @@ export default function ProfileTab() {
     listingsApi
       .myListings()
       .then((items) => {
+        if (!current()) return;
         setMyListings(items);
         setListingsFailed(false);
       })
-      .catch(() => setListingsFailed(true));
+      .catch(() => {
+        if (!current()) return;
+        setListingsFailed(true);
+      });
     paymentsApi
       .connectStatus()
-      .then((s) => setStripeLinked(s.linked))
+      .then((s) => {
+        if (!current()) return;
+        setStripeLinked(s.linked);
+      })
       .catch(() => {});
   }, []);
 

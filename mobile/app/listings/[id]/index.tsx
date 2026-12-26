@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   Alert,
   Platform,
@@ -27,8 +27,11 @@ import { ImageViewerModal } from '@/components/ImageViewerModal';
 export default function ListingDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { user } = useUser();
+  const { user, isLoaded } = useUser();
   const { width } = useWindowDimensions();
+  const loadGen = useRef(0);
+  const idRef = useRef(id);
+  idRef.current = id;
 
   const [data, setData] = useState<Listing | null>(null);
   const [loading, setLoading] = useState(true);
@@ -43,19 +46,25 @@ export default function ListingDetail() {
   const [enlargedImage, setEnlargedImage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!id) return;
+    if (!id || !isLoaded) return;
+    const gen = ++loadGen.current;
+    const requestedId = id;
+    const current = () => gen === loadGen.current && requestedId === idRef.current;
     try {
       const listing = await listingsApi.get(id);
+      if (!current()) return;
       setData(listing);
       listingsApi.view(id).catch(() => {});
       if (user) {
         listingsApi
           .wishlist()
           .then((items) => {
-            setSaved(items.some((l) => l.id === id));
+            if (!current()) return;
+            setSaved(items.some((l) => l.id === requestedId));
             setSavedFailed(false);
           })
           .catch(() => {
+            if (!current()) return;
             setSavedFailed(true);
           });
       } else {
@@ -70,14 +79,17 @@ export default function ListingDetail() {
         offersApi
           .mySentOffers()
           .then((offers) => {
-             const offer = offers.find(o => o.listingId === id && o.status !== 'CANCELLED');
+             if (!current()) return;
+             const offer = offers.find(o => o.listingId === requestedId && o.status !== 'CANCELLED');
              setExistingOffer(offer || null);
              setOffersFailed(false);
           })
           .catch(() => {
+            if (!current()) return;
             setOffersFailed(true);
           })
           .finally(() => {
+            if (!current()) return;
             setOffersSettled(true);
           });
       } else {
@@ -86,12 +98,13 @@ export default function ListingDetail() {
         setOffersSettled(true);
       }
     } catch (e: any) {
+      if (!current()) return;
       setData(null);
       setMissing(e?.response?.status === 404);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [id, user]);
+  }, [id, user, isLoaded]);
 
   useFocusEffect(
     useCallback(() => {
@@ -99,11 +112,11 @@ export default function ListingDetail() {
     }, [load]),
   );
 
-  if (loading || !data) {
+  if (!isLoaded || loading || !data) {
     return (
       <Screen padded={false}>
         <AppHeader back borderless />
-        {loading ? (
+        {!isLoaded || loading ? (
           <View accessibilityLabel="Loading listing">
             <Skeleton style={{ width, height: width, borderRadius: 0 }} />
             <View style={{ padding: spacing.base, gap: spacing.sm }}>
