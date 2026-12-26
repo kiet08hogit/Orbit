@@ -77,6 +77,125 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         };
     }
 
+    private connectedAccountRequest(stripeAccountId?: string | null) {
+        return stripeAccountId ? { stripeAccount: stripeAccountId } : undefined;
+    }
+
+    private isMissingConnectedPaymentIntent(error: any) {
+        const message = String(error?.message ?? '');
+        return error?.code === 'resource_missing' || message.includes('No such payment_intent');
+    }
+
+    private accountPaysOwnStripeFees(account: any) {
+        const payer = account?.controller?.fees?.payer;
+        return payer === 'account';
+    }
+
+    private accountCanTakeDirectCharges(account: any) {
+        return Boolean(
+            account?.details_submitted
+            && account?.charges_enabled
+            && account?.payouts_enabled
+            && account?.capabilities?.card_payments === 'active'
+            && this.accountPaysOwnStripeFees(account),
+        );
+    }
+
+    private async sellerAccountIdForTransaction(transaction: {
+        id?: string;
+        sellerId?: string;
+        listingId?: string;
+        seller?: { stripeAccountId?: string | null } | null;
+    }) {
+        if (transaction.seller?.stripeAccountId) return transaction.seller.stripeAccountId;
+        if (transaction.sellerId) {
+            const seller = await this.prisma.user.findUnique({
+                where: { id: transaction.sellerId },
+                select: { stripeAccountId: true },
+            });
+            if (seller?.stripeAccountId) return seller.stripeAccountId;
+        }
+        if (transaction.listingId) {
+            const listing = await this.prisma.listing.findUnique({
+                where: { id: transaction.listingId },
+                include: { seller: true },
+            });
+            if (listing?.seller?.stripeAccountId) return listing.seller.stripeAccountId;
+        }
+        if (transaction.id && !transaction.sellerId && !transaction.listingId) {
+            const current = await this.prisma.transaction.findUnique({
+                where: { id: transaction.id },
+                include: { seller: true, listing: { include: { seller: true } } },
+            });
+            return current?.seller?.stripeAccountId ?? current?.listing?.seller?.stripeAccountId ?? null;
+        }
+        return null;
+    }
+
+    private async sellerAccountIdForListing(listingId: string) {
+        const listing = await this.prisma.listing.findUnique({
+            where: { id: listingId },
+            include: { seller: true },
+        });
+        return listing?.seller?.stripeAccountId ?? null;
+    }
+
+    private async retrievePaymentIntentOnAccount(
+        paymentIntentId: string,
+        stripeAccountId?: string | null,
+        params?: Record<string, unknown>,
+    ) {
+        const request = this.connectedAccountRequest(stripeAccountId);
+        try {
+            return request
+                ? await this.stripe.paymentIntents.retrieve(paymentIntentId, params ?? {}, request)
+                : params
+                    ? await this.stripe.paymentIntents.retrieve(paymentIntentId, params)
+                    : await this.stripe.paymentIntents.retrieve(paymentIntentId);
+        } catch (error) {
+            if (!request || !this.isMissingConnectedPaymentIntent(error)) throw error;
+            return params
+                ? await this.stripe.paymentIntents.retrieve(paymentIntentId, params)
+                : await this.stripe.paymentIntents.retrieve(paymentIntentId);
+        }
+    }
+
+    private async capturePaymentIntentOnAccount(paymentIntentId: string, stripeAccountId?: string | null) {
+        const request = this.connectedAccountRequest(stripeAccountId);
+        try {
+            return request
+                ? await this.stripe.paymentIntents.capture(paymentIntentId, {}, request)
+                : await this.stripe.paymentIntents.capture(paymentIntentId);
+        } catch (error) {
+            if (!request || !this.isMissingConnectedPaymentIntent(error)) throw error;
+            return await this.stripe.paymentIntents.capture(paymentIntentId);
+        }
+    }
+
+    private async cancelPaymentIntentOnAccount(paymentIntentId: string, stripeAccountId?: string | null) {
+        const request = this.connectedAccountRequest(stripeAccountId);
+        try {
+            return request
+                ? await this.stripe.paymentIntents.cancel(paymentIntentId, {}, request)
+                : await this.stripe.paymentIntents.cancel(paymentIntentId);
+        } catch (error) {
+            if (!request || !this.isMissingConnectedPaymentIntent(error)) throw error;
+            return await this.stripe.paymentIntents.cancel(paymentIntentId);
+        }
+    }
+
+    private async refundPaymentIntentOnAccount(paymentIntentId: string, stripeAccountId?: string | null) {
+        const request = this.connectedAccountRequest(stripeAccountId);
+        try {
+            return request
+                ? await this.stripe.refunds.create({ payment_intent: paymentIntentId }, request)
+                : await this.stripe.refunds.create({ payment_intent: paymentIntentId });
+        } catch (error) {
+            if (!request || !this.isMissingConnectedPaymentIntent(error)) throw error;
+            return await this.stripe.refunds.create({ payment_intent: paymentIntentId });
+        }
+    }
+
     async createStripeConnectAccount(clerkUserId: string, client?: string) {
         const user = await this.prisma.user.findUnique({
             where: { clerkUserId },
@@ -86,20 +205,43 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
         let accountId = user.stripeAccountId;
 
+        if (accountId) {
+            const existing = await this.stripe.accounts.retrieve(accountId);
+            if (!this.accountPaysOwnStripeFees(existing)) {
+                accountId = null;
+            }
+        }
+
         if (!accountId) {
-            const account = await this.stripe.accounts.create({
-                type: 'express',
-                email: user.email,
-                capabilities: {
-                    transfers: { requested: true },
+            const account = await this.stripe.v2.core.accounts.create({
+                contact_email: user.email,
+                display_name: user.name || user.email,
+                dashboard: 'full',
+                identity: {
+                    country: 'us',
                 },
+                configuration: {
+                    merchant: {
+                        capabilities: {
+                            card_payments: { requested: true },
+                        },
+                    },
+                },
+                defaults: {
+                    currency: 'usd',
+                    responsibilities: {
+                        fees_collector: 'stripe',
+                        losses_collector: 'stripe',
+                    },
+                },
+                include: ['configuration.merchant', 'defaults'],
             });
 
             accountId = account.id;
 
             await this.prisma.user.update({
                 where: { id: user.id },
-                data: { stripeAccountId: accountId },
+                data: { stripeAccountId: accountId, stripeAccountLinked: false },
             });
         }
 
@@ -123,7 +265,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
         const account = await this.stripe.accounts.retrieve(user.stripeAccountId);
 
-        if (account.details_submitted && account.payouts_enabled) {
+        if (this.accountCanTakeDirectCharges(account)) {
             if (!user.stripeAccountLinked) {
                 await this.prisma.user.update({
                     where: { id: user.id },
@@ -131,6 +273,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 });
             }
             return { linked: true };
+        }
+
+        if (user.stripeAccountLinked) {
+            await this.prisma.user.update({
+                where: { id: user.id },
+                data: { stripeAccountLinked: false },
+            });
         }
 
         return { linked: false };
@@ -347,6 +496,9 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         paymentStatus: string;
         stripeReleasedAt?: Date | null;
         orderStatus?: string;
+        sellerId?: string;
+        listingId?: string;
+        seller?: { stripeAccountId?: string | null } | null;
     }) {
         if (!transaction.stripePaymentIntentId) {
             return { released: false };
@@ -355,9 +507,10 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             return { released: true, refunded: transaction.orderStatus === 'REFUNDED' };
         }
 
+        const stripeAccountId = await this.sellerAccountIdForTransaction(transaction);
         let intent: any;
         try {
-            intent = await this.stripe.paymentIntents.retrieve(transaction.stripePaymentIntentId, {
+            intent = await this.retrievePaymentIntentOnAccount(transaction.stripePaymentIntentId, stripeAccountId, {
                 expand: ['latest_charge'],
             });
         } catch (error: any) {
@@ -371,7 +524,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                     return { released: false };
                 }
                 if (!this.intentIsFullyRefunded(intent)) {
-                    await this.stripe.refunds.create({ payment_intent: transaction.stripePaymentIntentId });
+                    await this.refundPaymentIntentOnAccount(transaction.stripePaymentIntentId, stripeAccountId);
                 }
                 await this.clearHeldPaymentStatus(transaction.id);
                 await this.markStripeReleased(transaction.id);
@@ -379,7 +532,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             }
 
             if (intent.status !== 'canceled') {
-                const latest = await this.stripe.paymentIntents.retrieve(transaction.stripePaymentIntentId, {
+                const latest = await this.retrievePaymentIntentOnAccount(transaction.stripePaymentIntentId, stripeAccountId, {
                     expand: ['latest_charge'],
                 });
                 if (this.intentIsAuthorized(latest.status) && await this.checkoutStillOwnsAuthorizedHold(transaction.id)) {
@@ -387,14 +540,14 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 }
                 if (latest.status === 'succeeded') {
                     if (!this.intentIsFullyRefunded(latest)) {
-                        await this.stripe.refunds.create({ payment_intent: transaction.stripePaymentIntentId });
+                        await this.refundPaymentIntentOnAccount(transaction.stripePaymentIntentId, stripeAccountId);
                     }
                     await this.clearHeldPaymentStatus(transaction.id);
                     await this.markStripeReleased(transaction.id);
                     return { released: true, refunded: true };
                 }
                 if (latest.status !== 'canceled') {
-                    await this.stripe.paymentIntents.cancel(transaction.stripePaymentIntentId);
+                    await this.cancelPaymentIntentOnAccount(transaction.stripePaymentIntentId, stripeAccountId);
                 }
             }
             await this.clearHeldPaymentStatus(transaction.id);
@@ -402,7 +555,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             return { released: true, refunded: false };
         } catch (error: any) {
             try {
-                const latest = await this.stripe.paymentIntents.retrieve(transaction.stripePaymentIntentId, {
+                const latest = await this.retrievePaymentIntentOnAccount(transaction.stripePaymentIntentId, stripeAccountId, {
                     expand: ['latest_charge'],
                 });
                 if (latest.status === 'succeeded' && this.intentIsFullyRefunded(latest)) {
@@ -485,6 +638,11 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         }
 
         if (!listing.seller.stripeAccountLinked || !listing.seller.stripeAccountId) {
+            throw new BadRequestException('Seller has not connected their bank account yet');
+        }
+
+        const sellerAccount = await this.stripe.accounts.retrieve(listing.seller.stripeAccountId);
+        if (!this.accountCanTakeDirectCharges(sellerAccount)) {
             throw new BadRequestException('Seller has not connected their bank account yet');
         }
 
@@ -594,12 +752,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             throw error;
         }
 
+        const stripeAccountId = await this.sellerAccountIdForTransaction(transaction);
         let captured: any;
         try {
-            captured = await this.stripe.paymentIntents.capture(transaction.stripePaymentIntentId);
+            captured = await this.capturePaymentIntentOnAccount(transaction.stripePaymentIntentId, stripeAccountId);
         } catch (error: any) {
             console.error(`Stripe capture failed for transaction ${transaction.id}: ${error.message}`);
-            const intent = await this.retrievePaymentIntent(transaction.stripePaymentIntentId);
+            const intent = await this.retrievePaymentIntent(transaction.stripePaymentIntentId, stripeAccountId);
             if (intent?.status === 'succeeded') {
                 captured = intent;
             } else if (!intent) {
@@ -623,14 +782,15 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
         await this.markListingSold(transaction.listingId, transaction.stripePaymentIntentId, transaction.id);
 
-        const intent = await this.retrievePaymentIntent(transaction.stripePaymentIntentId);
+        const stripeAccountId = await this.sellerAccountIdForTransaction(transaction);
+        const intent = await this.retrievePaymentIntent(transaction.stripePaymentIntentId, stripeAccountId);
         if (!intent) {
             throw new BadGatewayException('Could not capture the payment. Please try again.');
         }
 
         let captured = intent;
         if (intent.status === 'requires_capture') {
-            captured = await this.captureHeldPaymentIntent(transaction.id, transaction.listingId, transaction.stripePaymentIntentId);
+            captured = await this.captureHeldPaymentIntent(transaction.id, transaction.listingId, transaction.stripePaymentIntentId, stripeAccountId);
         } else if (intent.status !== 'succeeded') {
             await this.rollbackUncapturedClaim(transaction.id, transaction.listingId);
             throw new BadRequestException('Payment is not currently held');
@@ -661,9 +821,9 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         if (restored.count === 1) await this.clearListingCache();
     }
 
-    private async retrievePaymentIntent(paymentIntentId: string) {
+    private async retrievePaymentIntent(paymentIntentId: string, stripeAccountId?: string | null) {
         try {
-            return await this.stripe.paymentIntents.retrieve(paymentIntentId);
+            return await this.retrievePaymentIntentOnAccount(paymentIntentId, stripeAccountId);
         } catch (error: any) {
             console.error(`Could not load PaymentIntent ${paymentIntentId}: ${error.message}`);
             return null;
@@ -674,12 +834,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         return status === 'succeeded' || status === 'requires_capture';
     }
 
-    private async captureHeldPaymentIntent(transactionId: string, listingId: string, paymentIntentId: string) {
+    private async captureHeldPaymentIntent(transactionId: string, listingId: string, paymentIntentId: string, stripeAccountId?: string | null) {
         try {
-            return await this.stripe.paymentIntents.capture(paymentIntentId);
+            return await this.capturePaymentIntentOnAccount(paymentIntentId, stripeAccountId);
         } catch (error: any) {
             console.error(`Stripe capture failed for transaction ${transactionId}: ${error.message}`);
-            const intent = await this.retrievePaymentIntent(paymentIntentId);
+            const intent = await this.retrievePaymentIntent(paymentIntentId, stripeAccountId);
             if (intent?.status === 'succeeded') {
                 return intent;
             }
@@ -796,7 +956,10 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         });
         if (!checkout?.stripePaymentIntentId || checkout.stripeReleasedAt) return false;
 
-        const intent = await this.retrievePaymentIntent(checkout.stripePaymentIntentId);
+        const intent = await this.retrievePaymentIntent(
+            checkout.stripePaymentIntentId,
+            await this.sellerAccountIdForTransaction(checkout),
+        );
         return this.intentStillHoldsListing(intent);
     }
 
@@ -959,10 +1122,11 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         return orderStatus === 'PAID_PENDING_MEETUP' || orderStatus === 'MEETING_STARTED';
     }
 
-    private checkoutPaymentResponse(intent: { client_secret?: string | null; id: string }) {
+    private checkoutPaymentResponse(intent: { client_secret?: string | null; id: string }, stripeAccountId?: string | null) {
         return {
             clientSecret: intent.client_secret,
             paymentIntentId: intent.id,
+            stripeAccountId: stripeAccountId ?? null,
         };
     }
 
@@ -984,10 +1148,11 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                     where: { id: open.id },
                 });
                 if (current && this.checkoutAuthorizationInProgress(current.orderStatus) && current.stripePaymentIntentId) {
-                    const intent = await this.stripe.paymentIntents.retrieve(current.stripePaymentIntentId);
+                    const stripeAccountId = await this.sellerAccountIdForTransaction(current);
+                    const intent = await this.retrievePaymentIntentOnAccount(current.stripePaymentIntentId, stripeAccountId);
                     const completed = await this.completeAuthorizedCheckout(current);
                     if (completed === 'reserved') {
-                        return this.checkoutPaymentResponse(intent);
+                        return this.checkoutPaymentResponse(intent, stripeAccountId);
                     }
                     if (completed === 'late' || completed === 'lost') {
                         const raced = await this.prisma.transaction.findUnique({
@@ -1016,7 +1181,10 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                             where: { id: open.id },
                         });
                         if (current?.orderStatus === 'PENDING_PAYMENT' && current.stripePaymentIntentId) {
-                            const intent = await this.retrievePaymentIntent(current.stripePaymentIntentId);
+                            const intent = await this.retrievePaymentIntent(
+                                current.stripePaymentIntentId,
+                                await this.sellerAccountIdForTransaction(current),
+                            );
                             if (intent?.status === 'processing') {
                                 throw new BadRequestException('Payment is still processing');
                             }
@@ -1030,11 +1198,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 }
             }
 
-            const intent = await this.stripe.paymentIntents.retrieve(open.stripePaymentIntentId);
+            const stripeAccountId = await this.sellerAccountIdForTransaction(open);
+            const intent = await this.retrievePaymentIntentOnAccount(open.stripePaymentIntentId, stripeAccountId);
             if (this.intentIsAuthorized(intent.status)) {
                 const completed = await this.completeAuthorizedCheckout(open);
                 if (completed === 'reserved') {
-                    return this.checkoutPaymentResponse(intent);
+                    return this.checkoutPaymentResponse(intent, stripeAccountId);
                 }
                 if (completed === 'late' || completed === 'lost') {
                     const current = await this.prisma.transaction.findUnique({
@@ -1060,7 +1229,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                 return null;
             }
 
-            return this.checkoutPaymentResponse(intent);
+            return this.checkoutPaymentResponse(intent, stripeAccountId);
         }
 
         const paid = await this.prisma.transaction.findFirst({
@@ -1074,7 +1243,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         });
         if (!paid?.stripePaymentIntentId) return null;
 
-        const intent = await this.stripe.paymentIntents.retrieve(paid.stripePaymentIntentId);
+        const stripeAccountId = await this.sellerAccountIdForTransaction(paid);
+        const intent = await this.retrievePaymentIntentOnAccount(paid.stripePaymentIntentId, stripeAccountId);
         if (!this.intentIsAuthorized(intent.status)) return null;
 
         const completed = await this.completeAuthorizedCheckout(paid);
@@ -1087,7 +1257,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             }
         }
         if (completed !== 'reserved') return null;
-        return this.checkoutPaymentResponse(intent);
+        return this.checkoutPaymentResponse(intent, stripeAccountId);
     }
 
     private async reservationEscrowMessageExists(transaction: {
@@ -1269,7 +1439,10 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
         if (current.orderStatus === 'PENDING_PAYMENT') {
             if (current.stripePaymentIntentId) {
-                const intent = await this.retrievePaymentIntent(current.stripePaymentIntentId);
+                const intent = await this.retrievePaymentIntent(
+                    current.stripePaymentIntentId,
+                    await this.sellerAccountIdForTransaction(current),
+                );
                 if (!intent) {
                     if (requireStripeState) {
                         throw new BadGatewayException('Could not reach Stripe to release the payment.');
@@ -1318,7 +1491,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         }) ?? current;
 
         if (claimedCheckout.stripePaymentIntentId && !claimedCheckout.stripeReleasedAt) {
-            const intent = await this.retrievePaymentIntent(claimedCheckout.stripePaymentIntentId);
+            const stripeAccountId = await this.sellerAccountIdForTransaction(claimedCheckout);
+            const intent = await this.retrievePaymentIntent(claimedCheckout.stripePaymentIntentId, stripeAccountId);
             if (!intent) {
                 if (requireStripeState) {
                     throw new BadGatewayException('Could not reach Stripe to release the payment.');
@@ -1335,7 +1509,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             } else {
                 const released = await this.releaseStripePayment(claimedCheckout);
                 if (!released.released) {
-                    const latest = await this.retrievePaymentIntent(claimedCheckout.stripePaymentIntentId);
+                    const latest = await this.retrievePaymentIntent(claimedCheckout.stripePaymentIntentId, stripeAccountId);
                     if (latest && this.intentIsAuthorized(latest.status)) {
                         const current = await this.prisma.transaction.findUnique({
                             where: { id: claimedCheckout.id },
@@ -1368,21 +1542,27 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         if (checkout.orderStatus !== 'PENDING_PAYMENT') {
             throw new BadRequestException('Checkout is no longer open');
         }
+        const stripeAccountId = listing.seller?.stripeAccountId ?? await this.sellerAccountIdForTransaction(checkout);
         if (checkout.stripePaymentIntentId) {
-            const intent = await this.stripe.paymentIntents.retrieve(checkout.stripePaymentIntentId);
+            const intent = await this.retrievePaymentIntentOnAccount(checkout.stripePaymentIntentId, stripeAccountId);
             if (this.intentIsAuthorized(intent.status)) {
                 const completed = await this.completeAuthorizedCheckout(checkout);
                 if (completed === 'reserved') {
-                    return this.checkoutPaymentResponse(intent);
+                    return this.checkoutPaymentResponse(intent, stripeAccountId);
                 }
                 throw new BadRequestException('Checkout is no longer open');
             }
             if (!intent.client_secret) {
                 throw new BadRequestException('Checkout is no longer open');
             }
-            return this.checkoutPaymentResponse(intent);
+            return this.checkoutPaymentResponse(intent, stripeAccountId);
         }
         if (!listing.seller?.stripeAccountLinked || !listing.seller.stripeAccountId) {
+            throw new BadRequestException('Seller has not connected their bank account yet');
+        }
+
+        const sellerAccount = await this.stripe.accounts.retrieve(listing.seller.stripeAccountId);
+        if (!this.accountCanTakeDirectCharges(sellerAccount)) {
             throw new BadRequestException('Seller has not connected their bank account yet');
         }
 
@@ -1390,15 +1570,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             amount: checkout.amount,
             currency: 'usd',
             capture_method: 'manual',
-            transfer_data: {
-                destination: listing.seller.stripeAccountId,
-            },
             metadata: {
                 listingId: listing.id,
                 buyerId: checkout.buyerId,
                 sellerId: listing.sellerId,
             },
-        });
+        }, { stripeAccount: listing.seller.stripeAccountId });
 
         let attachedCount = 0;
         let attachError: unknown = null;
@@ -1415,7 +1592,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             attachError = error;
         }
         if (attachedCount === 1) {
-            return this.checkoutPaymentResponse(paymentIntent);
+            return this.checkoutPaymentResponse(paymentIntent, listing.seller.stripeAccountId);
         }
 
         let current: { orderStatus: string; stripePaymentIntentId: string | null } | null = null;
@@ -1433,21 +1610,21 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             current?.orderStatus === 'PENDING_PAYMENT'
             && current.stripePaymentIntentId === paymentIntent.id
         ) {
-            return this.checkoutPaymentResponse(paymentIntent);
+            return this.checkoutPaymentResponse(paymentIntent, listing.seller?.stripeAccountId);
         }
 
         if (checkoutReadFailed) {
-            await this.stripe.paymentIntents.cancel(paymentIntent.id).catch(() => undefined);
+            await this.cancelPaymentIntentOnAccount(paymentIntent.id, listing.seller?.stripeAccountId).catch(() => undefined);
             if (attachError) throw attachError;
             throw new BadRequestException('Checkout is no longer open');
         }
 
-        await this.stripe.paymentIntents.cancel(paymentIntent.id).catch(() => undefined);
+        await this.cancelPaymentIntentOnAccount(paymentIntent.id, listing.seller?.stripeAccountId).catch(() => undefined);
         if (!current) {
             throw new BadRequestException('Checkout is no longer open');
         }
         if (current.orderStatus === 'PENDING_PAYMENT' && current.stripePaymentIntentId) {
-            const intent = await this.stripe.paymentIntents.retrieve(current.stripePaymentIntentId);
+            const intent = await this.retrievePaymentIntentOnAccount(current.stripePaymentIntentId, listing.seller?.stripeAccountId);
             if (intent.status === 'processing') {
                 throw new BadRequestException('Payment is still processing');
             }
@@ -1457,12 +1634,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
                     stripePaymentIntentId: current.stripePaymentIntentId,
                 });
                 if (completed === 'reserved') {
-                    return this.checkoutPaymentResponse(intent);
+                    return this.checkoutPaymentResponse(intent, listing.seller?.stripeAccountId);
                 }
                 throw new BadRequestException('Checkout is no longer open');
             }
             if (REUSABLE_INTENT_STATUSES.has(intent.status) && intent.client_secret) {
-                return this.checkoutPaymentResponse(intent);
+                return this.checkoutPaymentResponse(intent, listing.seller?.stripeAccountId);
             }
             throw new BadRequestException('Checkout is no longer open');
         }

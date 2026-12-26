@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 're
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useStripe } from '@stripe/stripe-react-native';
+import { initStripe, useStripe } from '@stripe/stripe-react-native';
 import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
 import { ShieldCheck } from 'lucide-react-native';
@@ -83,7 +83,16 @@ export default function Checkout() {
     }
     setBusy(true);
     try {
-      const { clientSecret } = await paymentsApi.createIntent(data.id);
+      const { clientSecret, stripeAccountId } = await paymentsApi.createIntent(data.id);
+      if (!stripeAccountId) {
+        throw new Error('Seller payment account is missing.');
+      }
+      await initStripe({
+        publishableKey: stripePublishableKey,
+        stripeAccountId,
+        merchantIdentifier: 'merchant.com.orbit.mobile',
+        urlScheme: Linking.createURL(''),
+      });
       const init = await initPaymentSheet({
         paymentIntentClientSecret: clientSecret,
         merchantDisplayName: 'Orbit',

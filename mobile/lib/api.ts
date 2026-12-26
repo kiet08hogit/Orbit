@@ -207,7 +207,7 @@ export const paymentsApi = {
     (await api.get('/payments/connect/status')).data,
   startConnect: async (): Promise<{ url: string }> =>
     (await api.post('/payments/connect', { client: 'ios' })).data,
-  createIntent: async (listingId: string): Promise<{ clientSecret: string; paymentIntentId: string }> =>
+  createIntent: async (listingId: string): Promise<{ clientSecret: string; paymentIntentId: string; stripeAccountId: string | null }> =>
     (await api.post('/payments/intent', { listingId })).data,
 };
 

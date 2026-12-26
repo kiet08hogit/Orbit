@@ -616,20 +616,20 @@ sequenceDiagram
     else New checkout
         API->>DB: Validate listing, seller payout account, accepted offer
         API->>DB: Claim the listing ACTIVE to PENDING_PAYMENT<br/>and create Transaction = PENDING_PAYMENT
-        API->>St: Create PaymentIntent<br/>capture_method = manual<br/>transfer_data.destination = seller
+        API->>St: Create PaymentIntent on the seller account<br/>capture_method = manual<br/>no application fee
         St-->>API: clientSecret
         API->>DB: Attach the PaymentIntent to the checkout
-        API-->>FE: clientSecret
+        API-->>FE: clientSecret and stripeAccountId
     end
 
-    FE->>St: Confirm card payment
+    FE->>St: Confirm card payment on the seller account
     St-->>API: Webhook payment_intent.amount_capturable_updated
     API->>DB: Only from PENDING_PAYMENT:<br/>paymentStatus = PAID_HELD<br/>orderStatus = PAID_PENDING_MEETUP<br/>Listing = RESERVED
 
     Note over B,St: Meetup happens and the code is verified
 
-    API->>St: Capture PaymentIntent after the live meetup code is verified
-    St-->>API: Captured, funds transfer to seller
+    API->>St: Capture PaymentIntent on the seller account after the live meetup code is verified
+    St-->>API: Captured on the seller account; Stripe bills the seller
     API->>DB: paymentStatus = RELEASED_TO_SELLER<br/>orderStatus = COMPLETED, Listing = SOLD
 ```
 
@@ -777,7 +777,7 @@ All routes are served from the backend root (`http://localhost:3000` in developm
 | `GET` | `/transactions/active/seller` · `/active/buyer` · `/history` 🔒 | Order views; `meetupCode` is returned only to the buyer |
 | `POST` | `/payments/connect` · `GET /payments/connect/status` 🔒 | Stripe Connect onboarding. `{ "client": "ios" }` returns through the web handoff pages and the Orbit app scheme. |
 | `POST` | `/payments/intent` 🔒 | Create or reuse an escrow PaymentIntent |
-| `POST` | `/payments/webhook` | Stripe authorization, failure, and cancel events (signature-verified) |
+| `POST` | `/payments/webhook` | Stripe authorization, failure, and cancel events, including connected-account events (signature-verified) |
 
 ### WebSocket events
 
