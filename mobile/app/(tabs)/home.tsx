@@ -11,7 +11,7 @@ import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { ArrowRight } from 'lucide-react-native';
 import { palette, radius, spacing, type } from '@/theme';
-import { Button, EmptyState, Press, Screen, Skeleton } from '@/components/ui';
+import { Button, EmptyState, LoadError, Press, Screen, Skeleton } from '@/components/ui';
 import { CategoryChips } from '@/components/CategoryChips';
 import { GlobalHeader } from '@/components/GlobalHeader';
 import { ListingCard } from '@/components/ListingCard';
@@ -62,6 +62,7 @@ export default function HomeTab() {
 
   const onRefresh = async () => {
     setRefreshing(true);
+    saved.reload();
     await load();
     setRefreshing(false);
   };
@@ -115,6 +116,8 @@ export default function HomeTab() {
             actionLabel="Try again"
             onAction={load}
           />
+        ) : saved.failed ? (
+          <LoadError what="Saved listings" onRetry={saved.reload} />
         ) : isEmpty ? (
           <EmptyState
             title="No listings on campus yet"
@@ -128,7 +131,7 @@ export default function HomeTab() {
               <Section title="For you" onSeeAll={() => browse()}>
                 <Rail snap={featureWidth + spacing.base}>
                   {forYou.map((l) => (
-                    <ListingCard key={l.id} listing={l} initialSaved={saved.has(l.id)} variant="feature" style={{ width: featureWidth }} />
+                    <ListingCard key={l.id} listing={l} initialSaved={saved.ids.has(l.id)} variant="feature" style={{ width: featureWidth }} />
                   ))}
                 </Rail>
               </Section>
@@ -138,7 +141,7 @@ export default function HomeTab() {
               <Section title="Hot at UIC" onSeeAll={() => browse()}>
                 <Rail>
                   {sections.hot.map((l) => (
-                    <ListingCard key={l.id} listing={l} initialSaved={saved.has(l.id)} style={{ width: 156 }} />
+                    <ListingCard key={l.id} listing={l} initialSaved={saved.ids.has(l.id)} style={{ width: 156 }} />
                   ))}
                 </Rail>
               </Section>
@@ -150,7 +153,7 @@ export default function HomeTab() {
               <Section title="You viewed">
                 <Rail>
                   {sections.viewed.map((l) => (
-                    <ListingCard key={l.id} listing={l} initialSaved={saved.has(l.id)} style={{ width: 156 }} />
+                    <ListingCard key={l.id} listing={l} initialSaved={saved.ids.has(l.id)} style={{ width: 156 }} />
                   ))}
                 </Rail>
               </Section>
@@ -160,7 +163,7 @@ export default function HomeTab() {
               <Section title="New listings">
                 <View style={styles.grid}>
                   {latest.slice(0, 6).map((l) => (
-                    <ListingCard key={l.id} listing={l} initialSaved={saved.has(l.id)} style={{ width: gridWidth }} />
+                    <ListingCard key={l.id} listing={l} initialSaved={saved.ids.has(l.id)} style={{ width: gridWidth }} />
                   ))}
                 </View>
                 <Button

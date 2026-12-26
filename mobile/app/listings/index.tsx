@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth-context';
 import { Check, SlidersHorizontal } from 'lucide-react-native';
 import { palette, spacing, type, radius } from '@/theme';
-import { AppHeader, Button, CountBadge, EmptyState, ListGroup, ListRow, Press, Screen, SkeletonGrid } from '@/components/ui';
+import { AppHeader, Button, CountBadge, EmptyState, ListGroup, ListRow, LoadError, Press, Screen, SkeletonGrid } from '@/components/ui';
 import { CATEGORIES, CategoryChips } from '@/components/CategoryChips';
 import { ListingCard } from '@/components/ListingCard';
 import { SearchField } from '@/components/SearchField';
@@ -129,6 +129,7 @@ export default function BrowseListings() {
 
   const onRefresh = async () => {
     setRefreshing(true);
+    saved.reload();
     await load();
     setRefreshing(false);
   };
@@ -201,8 +202,8 @@ export default function BrowseListings() {
       />
 
       <FlatList
-        data={loading || error ? [] : filtered}
-        extraData={saved}
+        data={loading || error || saved.failed ? [] : filtered}
+        extraData={saved.ids}
         keyExtractor={(item) => item.id}
         numColumns={2}
         columnWrapperStyle={{ gap: spacing.sm }}
@@ -217,7 +218,7 @@ export default function BrowseListings() {
               {submittedQuery ? `Results for “${submittedQuery}”` : copy.title}
             </Text>
             <Text style={[type.body, { color: palette.body, marginTop: spacing.xxs }]}>
-              {submittedQuery ? (loading || error ? ' ' : countLabel) : copy.description}
+              {submittedQuery ? (loading || error || saved.failed ? ' ' : countLabel) : copy.description}
             </Text>
           </View>
         }
@@ -236,6 +237,8 @@ export default function BrowseListings() {
                 load();
               }}
             />
+          ) : saved.failed ? (
+            <LoadError what="Saved listings" onRetry={saved.reload} />
           ) : filterCount > 0 ? (
             <EmptyState
               title="Nothing matches these filters"
@@ -259,7 +262,7 @@ export default function BrowseListings() {
             />
           )
         }
-        renderItem={({ item }) => <ListingCard listing={item} initialSaved={saved.has(item.id)} style={{ width: cardWidth }} />}
+        renderItem={({ item }) => <ListingCard listing={item} initialSaved={saved.ids.has(item.id)} style={{ width: cardWidth }} />}
       />
 
       <Modal
