@@ -35,12 +35,15 @@ interface Props {
 export function ListingCard({ listing, variant = 'grid', initialSaved = false, savedUnknown, own, style }: Props) {
   const router = useRouter();
   const [saved, setSaved] = useState(initialSaved);
-  useEffect(() => setSaved(initialSaved), [initialSaved]);
+  useEffect(() => {
+    if (!savedUnknown || initialSaved) setSaved(initialSaved);
+  }, [initialSaved, savedUnknown]);
   const row = variant === 'row';
   const feature = variant === 'feature';
+  const savedStateUnknown = !!savedUnknown && !saved;
 
   const toggleSave = async () => {
-    const next = !saved;
+    const next = savedStateUnknown ? true : !saved;
     setSaved(next);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     try {
@@ -61,7 +64,7 @@ export function ListingCard({ listing, variant = 'grid', initialSaved = false, s
       <View style={[styles.heart, row && styles.heartPlain]}>
         <Heart
           size={18}
-          color={palette.foreground}
+          color={savedStateUnknown ? palette.mutedForeground : palette.foreground}
           fill={saved ? palette.foreground : 'transparent'}
           strokeWidth={1.8}
         />
@@ -100,7 +103,7 @@ export function ListingCard({ listing, variant = 'grid', initialSaved = false, s
           ) : null}
         </View>
       </Press>
-      {own || savedUnknown ? null : heart}
+      {own ? null : heart}
     </View>
   );
 }
