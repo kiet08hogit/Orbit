@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useUser } from '@/lib/auth-context';
@@ -12,22 +12,32 @@ import type { Conversation, Message, User } from '@/lib/types';
 
 export default function ChatTab() {
   const router = useRouter();
-  const { user } = useUser();
+  const { user, isLoaded } = useUser();
   const tabBarSpace = useTabBarSpace();
   const [data, setData] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const loadGen = useRef(0);
 
   const load = useCallback(() => {
+    if (!isLoaded) return;
+    const gen = ++loadGen.current;
     chatApi
       .inbox()
       .then((next) => {
+        if (gen !== loadGen.current) return;
         setData(next);
         setFailed(false);
       })
-      .catch(() => setFailed(true))
-      .finally(() => setLoading(false));
-  }, []);
+      .catch(() => {
+        if (gen !== loadGen.current) return;
+        setFailed(true);
+      })
+      .finally(() => {
+        if (gen !== loadGen.current) return;
+        setLoading(false);
+      });
+  }, [isLoaded]);
 
   useFocusEffect(
     useCallback(() => {
@@ -51,7 +61,7 @@ export default function ChatTab() {
     <Screen padded={false}>
       <ScreenTitle title="Messages" />
 
-      {loading ? (
+      {!isLoaded || loading ? (
         <SkeletonRows round />
       ) : failed && data.length === 0 ? (
         <LoadError what="Messages" onRetry={load} />
@@ -82,6 +92,7 @@ export default function ChatTab() {
 }
 
 function otherMember(conversation: Conversation, myClerkId?: string): User | undefined {
+  if (!myClerkId) return undefined;
   const members = conversation.members ?? [];
   const other = members.find((m) => m.user.clerkUserId !== myClerkId);
   return (other ?? members[0])?.user;

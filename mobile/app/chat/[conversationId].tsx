@@ -34,9 +34,14 @@ export default function Thread() {
   const { conversationId, listingId } = useLocalSearchParams<{ conversationId: string; listingId?: string | string[] }>();
   const id = conversationId || '';
   const listingIdFromRoute = Array.isArray(listingId) ? listingId[0] : listingId;
-  const { user } = useUser();
+  const { user, isLoaded } = useUser();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const loadGen = useRef(0);
+  const listingGen = useRef(0);
+  const idRef = useRef(id);
+  const listingIdRef = useRef<string | undefined>(undefined);
+  idRef.current = id;
   const [keyboardUp, setKeyboardUp] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(true);
@@ -66,26 +71,34 @@ export default function Thread() {
   const listRef = useRef<FlatList<Message>>(null);
 
   const load = useCallback(async () => {
+    if (!isLoaded) return;
+    const gen = ++loadGen.current;
+    const requestedId = id;
+    const current = () => gen === loadGen.current && requestedId === idRef.current;
     try {
       const [data, inbox] = await Promise.all([
         chatApi.messages(id),
         chatApi.inbox().catch(() => []),
       ]);
+      if (!current()) return;
       setMessages((prev) => mergeThread(prev, data));
       setFailed(false);
-      const conversation = inbox.find((c) => c.id === id);
-      const member = conversation?.members?.find((m) => m.user.clerkUserId !== user?.id)?.user;
+      const conversation = inbox.find((c) => c.id === requestedId);
+      const member = user?.id
+        ? conversation?.members?.find((m) => m.user.clerkUserId !== user.id)?.user
+        : undefined;
       if (member) setOther(member);
-      else {
-        const someoneElse = data.find((m) => m.sender && m.sender.clerkUserId !== user?.id)?.sender;
+      else if (user?.id) {
+        const someoneElse = data.find((m) => m.sender && m.sender.clerkUserId !== user.id)?.sender;
         if (someoneElse) setOther(someoneElse);
       }
     } catch {
+      if (!current()) return;
       setFailed(true);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [id, user?.id]);
+  }, [id, user?.id, isLoaded]);
 
   useEffect(() => {
     load();
@@ -177,6 +190,7 @@ export default function Thread() {
 
   const activeListingMessage = [...messages].reverse().find((m) => m.listingId);
   const activeListingId = listingIdFromRoute || activeListingMessage?.listingId;
+  listingIdRef.current = activeListingId || undefined;
   const sellerClerkId =
     contextListing?.seller?.clerkUserId ||
     activeListingMessage?.listing?.seller?.clerkUserId;
@@ -185,17 +199,22 @@ export default function Thread() {
 
   const loadListing = useCallback(() => {
     if (!activeListingId) {
+      listingGen.current += 1;
       setContextListing(null);
       setListingFailed(false);
       return;
     }
+    const gen = ++listingGen.current;
+    const requestedListingId = activeListingId;
     listingsApi
       .get(activeListingId)
       .then((next) => {
+        if (gen !== listingGen.current || requestedListingId !== listingIdRef.current) return;
         setContextListing(next);
         setListingFailed(false);
       })
       .catch(() => {
+        if (gen !== listingGen.current || requestedListingId !== listingIdRef.current) return;
         setContextListing(null);
         setListingFailed(true);
       });
@@ -207,11 +226,13 @@ export default function Thread() {
 
   const listing = contextListing ?? activeListingMessage?.listing;
   const listingSeller = listing?.seller;
-  const messageOther = messages.find((m) => m.sender && m.sender.clerkUserId !== user?.id)?.sender;
+  const messageOther = user?.id
+    ? messages.find((m) => m.sender && m.sender.clerkUserId !== user.id)?.sender
+    : undefined;
   const counterparty =
     other ??
     messageOther ??
-    (listingSeller && listingSeller.clerkUserId !== user?.id ? listingSeller : undefined);
+    (user?.id && listingSeller && listingSeller.clerkUserId !== user.id ? listingSeller : undefined);
   const counterpartyId =
     counterparty?.id ?? (isBuyer ? listingSeller?.id ?? listing?.sellerId : undefined);
   const name = counterparty?.name ?? counterparty?.username ?? 'Conversation';
@@ -313,7 +334,7 @@ export default function Thread() {
           </View>
         ) : null}
 
-        {loading ? (
+        {!isLoaded || loading ? (
           <View style={{ flex: 1 }}>
             <SkeletonRows count={4} round />
           </View>

@@ -94,6 +94,7 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
   }, [isLoaded, isSignedIn, getToken]);
 
   useEffect(() => {
+    if (!isLoaded) return;
     if (!isSignedIn) {
       launchRouteRef.current = null;
       launchCheckDoneRef.current = false;
@@ -143,9 +144,10 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
       received.remove();
       tapped.remove();
     };
-  }, [isSignedIn, router]);
+  }, [isLoaded, isSignedIn, router]);
 
   useEffect(() => {
+    if (!isLoaded) return;
     if (!isSignedIn) {
       checkedRef.current = false;
       setOnboarded(null);
@@ -172,7 +174,7 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
         }
         setOnboarded(true);
       });
-  }, [isSignedIn]);
+  }, [isLoaded, isSignedIn]);
 
   useEffect(() => {
     if (!isLoaded) return;

@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Bell, Menu } from 'lucide-react-native';
 import { fontFamily, palette, radius, spacing } from '@/theme';
 import { IconButton, Press } from '@/components/ui';
+import { useAuth } from '@/lib/auth-context';
 import { listingsApi, notificationsApi } from '@/lib/api';
 import { getSocket } from '@/lib/socket';
 import { Sidebar } from './Sidebar';
@@ -12,20 +13,30 @@ import { Sidebar } from './Sidebar';
 /** Landing nav for signed-in screens: brand, notifications, menu and Sell. */
 export function GlobalHeader() {
   const router = useRouter();
+  const { isLoaded, isSignedIn } = useAuth();
   const [wishlistCount, setWishlistCount] = useState(0);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  const loadGen = useRef(0);
 
   const refresh = useCallback(() => {
+    if (!isLoaded || !isSignedIn) return;
+    const gen = ++loadGen.current;
     listingsApi
       .wishlistCount()
-      .then((r) => setWishlistCount(r.count))
+      .then((r) => {
+        if (gen !== loadGen.current) return;
+        setWishlistCount(r.count);
+      })
       .catch(() => {});
     notificationsApi
       .unreadCount()
-      .then((r) => setUnreadNotifications(r.unreadCount))
+      .then((r) => {
+        if (gen !== loadGen.current) return;
+        setUnreadNotifications(r.unreadCount);
+      })
       .catch(() => {});
-  }, []);
+  }, [isLoaded, isSignedIn]);
 
   useFocusEffect(
     useCallback(() => {

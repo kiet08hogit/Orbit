@@ -14,7 +14,7 @@ import type { ReviewsResponse, User } from '@/lib/types';
 export default function PublicProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { user: clerkUser } = useUser();
+  const { user: clerkUser, isLoaded } = useUser();
   const saved = useSavedListings();
   const { width } = useWindowDimensions();
   const cardWidth = (width - spacing.base * 2 - spacing.sm) / 2;
@@ -30,7 +30,7 @@ export default function PublicProfile() {
   idRef.current = id;
 
   const load = useCallback(() => {
-    if (!id) return;
+    if (!id || !isLoaded) return;
     const gen = ++loadGen.current;
     const requestedId = id;
     const current = () => gen === loadGen.current && requestedId === idRef.current;
@@ -63,11 +63,11 @@ export default function PublicProfile() {
       .finally(() => {
         if (current()) setLoading(false);
       });
-  }, [id]);
+  }, [id, isLoaded]);
 
   useFocusEffect(load);
 
-  if (loading) {
+  if (!isLoaded || loading) {
     return (
       <Screen padded={false}>
         <AppHeader back borderless />

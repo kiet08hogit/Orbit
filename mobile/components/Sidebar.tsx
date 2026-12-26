@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import {
@@ -35,18 +35,24 @@ const ICON = { color: palette.body, size: 20, strokeWidth: 1.6 };
 
 export function Sidebar({ isOpen, onClose, wishlistCount = 0, unreadNotifications = 0 }: SidebarProps) {
   const router = useRouter();
-  const { signOut } = useAuth();
+  const { signOut, isLoaded } = useAuth();
   const [me, setMe] = useState<User | null>(null);
   const [stripeLinked, setStripeLinked] = useState(false);
+  const loadGen = useRef(0);
 
   // Only fetch when the menu is opened.
   useFocusEffect(
     useCallback(() => {
-      if (!isOpen) return;
+      if (!isOpen || !isLoaded) return;
+      const gen = ++loadGen.current;
       usersApi
         .me()
-        .then(setMe)
+        .then((next) => {
+          if (gen !== loadGen.current) return;
+          setMe(next);
+        })
         .catch((e: any) => {
+          if (gen !== loadGen.current) return;
           if (e?.response?.status === 409) {
             const message = e.response?.data?.message;
             Alert.alert(
@@ -57,9 +63,12 @@ export function Sidebar({ isOpen, onClose, wishlistCount = 0, unreadNotification
         });
       paymentsApi
         .connectStatus()
-        .then((s) => setStripeLinked(s.linked))
+        .then((s) => {
+          if (gen !== loadGen.current) return;
+          setStripeLinked(s.linked);
+        })
         .catch(() => {});
-    }, [isOpen]),
+    }, [isOpen, isLoaded]),
   );
 
   const go = (path: string) => () => {

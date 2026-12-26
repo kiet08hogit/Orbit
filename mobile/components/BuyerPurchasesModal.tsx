@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { palette, spacing, type } from '@/theme';
 import { EmptyState, LoadError, Sheet, SkeletonRows } from '@/components/ui';
@@ -19,9 +19,11 @@ export function BuyerPurchasesModal({ visible, onClose, sellerId, onReload }: Bu
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [codes, setCodes] = useState<Record<string, string | null>>({});
+  const loadGen = useRef(0);
 
   const fetchTransactions = useCallback(async () => {
     if (!visible) return;
+    const gen = ++loadGen.current;
     if (!sellerId) {
       setTransactions([]);
       setFailed(true);
@@ -31,6 +33,7 @@ export function BuyerPurchasesModal({ visible, onClose, sellerId, onReload }: Bu
     setLoading(true);
     try {
       const data = await transactionsApi.activeAsBuyer();
+      if (gen !== loadGen.current) return;
       const filtered = data.filter((t) => t.sellerId === sellerId);
       setTransactions(filtered);
       setFailed(false);
@@ -46,12 +49,14 @@ export function BuyerPurchasesModal({ visible, onClose, sellerId, onReload }: Bu
           nextCodes[transaction.id] = codeRes.activeCode?.code ?? null;
         }),
       );
+      if (gen !== loadGen.current) return;
       setCodes(nextCodes);
     } catch (e) {
+      if (gen !== loadGen.current) return;
       console.warn('Failed to fetch buyer transactions', e);
       setFailed(true);
     } finally {
-      setLoading(false);
+      if (gen === loadGen.current) setLoading(false);
     }
   }, [visible, sellerId]);
 

@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { palette, spacing } from '@/theme';
 import { AppHeader, ListGroup, ListRow, LoadError, SkeletonRows, ToggleRow } from '@/components/ui';
+import { useAuth } from '@/lib/auth-context';
 import { usersApi } from '@/lib/api';
 import type { User } from '@/lib/types';
 
@@ -31,15 +32,23 @@ const NOTIFICATION_PREFS: { key: PrefKey; title: string; body: string }[] = [
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const { isLoaded } = useAuth();
   const [me, setMe] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [savingKey, setSavingKey] = useState<PrefKey | null>(null);
+  const loadGen = useRef(0);
 
   const load = useCallback(() => {
+    if (!isLoaded) return;
+    const gen = ++loadGen.current;
     usersApi
       .me()
-      .then(setMe)
+      .then((next) => {
+        if (gen !== loadGen.current) return;
+        setMe(next);
+      })
       .catch((e: any) => {
+        if (gen !== loadGen.current) return;
         if (e?.response?.status === 409) {
           const message = e.response?.data?.message;
           Alert.alert(
@@ -48,8 +57,11 @@ export default function SettingsScreen() {
           );
         }
       })
-      .finally(() => setLoading(false));
-  }, []);
+      .finally(() => {
+        if (gen !== loadGen.current) return;
+        setLoading(false);
+      });
+  }, [isLoaded]);
 
   useEffect(load, [load]);
 
@@ -69,7 +81,7 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: palette.background }}>
       <AppHeader back title="Preferences" />
-      {loading ? (
+      {!isLoaded || loading ? (
         <SkeletonRows />
       ) : !me ? (
         <LoadError what="Preferences" onRetry={load} />

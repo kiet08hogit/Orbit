@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   RefreshControl,
   ScrollView,
@@ -18,6 +18,7 @@ import { ListingCard } from '@/components/ListingCard';
 import { SearchField } from '@/components/SearchField';
 import { useTabBarSpace } from '@/components/TabBar';
 import { useSavedListings } from '@/hooks/useSavedListings';
+import { useAuth } from '@/lib/auth-context';
 import { listingsApi } from '@/lib/api';
 import type { Listing, ListingCategory } from '@/lib/types';
 
@@ -32,13 +33,17 @@ export default function HomeTab() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const tabBarSpace = useTabBarSpace();
+  const { isLoaded } = useAuth();
   const saved = useSavedListings();
   const [sections, setSections] = useState<Sections | null>(null);
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
+  const loadGen = useRef(0);
 
   const load = useCallback(async () => {
+    if (!isLoaded) return;
+    const gen = ++loadGen.current;
     let failures = 0;
     const orEmpty = () => {
       failures += 1;
@@ -50,9 +55,10 @@ export default function HomeTab() {
       listingsApi.viewed().catch(orEmpty),
       listingsApi.all().catch(orEmpty),
     ]);
+    if (gen !== loadGen.current) return;
     setFailed(failures > 0);
     setSections({ recommended, hot, viewed, latest });
-  }, []);
+  }, [isLoaded]);
 
   useFocusEffect(
     useCallback(() => {

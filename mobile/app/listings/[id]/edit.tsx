@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { categoryLabels, palette, spacing, type } from '@/theme';
 import { AppHeader, Input, Button, LoadError, Pill, Skeleton } from '@/components/ui';
 import { BottomBar } from '@/components/BottomBar';
+import { useAuth } from '@/lib/auth-context';
 import { listingsApi } from '@/lib/api';
 import type { Listing, ListingCategory, ListingStatus } from '@/lib/types';
 
@@ -29,6 +30,7 @@ const STATUSES: { key: ListingStatus; label: string }[] = [
 export default function EditListing() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const { isLoaded: authLoaded } = useAuth();
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -38,14 +40,21 @@ export default function EditListing() {
   const [price, setPrice] = useState('');
   const [category, setCategory] = useState<ListingCategory>('OTHER');
   const [status, setStatus] = useState<ListingStatus>('ACTIVE');
+  const loadGen = useRef(0);
+  const idRef = useRef(id);
+  idRef.current = id;
 
   const load = useCallback(() => {
-    if (!id) return;
+    if (!id || !authLoaded) return;
+    const gen = ++loadGen.current;
+    const requestedId = id;
+    const current = () => gen === loadGen.current && requestedId === idRef.current;
     setLoading(true);
     setFailed(false);
     listingsApi
       .get(id)
       .then((l: Listing) => {
+        if (!current()) return;
         setTitle(l.title);
         setDescription(l.description);
         setPrice(String(l.price));
@@ -54,11 +63,14 @@ export default function EditListing() {
         setLoaded(true);
       })
       .catch(() => {
+        if (!current()) return;
         setLoaded(false);
         setFailed(true);
       })
-      .finally(() => setLoading(false));
-  }, [id]);
+      .finally(() => {
+        if (current()) setLoading(false);
+      });
+  }, [id, authLoaded]);
 
   useEffect(() => {
     load();
@@ -105,7 +117,7 @@ export default function EditListing() {
     ]);
   };
 
-  if (loading) {
+  if (!authLoaded || loading) {
     return (
       <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: palette.background }}>
         <AppHeader back title="Edit listing" />

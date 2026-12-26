@@ -47,7 +47,7 @@ const POST_TYPES: { key: PostType | 'ALL'; label: string }[] = [
 ];
 
 export default function CommunityTab() {
-  const { user } = useUser();
+  const { user, isLoaded } = useUser();
   const tabBarSpace = useTabBarSpace();
   const [composing, setComposing] = useState(false);
   const [posts, setPosts] = useState<Post[]>([]);
@@ -56,24 +56,28 @@ export default function CommunityTab() {
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<PostType | 'ALL'>('ALL');
   const filterRef = useRef(filter);
+  const loadGen = useRef(0);
   filterRef.current = filter;
 
   const load = useCallback(async () => {
+    if (!isLoaded) return;
+    const gen = ++loadGen.current;
     const requested = filter;
+    const current = () => gen === loadGen.current && requested === filterRef.current;
     try {
       const data = await postsApi.list(requested === 'ALL' ? undefined : requested);
-      if (requested !== filterRef.current) return;
+      if (!current()) return;
       setPosts(data);
       setFailed(false);
     } catch {
-      if (requested !== filterRef.current) return;
+      if (!current()) return;
       setPosts([]);
       setFailed(true);
     } finally {
-      if (requested !== filterRef.current) return;
+      if (!current()) return;
       setLoading(false);
     }
-  }, [filter]);
+  }, [filter, isLoaded]);
 
   useFocusEffect(
     useCallback(() => {
@@ -145,7 +149,7 @@ export default function CommunityTab() {
         ))}
       </ScrollView>
 
-      {loading ? (
+      {!isLoaded || loading ? (
         <SkeletonRows count={5} round />
       ) : failed ? (
         <LoadError what="Posts" onRetry={load} />
@@ -322,6 +326,7 @@ function PostCard({
   const [commentsFailed, setCommentsFailed] = useState(false);
   const [commentDraft, setCommentDraft] = useState('');
   const [commentCount, setCommentCount] = useState(post._count.comments);
+  const commentsGen = useRef(0);
 
   useEffect(() => {
     setLikeCount(post._count.likes);
@@ -347,10 +352,14 @@ function PostCard({
   };
 
   const fetchComments = async () => {
+    const gen = ++commentsGen.current;
     try {
-      setComments(await postsApi.comments(post.id));
+      const next = await postsApi.comments(post.id);
+      if (gen !== commentsGen.current) return;
+      setComments(next);
       setCommentsFailed(false);
     } catch {
+      if (gen !== commentsGen.current) return;
       setComments([]);
       setCommentsFailed(true);
     }

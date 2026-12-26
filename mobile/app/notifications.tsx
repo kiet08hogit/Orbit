@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { useAuth } from '@/lib/auth-context';
 import { routeForNotificationLink } from '@/lib/notification-link';
 import { syncNotificationBadge } from '@/lib/push';
 import { palette, spacing, type } from '@/theme';
@@ -29,32 +30,37 @@ const FILTERS = [
 
 export default function NotificationsScreen() {
   const router = useRouter();
+  const { isLoaded } = useAuth();
   const [items, setItems] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState('ALL');
   const filterRef = useRef(filter);
+  const loadGen = useRef(0);
   filterRef.current = filter;
 
   const load = useCallback(() => {
+    if (!isLoaded) return;
+    const gen = ++loadGen.current;
     const requested = filter;
+    const current = () => gen === loadGen.current && requested === filterRef.current;
     notificationsApi
       .list(requested)
       .then((data) => {
-        if (requested !== filterRef.current) return;
+        if (!current()) return;
         setItems((prev) => mergeNotifications(prev, data, requested));
         setFailed(false);
       })
       .catch(() => {
-        if (requested !== filterRef.current) return;
+        if (!current()) return;
         setItems([]);
         setFailed(true);
       })
       .finally(() => {
-        if (requested !== filterRef.current) return;
+        if (!current()) return;
         setLoading(false);
       });
-  }, [filter]);
+  }, [filter, isLoaded]);
 
   useFocusEffect(
     useCallback(() => {
@@ -144,7 +150,7 @@ export default function NotificationsScreen() {
         ))}
       </ScrollView>
 
-      {loading ? (
+      {!isLoaded || loading ? (
         <SkeletonRows round />
       ) : failed ? (
         <LoadError what="Notifications" onRetry={load} />

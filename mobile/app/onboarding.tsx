@@ -1,16 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { palette, spacing, type } from '@/theme';
 import { Input, Button, Pill } from '@/components/ui';
 import { BottomBar } from '@/components/BottomBar';
+import { useAuth } from '@/lib/auth-context';
 import { usersApi } from '@/lib/api';
 
 const CLASS_YEARS = ['2026', '2027', '2028', '2029', '2030', 'Grad'];
 
 export default function Onboarding() {
   const router = useRouter();
+  const { isLoaded } = useAuth();
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [major, setMajor] = useState('');
@@ -18,11 +20,15 @@ export default function Onboarding() {
   const [university, setUniversity] = useState('');
   const [bio, setBio] = useState('');
   const [busy, setBusy] = useState(false);
+  const loadGen = useRef(0);
 
   useEffect(() => {
+    if (!isLoaded) return;
+    const gen = ++loadGen.current;
     usersApi
       .me()
       .then((me) => {
+        if (gen !== loadGen.current) return;
         if (me.onboardingComplete) {
           router.replace('/(tabs)/home');
           return;
@@ -32,6 +38,7 @@ export default function Onboarding() {
         if (me.university) setUniversity(me.university);
       })
       .catch((e: any) => {
+        if (gen !== loadGen.current) return;
         if (e?.response?.status === 409) {
           const message = e.response?.data?.message;
           Alert.alert(
@@ -40,7 +47,7 @@ export default function Onboarding() {
           );
         }
       });
-  }, [router]);
+  }, [router, isLoaded]);
 
   const submit = async () => {
     if (!name.trim() || !username.trim()) {

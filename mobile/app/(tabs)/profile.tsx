@@ -31,7 +31,7 @@ const ICON = { color: palette.body, size: 20, strokeWidth: 1.6 };
 export default function ProfileTab() {
   const tabBarSpace = useTabBarSpace();
   const router = useRouter();
-  const { signOut } = useAuth();
+  const { signOut, isLoaded } = useAuth();
   const [me, setMe] = useState<User | null>(null);
   const [failed, setFailed] = useState(false);
   const [listingsFailed, setListingsFailed] = useState(false);
@@ -46,6 +46,7 @@ export default function ProfileTab() {
   const loadGen = useRef(0);
 
   const load = useCallback(() => {
+    if (!isLoaded) return;
     const gen = ++loadGen.current;
     const current = () => gen === loadGen.current;
     usersApi
@@ -97,7 +98,7 @@ export default function ProfileTab() {
         setStripeLinked(s.linked);
       })
       .catch(() => {});
-  }, []);
+  }, [isLoaded]);
 
   useFocusEffect(load);
 

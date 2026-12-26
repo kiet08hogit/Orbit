@@ -1,6 +1,7 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Alert, FlatList, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { useAuth } from '@/lib/auth-context';
 import { palette, spacing, type } from '@/theme';
 import { Screen, AppHeader, EmptyState, LoadError, Button, Segmented, SkeletonRows } from '@/components/ui';
 import { ListingPhoto } from '@/components/ListingCard';
@@ -19,6 +20,7 @@ const TABS: { key: TabKey; label: string }[] = [
 
 export default function PurchaseHistoryScreen() {
   const router = useRouter();
+  const { isLoaded } = useAuth();
   const [tab, setTab] = useState<TabKey>('buying');
   const [data, setData] = useState<{ buying: Transaction[]; selling: Transaction[] } | null>(null);
   const [offers, setOffers] = useState<{ sent: Offer[]; received: Offer[] }>({ sent: [], received: [] });
@@ -28,12 +30,17 @@ export default function PurchaseHistoryScreen() {
   const [actingId, setActingId] = useState<string | null>(null);
   const [codes, setCodes] = useState<Record<string, string | null>>({});
   const [verifyCodes, setVerifyCodes] = useState<Record<string, string>>({});
+  const loadGen = useRef(0);
 
   const load = useCallback(() => {
+    if (!isLoaded) return;
+    const gen = ++loadGen.current;
+    const current = () => gen === loadGen.current;
     setLoading(true);
     const historyLoad = transactionsApi
       .history()
       .then(async (history) => {
+        if (!current()) return;
         setData(history);
         setFailed(false);
         const nextCodes: Record<string, string | null> = {};
@@ -50,22 +57,30 @@ export default function PurchaseHistoryScreen() {
             }
           }),
         );
+        if (!current()) return;
         setCodes(nextCodes);
       })
       .catch(() => {
+        if (!current()) return;
         setData({ buying: [], selling: [] });
         setFailed(true);
       });
 
     const offersLoad = Promise.all([offersApi.mySentOffers(), offersApi.myReceivedOffers()])
       .then(([sent, received]) => {
+        if (!current()) return;
         setOffers({ sent, received });
         setOffersFailed(false);
       })
-      .catch(() => setOffersFailed(true));
+      .catch(() => {
+        if (!current()) return;
+        setOffersFailed(true);
+      });
 
-    Promise.all([historyLoad, offersLoad]).finally(() => setLoading(false));
-  }, []);
+    Promise.all([historyLoad, offersLoad]).finally(() => {
+      if (current()) setLoading(false);
+    });
+  }, [isLoaded]);
 
   useFocusEffect(
     useCallback(() => {
@@ -125,7 +140,7 @@ export default function PurchaseHistoryScreen() {
         <Segmented options={TABS} value={tab} onChange={setTab} />
       </View>
 
-      {loading ? (
+      {!isLoaded || loading ? (
         <SkeletonRows />
       ) : failed || offersFailed ? (
         <LoadError what={failed ? 'Purchase history' : 'Offers'} onRetry={load} />

@@ -1,8 +1,9 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { palette, radius, spacing, type } from '@/theme';
 import { Screen, AppHeader, Button, EmptyState, LoadError } from '@/components/ui';
+import { useAuth } from '@/lib/auth-context';
 import { adminApi } from '@/lib/api';
 import { formatRelative } from '@/lib/format';
 import type { Report } from '@/lib/types';
@@ -17,20 +18,29 @@ export default function AdminReports() {
   const [reports, setReports] = useState<Report[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const { isLoaded } = useAuth();
+  const loadGen = useRef(0);
 
   const load = useCallback(() => {
+    if (!isLoaded) return;
+    const gen = ++loadGen.current;
     adminApi
       .reports()
       .then((next) => {
+        if (gen !== loadGen.current) return;
         setReports(next);
         setFailed(false);
       })
       .catch(() => {
+        if (gen !== loadGen.current) return;
         setReports([]);
         setFailed(true);
       })
-      .finally(() => setLoading(false));
-  }, []);
+      .finally(() => {
+        if (gen !== loadGen.current) return;
+        setLoading(false);
+      });
+  }, [isLoaded]);
 
   useFocusEffect(
     useCallback(() => {
@@ -50,7 +60,7 @@ export default function AdminReports() {
   return (
     <Screen padded={false}>
       <AppHeader back title="Reports" />
-      {loading ? (
+      {!isLoaded || loading ? (
         <View style={styles.loading}>
           <ActivityIndicator color={palette.foreground} />
         </View>

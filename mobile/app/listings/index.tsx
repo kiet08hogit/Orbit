@@ -52,7 +52,7 @@ export default function BrowseListings() {
   const params = useLocalSearchParams<{ category?: string; q?: string }>();
   const category = parseCategory(params.category);
   const submittedQuery = params.q ?? '';
-  const { isSignedIn } = useAuth();
+  const { isSignedIn, isLoaded } = useAuth();
   const saved = useSavedListings();
   const [query, setQuery] = useState(submittedQuery);
   const [data, setData] = useState<Listing[]>([]);
@@ -68,6 +68,8 @@ export default function BrowseListings() {
   const [refreshing, setRefreshing] = useState(false);
   const categoryRef = useRef(category);
   const queryRef = useRef(submittedQuery);
+  const loadGen = useRef(0);
+  const campusGen = useRef(0);
   categoryRef.current = category;
   queryRef.current = submittedQuery;
 
@@ -80,6 +82,8 @@ export default function BrowseListings() {
   }, [params.q]);
 
   const loadCampus = useCallback(() => {
+    if (!isLoaded) return;
+    const gen = ++campusGen.current;
     if (!isSignedIn) {
       setCampusName(undefined);
       setCampusFilter('all');
@@ -92,10 +96,12 @@ export default function BrowseListings() {
     usersApi
       .me()
       .then((user) => {
+        if (gen !== campusGen.current) return;
         setCampusName(user.university ?? undefined);
         setCampusLoaded(true);
       })
       .catch((e: any) => {
+        if (gen !== campusGen.current) return;
         if (e?.response?.status === 409) {
           const message = e.response?.data?.message;
           Alert.alert(
@@ -106,17 +112,20 @@ export default function BrowseListings() {
         setCampusName(undefined);
         setCampusFailed(true);
       });
-  }, [isSignedIn]);
+  }, [isLoaded, isSignedIn]);
 
   useEffect(() => {
     loadCampus();
   }, [loadCampus]);
 
   const load = useCallback(async () => {
+    const gen = ++loadGen.current;
     const requestedCategory = category;
     const requestedQuery = submittedQuery;
     const stale = () =>
-      requestedCategory !== categoryRef.current || requestedQuery !== queryRef.current;
+      gen !== loadGen.current ||
+      requestedCategory !== categoryRef.current ||
+      requestedQuery !== queryRef.current;
     try {
       const result = requestedQuery.trim()
         ? await listingsApi.recommendations(requestedQuery.trim(), requestedCategory)
@@ -309,9 +318,9 @@ export default function BrowseListings() {
                   checked={campusFilter === 'campus'}
                   onPress={() => setCampusFilter('campus')}
                 />
-              ) : isSignedIn && campusFailed ? (
+              ) : isLoaded && isSignedIn && campusFailed ? (
                 <ListRow label="Your campus" detail="Try again" onPress={loadCampus} />
-              ) : isSignedIn && !campusLoaded ? (
+              ) : !isLoaded || (isSignedIn && !campusLoaded) ? (
                 <ListRow label="Your campus" />
               ) : (
                 <ListRow

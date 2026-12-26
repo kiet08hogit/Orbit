@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -10,6 +10,7 @@ import { palette, spacing, type } from '@/theme';
 import { AppHeader, Button, LoadError, SkeletonRows } from '@/components/ui';
 import { BottomBar } from '@/components/BottomBar';
 import { ListingPhoto } from '@/components/ListingCard';
+import { useAuth } from '@/lib/auth-context';
 import { listingsApi, offersApi, paymentsApi } from '@/lib/api';
 import { formatPrice } from '@/lib/format';
 import { stripePublishableKey, stripeTestMode } from '@/lib/auth';
@@ -19,32 +20,43 @@ export default function Checkout() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
+  const { isLoaded } = useAuth();
   const [data, setData] = useState<Listing | null>(null);
   const [chargePrice, setChargePrice] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const loadGen = useRef(0);
+  const idRef = useRef(id);
+  idRef.current = id;
 
   const load = useCallback(() => {
-    if (!id) return;
+    if (!id || !isLoaded) return;
+    const gen = ++loadGen.current;
+    const requestedId = id;
+    const current = () => gen === loadGen.current && requestedId === idRef.current;
     setLoading(true);
     Promise.all([listingsApi.get(id), offersApi.mySentOffers()])
       .then(([listing, offers]) => {
+        if (!current()) return;
         setData(listing);
-        const accepted = offers.find((offer) => offer.listingId === id && offer.status === 'ACCEPTED');
+        const accepted = offers.find((offer) => offer.listingId === requestedId && offer.status === 'ACCEPTED');
         setChargePrice(accepted?.price ?? listing.price);
       })
       .catch(() => {
+        if (!current()) return;
         setData(null);
         setChargePrice(null);
       })
-      .finally(() => setLoading(false));
-  }, [id]);
+      .finally(() => {
+        if (current()) setLoading(false);
+      });
+  }, [id, isLoaded]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  if (loading) {
+  if (!isLoaded || loading) {
     return (
       <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: palette.background }}>
         <AppHeader back title="Checkout" />

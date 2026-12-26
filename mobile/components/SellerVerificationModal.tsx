@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, FlatList, StyleSheet, View } from 'react-native';
 import { palette, spacing } from '@/theme';
 import { Button, EmptyState, LoadError, Sheet, SkeletonRows } from '@/components/ui';
@@ -20,9 +20,11 @@ export function SellerVerificationModal({ visible, onClose, buyerId, onReload }:
   const [failed, setFailed] = useState(false);
   const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
   const [codes, setCodes] = useState<Record<string, string>>({});
+  const loadGen = useRef(0);
 
   const fetchTransactions = useCallback(async () => {
     if (!visible) return;
+    const gen = ++loadGen.current;
     if (!buyerId) {
       setTransactions([]);
       setFailed(true);
@@ -32,15 +34,17 @@ export function SellerVerificationModal({ visible, onClose, buyerId, onReload }:
     setLoading(true);
     try {
       const data = await transactionsApi.activeAsSeller();
+      if (gen !== loadGen.current) return;
       // Filter only transactions with this specific buyer
       const filtered = data.filter((t) => t.buyerId === buyerId);
       setTransactions(filtered);
       setFailed(false);
     } catch (e) {
+      if (gen !== loadGen.current) return;
       console.warn('Failed to fetch seller transactions', e);
       setFailed(true);
     } finally {
-      setLoading(false);
+      if (gen === loadGen.current) setLoading(false);
     }
   }, [visible, buyerId]);
 

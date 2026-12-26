@@ -1,36 +1,48 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, Dimensions } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { ChevronRight, Flag, Package, ShoppingCart, Users } from 'lucide-react-native';
 import { palette, radius, spacing, type } from '@/theme';
 import { Screen, AppHeader, Card, LoadError } from '@/components/ui';
 import { LineChart, BarChart } from 'react-native-chart-kit';
+import { useAuth } from '@/lib/auth-context';
 import { adminApi } from '@/lib/api';
 import type { AdminStats } from '@/lib/types';
 
 export default function AdminDashboard() {
   const router = useRouter();
+  const { isLoaded } = useAuth();
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const loadGen = useRef(0);
 
   const load = useCallback(() => {
+    if (!isLoaded) return;
+    const gen = ++loadGen.current;
     adminApi
       .stats()
       .then((s) => {
+        if (gen !== loadGen.current) return;
         setStats(s);
         setFailed(false);
       })
-      .catch(() => setFailed(true))
-      .finally(() => setLoading(false));
-  }, []);
+      .catch(() => {
+        if (gen !== loadGen.current) return;
+        setFailed(true);
+      })
+      .finally(() => {
+        if (gen !== loadGen.current) return;
+        setLoading(false);
+      });
+  }, [isLoaded]);
 
   useFocusEffect(load);
 
   return (
     <Screen padded={false}>
       <AppHeader back title="Admin" />
-      {loading ? (
+      {!isLoaded || loading ? (
         <View style={styles.loading}>
           <ActivityIndicator color={palette.foreground} />
         </View>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -8,6 +8,7 @@ import { ImagePlus, Sparkles, X } from 'lucide-react-native';
 import { categoryLabels, palette, radius, spacing, type } from '@/theme';
 import { AppHeader, Input, Button, ListGroup, Pill, ToggleRow } from '@/components/ui';
 import { BottomBar } from '@/components/BottomBar';
+import { useAuth } from '@/lib/auth-context';
 import { listingsApi, paymentsApi } from '@/lib/api';
 import type { ListingCategory } from '@/lib/types';
 
@@ -24,6 +25,7 @@ const CATEGORIES: ListingCategory[] = [
 
 export default function AddProductScreen() {
   const router = useRouter();
+  const { isLoaded } = useAuth();
   const [title, setTitle] = useState('');
   const [price, setPrice] = useState('');
   const [description, setDescription] = useState('');
@@ -35,13 +37,22 @@ export default function AddProductScreen() {
   const [stripeLinked, setStripeLinked] = useState<boolean | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
+  const stripeGen = useRef(0);
 
   useEffect(() => {
+    if (!isLoaded) return;
+    const gen = ++stripeGen.current;
     paymentsApi
       .connectStatus()
-      .then((s) => setStripeLinked(s.linked))
-      .catch(() => setStripeLinked(false));
-  }, []);
+      .then((s) => {
+        if (gen !== stripeGen.current) return;
+        setStripeLinked(s.linked);
+      })
+      .catch(() => {
+        if (gen !== stripeGen.current) return;
+        setStripeLinked(false);
+      });
+  }, [isLoaded]);
 
   const pickImages = async () => {
     const res = await ImagePicker.launchImageLibraryAsync({

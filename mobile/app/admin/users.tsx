@@ -1,8 +1,9 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Platform, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { palette, radius, spacing, type } from '@/theme';
 import { Screen, AppHeader, Avatar, Button, EmptyState, LoadError } from '@/components/ui';
+import { useAuth } from '@/lib/auth-context';
 import { adminApi, getImageUrl } from '@/lib/api';
 import type { User } from '@/lib/types';
 
@@ -10,20 +11,29 @@ export default function AdminUsers() {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const { isLoaded } = useAuth();
+  const loadGen = useRef(0);
 
   const load = useCallback(() => {
+    if (!isLoaded) return;
+    const gen = ++loadGen.current;
     adminApi
       .users()
       .then((next) => {
+        if (gen !== loadGen.current) return;
         setUsers(next);
         setFailed(false);
       })
       .catch(() => {
+        if (gen !== loadGen.current) return;
         setUsers([]);
         setFailed(true);
       })
-      .finally(() => setLoading(false));
-  }, []);
+      .finally(() => {
+        if (gen !== loadGen.current) return;
+        setLoading(false);
+      });
+  }, [isLoaded]);
 
   useFocusEffect(
     useCallback(() => {
@@ -78,7 +88,7 @@ export default function AdminUsers() {
   return (
     <Screen padded={false}>
       <AppHeader back title="Users" />
-      {loading ? (
+      {!isLoaded || loading ? (
         <View style={styles.loading}>
           <ActivityIndicator color={palette.foreground} />
         </View>

@@ -1,6 +1,7 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import { useAuth } from '@/lib/auth-context';
 import { palette, spacing } from '@/theme';
 import { Screen, AppHeader, EmptyState, LoadError, Segmented, SkeletonRows } from '@/components/ui';
 import { TransactionRow } from '@/components/TransactionRow';
@@ -33,6 +34,7 @@ function counterpartyLabel(tab: TabKey, item: Transaction, myOffers: Transaction
 }
 
 export default function OffersScreen() {
+  const { isLoaded } = useAuth();
   const [tab, setTab] = useState<TabKey>('sent');
   const [data, setData] = useState<{
     my_offers: Transaction[];
@@ -41,17 +43,27 @@ export default function OffersScreen() {
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const loadGen = useRef(0);
 
   const load = useCallback(() => {
+    if (!isLoaded) return;
+    const gen = ++loadGen.current;
     transactionsApi
       .offers()
       .then((result) => {
+        if (gen !== loadGen.current) return;
         setData(result);
         setFailed(false);
       })
-      .catch(() => setFailed(true))
-      .finally(() => setLoading(false));
-  }, []);
+      .catch(() => {
+        if (gen !== loadGen.current) return;
+        setFailed(true);
+      })
+      .finally(() => {
+        if (gen !== loadGen.current) return;
+        setLoading(false);
+      });
+  }, [isLoaded]);
 
   useFocusEffect(load);
 
@@ -69,7 +81,7 @@ export default function OffersScreen() {
         <Segmented options={TABS} value={tab} onChange={setTab} />
       </View>
 
-      {loading ? (
+      {!isLoaded || loading ? (
         <SkeletonRows />
       ) : failed ? (
         <LoadError what="Reservations" onRetry={load} />

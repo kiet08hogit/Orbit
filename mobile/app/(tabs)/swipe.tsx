@@ -1,6 +1,7 @@
 import React, { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { useAuth } from '@/lib/auth-context';
 import * as Haptics from 'expo-haptics';
 import Animated, {
   Extrapolation,
@@ -32,28 +33,37 @@ interface CardHandle {
 
 export default function SwipeTab() {
   const router = useRouter();
+  const { isLoaded } = useAuth();
   const tabBarSpace = useTabBarSpace();
   const [data, setData] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [index, setIndex] = useState(0);
   const top = useRef<CardHandle>(null);
+  const loadGen = useRef(0);
 
   const load = useCallback(() => {
+    if (!isLoaded) return;
+    const gen = ++loadGen.current;
     setLoading(true);
     listingsApi
       .feed()
       .then((listings) => {
+        if (gen !== loadGen.current) return;
         setData(listings);
         setIndex(0);
         setFailed(false);
       })
       .catch(() => {
+        if (gen !== loadGen.current) return;
         setData([]);
         setFailed(true);
       })
-      .finally(() => setLoading(false));
-  }, []);
+      .finally(() => {
+        if (gen !== loadGen.current) return;
+        setLoading(false);
+      });
+  }, [isLoaded]);
 
   useFocusEffect(
     useCallback(() => {
@@ -73,7 +83,7 @@ export default function SwipeTab() {
     <Screen padded={false}>
       <ScreenTitle title="Match your needs" />
       <View style={[styles.body, { paddingBottom: tabBarSpace + spacing.base }]}>
-        {loading ? (
+        {!isLoaded || loading ? (
           <Skeleton style={styles.loading} />
         ) : failed ? (
           <LoadError what="Listings" onRetry={load} />
