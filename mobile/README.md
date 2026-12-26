@@ -20,7 +20,7 @@ same backend (NestJS at `:3000`), same Supabase Auth, same Socket.IO chat.
 ```bash
 cd mobile
 npm install
-cp .env.example .env   # set EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY, and EXPO_PUBLIC_API_URL
+cp .env.example .env   # set EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY, EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY, and EXPO_PUBLIC_API_URL
 
 # Make sure the backend + Redis stack is up — see the root /run-orbit skill.
 npm run ios            # or: npm run android, npm run web
@@ -104,7 +104,10 @@ Endpoints used:
 | `GET /conversations` | Chat inbox |
 | `GET /conversations/:id/messages` | Thread |
 | `GET /payments/connect/status` | Stripe Connect status (profile) |
-| `POST /payments/sheet/:listingId` | Checkout sheet |
+| `POST /payments/connect` | Stripe Connect onboarding. The iOS app sends `{ "client": "ios" }` so Stripe returns through `/stripe/connect/return` and `orbit://stripe-connect`. |
+| `POST /payments/intent` | Create or reuse a PaymentIntent for Payment Sheet checkout |
+
+Protected checkout uses Stripe Payment Sheet and needs a development or TestFlight build. Expo Go cannot host the native Stripe module. The iOS beta accepts `pk_test_` publishable keys only.
 
 If the backend is unreachable, the hooks gracefully fall back to mock data so the UI never
 shows a blank screen during local development.

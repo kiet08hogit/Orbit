@@ -206,7 +206,7 @@ export const paymentsApi = {
   connectStatus: async (): Promise<{ linked: boolean }> =>
     (await api.get('/payments/connect/status')).data,
   startConnect: async (): Promise<{ url: string }> =>
-    (await api.post('/payments/connect')).data,
+    (await api.post('/payments/connect', { client: 'ios' })).data,
   createIntent: async (listingId: string): Promise<{ clientSecret: string; paymentIntentId: string }> =>
     (await api.post('/payments/intent', { listingId })).data,
 };

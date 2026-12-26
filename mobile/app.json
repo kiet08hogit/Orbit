@@ -29,6 +29,13 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "@stripe/stripe-react-native",
+        {
+          "merchantIdentifier": "merchant.com.orbit.mobile",
+          "enableGooglePay": false
+        }
+      ],
       "expo-font",
       "expo-secure-store",
       [

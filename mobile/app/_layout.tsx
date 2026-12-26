@@ -10,6 +10,7 @@ import { useFonts as useMono, JetBrainsMono_400Regular, JetBrainsMono_500Medium 
 import { useFonts as useSerif } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StripeProvider } from '@stripe/stripe-react-native';
+import * as Linking from 'expo-linking';
 import { palette, spacing, type } from '@/theme';
 import { stripePublishableKey } from '@/lib/auth';
 import { AuthProvider, useAuth } from '@/lib/auth-context';
@@ -31,6 +32,7 @@ const PROTECTED_ROOTS = [
   'notifications',
   'onboarding',
   'admin',
+  'stripe-connect',
 ];
 
 function AuthBridge({ children }: { children: React.ReactNode }) {
@@ -175,7 +177,11 @@ export default function RootLayout() {
 
   if (stripePublishableKey) {
     inner = (
-      <StripeProvider publishableKey={stripePublishableKey} merchantIdentifier="merchant.com.orbit.mobile">
+      <StripeProvider
+        publishableKey={stripePublishableKey}
+        merchantIdentifier="merchant.com.orbit.mobile"
+        urlScheme={Linking.createURL('')}
+      >
         {inner}
       </StripeProvider>
     );

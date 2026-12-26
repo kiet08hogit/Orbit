@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View, Dimensions, TouchableWithoutFeedback } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View, Dimensions, TouchableWithoutFeedback } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import {
   Bell,
@@ -21,6 +21,7 @@ import { useAuth } from '@/lib/auth-context';
 import { palette, spacing, type, radius } from '@/theme';
 import { Avatar, Card, Button, Divider } from '@/components/ui';
 import { listingsApi, paymentsApi, reviewsApi, usersApi, getImageUrl } from '@/lib/api';
+import { completeStripeConnectOnboarding } from '@/lib/stripeConnect';
 import { disconnectSocket } from '@/lib/socket';
 import type { Listing, ReviewsResponse, User } from '@/lib/types';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -75,8 +76,14 @@ export function Sidebar({ isOpen, onClose, wishlistCount = 0, unreadNotification
   const startStripeConnect = async () => {
     setConnecting(true);
     try {
-      const { url } = await paymentsApi.startConnect();
-      await Linking.openURL(url);
+      const status = await completeStripeConnectOnboarding();
+      setStripeLinked(status.linked);
+      if (!status.linked) {
+        Alert.alert(
+          'Stripe setup unfinished',
+          'Finish payout onboarding to accept protected payments.',
+        );
+      }
     } catch (e) {
       Alert.alert('Could not open Stripe', e instanceof Error ? e.message : 'Try again.');
     } finally {

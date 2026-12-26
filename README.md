@@ -587,7 +587,7 @@ sequenceDiagram
     participant St as Stripe
     participant DB as PostgreSQL
 
-    Note over API,St: Seller has already completed Stripe Connect onboarding
+    Note over API,St: Seller has already completed Stripe Connect onboarding.<br/>iOS onboarding returns through FRONTEND_URL /stripe/connect/return, then orbit://stripe-connect.
 
     B->>FE: Open checkout
     FE->>API: POST /payments/intent {listingId}
@@ -749,7 +749,7 @@ All routes are served from the backend root (`http://localhost:3000` in developm
 | `POST` | `/transactions/verify-meetup-code` 🔒 | Confirm the handoff; rejects expired codes |
 | `POST` | `/transactions/:id/meetup/propose` · `/accept` · `/cancel` 🔒 | Schedule a meetup on a live reservation |
 | `GET` | `/transactions/active/seller` · `/active/buyer` · `/history` 🔒 | Order views; `meetupCode` is returned only to the buyer |
-| `POST` | `/payments/connect` · `GET /payments/connect/status` 🔒 | Stripe Connect onboarding |
+| `POST` | `/payments/connect` · `GET /payments/connect/status` 🔒 | Stripe Connect onboarding. `{ "client": "ios" }` returns through the web handoff pages and the Orbit app scheme. |
 | `POST` | `/payments/intent` 🔒 | Create or reuse an escrow PaymentIntent |
 | `POST` | `/payments/webhook` | Stripe authorization, failure, and cancel events (signature-verified) |
 

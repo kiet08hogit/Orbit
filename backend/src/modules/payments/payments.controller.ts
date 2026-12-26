@@ -3,6 +3,7 @@ import { Request } from 'express';
 import { PaymentsService } from './payments.service';
 import { ClerkAuthGuard } from '../../common/guards/clerk-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { CreateConnectAccountDto } from './dto/create-connect-account.dto';
 
 @Controller('payments')
 export class PaymentsController {
@@ -10,8 +11,11 @@ export class PaymentsController {
 
     @UseGuards(ClerkAuthGuard)
     @Post('connect')
-    async createConnectAccount(@CurrentUser() user: any) {
-        return this.paymentsService.createStripeConnectAccount(user.clerkUserId);
+    async createConnectAccount(
+        @CurrentUser() user: any,
+        @Body() body: CreateConnectAccountDto,
+    ) {
+        return this.paymentsService.createStripeConnectAccount(user.clerkUserId, body?.client);
     }
 
     @UseGuards(ClerkAuthGuard)
