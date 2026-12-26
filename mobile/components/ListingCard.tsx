@@ -57,15 +57,17 @@ export function ListingCard({ listing, variant = 'grid', initialSaved = false, s
     <Press
       onPress={toggleSave}
       scaleTo={0.88}
-      accessibilityLabel={saved ? 'Remove from wishlist' : 'Save to wishlist'}
-      accessibilityState={{ selected: saved }}
+      accessibilityLabel={
+        savedStateUnknown ? 'Saved state unavailable' : saved ? 'Remove from wishlist' : 'Save to wishlist'
+      }
+      accessibilityState={{ selected: savedStateUnknown ? undefined : saved }}
       style={[styles.heartTarget, !row && styles.heartOnPhoto]}
     >
       <View style={[styles.heart, row && styles.heartPlain]}>
         <Heart
           size={18}
           color={savedStateUnknown ? palette.mutedForeground : palette.foreground}
-          fill={saved ? palette.foreground : 'transparent'}
+          fill={saved ? palette.foreground : savedStateUnknown ? palette.mutedForeground : 'transparent'}
           strokeWidth={1.8}
         />
       </View>
