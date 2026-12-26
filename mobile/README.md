@@ -6,7 +6,7 @@ same backend (NestJS at `:3000`), same Supabase Auth, same Socket.IO chat.
 
 ## Stack
 
-- **Expo SDK 51** + **Expo Router** (file-based routing)
+- **Expo SDK 58** + **Expo Router** (file-based routing)
 - **TypeScript** strict
 - **Supabase Auth** for sign-in, **Stripe React Native** for protected payments
 - **expo-notifications** for iOS push registration, badge count, and tap routing
@@ -20,7 +20,7 @@ same backend (NestJS at `:3000`), same Supabase Auth, same Socket.IO chat.
 
 ```bash
 cd mobile
-npm install
+npm install --legacy-peer-deps
 cp .env.example .env   # set EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY, EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY, and EXPO_PUBLIC_API_URL
 
 # Make sure the backend + Redis stack is up — see the root /run-orbit skill.
@@ -28,6 +28,17 @@ npm run ios            # or: npm run android, npm run web
 ```
 
 If `EXPO_PUBLIC_SUPABASE_URL` or `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is missing, the app shows a configuration screen instead of the sign-in form.
+
+## TestFlight
+
+Protected checkout needs a signed iOS build. From `mobile/`:
+
+```bash
+npx eas-cli build --platform ios --profile production
+npx eas-cli submit --platform ios --profile production --latest
+```
+
+The production profile points the app at the public HTTPS API.
 
 ## Project layout
 
@@ -92,8 +103,9 @@ Defined in `theme/colors.ts`. Dark surfaces, primary, and ring follow `frontend/
 
 Set `EXPO_PUBLIC_API_URL` to your NestJS host. The axios client (`lib/api.ts`) attaches a Supabase
 Bearer token via the `registerTokenGetter` bridge in `app/_layout.tsx`. The Socket.IO client
-(`lib/socket.ts`) connects with the same token in its `auth` payload and emits `authenticate`
-on connect, then waits for the `{ ok: true }` ack before treating the socket as ready.
+(`lib/socket.ts`) connects with the same token in its `auth` payload, emits `authenticate`
+on connect, and marks the socket ready once connected, because the live API often never
+returns the authenticate ack.
 After sign-in, `lib/push.ts` asks for notification permission, registers an `ExponentPushToken[...]` with `POST /notifications/push-token`, and syncs the app badge from unread inbox count.
 Sign-out unregisters that token with `DELETE /notifications/push-token`.
 A closed-app tap uses the push `linkUrl` to open the matching screen, or `/notifications` when `linkUrl` is missing.

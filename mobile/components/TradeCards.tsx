@@ -5,6 +5,7 @@ import {
   PanResponder,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   View,
@@ -279,7 +280,7 @@ const CARDS: { title: string; body: string; Visual: (props: { trade: Trade }) =>
 export function TradeCards() {
   const [trade, setTrade] = useState<Trade>(TRADES[0]);
   const [picker, setPicker] = useState(false);
-  const rowRef = useRef<ScrollView>(null);
+  const rowRef = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -449,7 +450,7 @@ const styles = StyleSheet.create({
   offerChipOn: { backgroundColor: palette.primary },
   offerChipLabel: { fontFamily: fontFamily.body, fontSize: 12, color: palette.body },
   offerChipLabelOn: { color: palette.onAccent, fontFamily: fontFamily.bodyMedium },
-  chatBg: { ...StyleSheet.absoluteFillObject, opacity: 0.45 },
+  chatBg: { ...StyleSheet.absoluteFill, opacity: 0.45 },
   chatBody: { padding: 16, gap: 8 },
   bubble: { maxWidth: '85%', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
   mine: { alignSelf: 'flex-end', backgroundColor: palette.primary },
@@ -482,7 +483,7 @@ const styles = StyleSheet.create({
   },
   spotName: { fontFamily: fontFamily.bodyMedium, fontSize: 13, color: palette.foreground },
   spotTime: { fontFamily: fontFamily.body, fontSize: 13, color: palette.body },
-  sealWrap: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  sealWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   swipeWrap: { flex: 1 },
   swipeNext: {
     position: 'absolute',

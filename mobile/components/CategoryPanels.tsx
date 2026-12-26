@@ -119,8 +119,8 @@ const styles = StyleSheet.create({
     height: 340,
     marginTop: -170,
   },
-  dim: { ...StyleSheet.absoluteFillObject, backgroundColor: '#000000' },
-  hit: { ...StyleSheet.absoluteFillObject },
+  dim: { ...StyleSheet.absoluteFill, backgroundColor: '#000000' },
+  hit: { ...StyleSheet.absoluteFill },
   rail: {
     position: 'absolute',
     left: 16,

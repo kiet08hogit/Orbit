@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Dimensions, StyleSheet, View } from 'react-native';
+import { Dimensions, StyleSheet, View, type ViewInstance } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { BUYER_SRC, LOGO_SRC, SELLER_SRC } from '@/components/handoffAssets';
 
@@ -243,8 +243,8 @@ frame(performance.now());
 }
 
 export function HandoffScene({ typed, verified, wrong, waiting, reduced, active, runId, onVisibleChange }: SceneState) {
-  const wrapRef = useRef<View>(null);
-  const ref = useRef<WebView>(null);
+  const wrapRef = useRef<ViewInstance>(null);
+  const ref = useRef<React.ComponentRef<typeof WebView>>(null);
   const [visible, setVisible] = useState(false);
   const visibleRef = useRef(false);
   const state = useRef({ typed, verified, wrong, waiting, reduced, active, runId });

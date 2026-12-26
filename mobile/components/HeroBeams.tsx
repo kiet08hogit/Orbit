@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Dimensions, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Dimensions, StyleSheet, View, type ViewInstance } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 const VERT = 'attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }';
@@ -128,8 +128,8 @@ if (gl) {
 
 /** Same dark hero light as the web landing: a dome cut into fine vertical streaks. */
 export function HeroBeams() {
-  const wrapRef = useRef<View>(null);
-  const ref = useRef<WebView>(null);
+  const wrapRef = useRef<ViewInstance>(null);
+  const ref = useRef<React.ComponentRef<typeof WebView>>(null);
   const [reduced, setReduced] = useState(false);
   const [visible, setVisible] = useState(false);
   const visibleRef = useRef(false);
@@ -187,7 +187,7 @@ export function HeroBeams() {
 
 const styles = StyleSheet.create({
   wrap: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     overflow: 'hidden',
     backgroundColor: '#000000',
   },

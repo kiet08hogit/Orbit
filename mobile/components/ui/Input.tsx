@@ -17,7 +17,7 @@ interface Props extends TextInputProps {
   trailingIcon?: React.ReactNode;
   containerStyle?: ViewStyle;
   variant?: 'default' | 'pill';
-  inputRef?: React.Ref<TextInput>;
+  inputRef?: React.Ref<React.ComponentRef<typeof TextInput>>;
 }
 
 export function Input({

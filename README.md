@@ -55,7 +55,7 @@ This README documents how Orbit is actually built — the services, the data mod
 | Layer | Technology |
 |---|---|
 | **Web** | Next.js 16 (App Router), React 19, Tailwind CSS v4, shadcn/ui, Framer Motion |
-| **Mobile** | Expo SDK 51, Expo Router, React Native |
+| **Mobile** | Expo SDK 58, Expo Router, React Native |
 | **Backend** | NestJS 11, TypeScript, Socket.io |
 | **Database** | PostgreSQL with the `pgvector` extension, via Prisma 7 (Amazon RDS) |
 | **Cache / Queue** | Amazon ElastiCache (Redis) for response cache, rate-limit store, BullMQ broker, and Expo push tokens |
@@ -800,7 +800,7 @@ All routes are served from the backend root (`http://localhost:3000` in developm
 
 ### Prerequisites
 
-- Node.js 18+ (verified on v24)
+- Node.js 22.13+ or 24.3+ (verified on v24). Expo SDK 58 requires that range.
 - Docker, for local Postgres. Redis is Amazon ElastiCache (`infra/elasticache-waf.yml`). A machine without AWS can use Homebrew Redis with `REDIS_HOST=localhost` and `REDIS_TLS=false`.
 - API keys: Supabase Auth, Stripe, Google Gemini, AWS S3, and Mapbox
 
@@ -857,7 +857,7 @@ The backend owns port 3000, so pin the frontend to 3001 or Next.js will drift to
 
 ```bash
 cd mobile
-npm install
+npm install --legacy-peer-deps
 npx expo start
 ```
 

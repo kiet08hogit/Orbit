@@ -183,7 +183,7 @@ export default function PurchaseHistoryScreen() {
                   </>
                 )}
               </View>
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
             visibleOffers.length === 0 && !offersFailed ? (
@@ -202,7 +202,7 @@ export default function PurchaseHistoryScreen() {
                   onAction={() => router.push('/add-product')}
                 />
               )
-            ) : null
+            ) : undefined
           }
           ItemSeparatorComponent={() => <View style={styles.separator} />}
           renderItem={({ item }) => (

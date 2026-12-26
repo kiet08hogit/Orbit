@@ -24,7 +24,7 @@ export default function SignUpScreen() {
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'details' | 'code'>('details');
   const [busy, setBusy] = useState(false);
-  const passwordRef = useRef<TextInput>(null);
+  const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   const eduError =
     email.length > 3 && !isEduEmail(email)
