@@ -188,9 +188,6 @@ export default function Thread() {
   const counterpartyId =
     counterparty?.id ?? (isBuyer ? listingSeller?.id ?? listing?.sellerId : undefined);
   const name = counterparty?.name ?? counterparty?.username ?? 'Conversation';
-  const dealFromCounterparty = listingFailed && !!counterpartyId && !isSeller && !isBuyer;
-  const showMeetups = isSeller || dealFromCounterparty;
-  const showPurchases = isBuyer || dealFromCounterparty;
   const reloadDeals = () => {
     void load();
     loadListing();
@@ -268,7 +265,7 @@ export default function Thread() {
                 <Text style={[type.label, { color: palette.foreground }]}>Try again</Text>
               </Press>
             ) : null}
-            {showMeetups ? (
+            {isSeller ? (
               <Press
                 onPress={() => setShowSellerModal(true)}
                 hitSlop={{ top: 4, bottom: 4 }}
@@ -277,7 +274,7 @@ export default function Thread() {
                 <Text style={[type.label, { color: palette.foreground }]}>Meetups</Text>
               </Press>
             ) : null}
-            {showPurchases ? (
+            {isBuyer ? (
               <Press
                 onPress={() => setShowBuyerModal(true)}
                 hitSlop={{ top: 4, bottom: 4 }}
