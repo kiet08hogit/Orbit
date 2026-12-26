@@ -81,7 +81,7 @@ Defined in `theme/colors.ts`. Dark surfaces, primary, and ring follow `frontend/
 - **Foreground:** `#f7f7f4` (warm cream)
 - **Ink:** `#26251e` (warm near-black, used for second-tile contrast band)
 - **Primary / accent:** `#f7f7f4` with `#14120b` labels — primary CTAs and active states
-- **Category tones:** peach / mint / blue / lavender / gold pastels, used on the landing hero
+- **Category tones:** peach / mint / blue / lavender / gold pastels remain in the palette
 - **Type:** Inter for headings at Medium with tight tracking, matching the landing page;
   JetBrains Mono for the meetup code;
   Instrument Serif Italic for landing category panel titles

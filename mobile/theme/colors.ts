@@ -50,7 +50,7 @@ export const palette = {
   error: '#e5486d',
   warning: '#c08532',
 
-  // timeline pastels (DESIGN-cursor.md — category tags only)
+  // timeline pastels from DESIGN-cursor.md
   catThinking: '#dfa88f',
   catGrep: '#9fc9a2',
   catRead: '#9fbbe0',
