@@ -22,7 +22,6 @@ export function useSavedListings(): { ids: Set<string>; failed: boolean; reload:
         setFailed(false);
       })
       .catch(() => {
-        setIds(new Set());
         setFailed(true);
       });
   }, [isSignedIn]);

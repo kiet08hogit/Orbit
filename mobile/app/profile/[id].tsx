@@ -69,15 +69,6 @@ export default function PublicProfile() {
     );
   }
 
-  if (saved.failed) {
-    return (
-      <Screen padded={false}>
-        <AppHeader back borderless />
-        <LoadError what="Saved listings" onRetry={saved.reload} />
-      </Screen>
-    );
-  }
-
   const isMe = profile.clerkUserId === clerkUser?.id;
   const listings = profile.listings ?? [];
   const displayName = profile.name ?? profile.username ?? 'Student';
@@ -163,6 +154,7 @@ export default function PublicProfile() {
             <Text accessibilityRole="header" style={[type.displaySm, styles.listingsTitle]}>
               Listings
             </Text>
+            {saved.failed ? <LoadError what="Saved listings" onRetry={saved.reload} /> : null}
           </View>
         }
         ListEmptyComponent={
@@ -170,8 +162,8 @@ export default function PublicProfile() {
             {isMe ? 'You have nothing listed right now.' : `${displayName} has nothing listed right now.`}
           </Text>
         }
-        extraData={saved.ids}
-        renderItem={({ item }) => <ListingCard listing={item} initialSaved={saved.ids.has(item.id)} own={isMe} style={{ width: cardWidth }} />}
+        extraData={[saved.ids, saved.failed]}
+        renderItem={({ item }) => <ListingCard listing={item} initialSaved={saved.ids.has(item.id)} savedUnknown={saved.failed} own={isMe} style={{ width: cardWidth }} />}
       />
     </Screen>
   );
