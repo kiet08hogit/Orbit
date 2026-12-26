@@ -1070,7 +1070,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
         let event: any;
 
-        // Refuse unsigned events: without the secret anyone could forge a payment.
+        // Refuse unsigned events: without a configured webhook secret anyone could forge a payment.
         if (webhookSecrets.length === 0) {
             throw new InternalServerErrorException('STRIPE_WEBHOOK_SECRET is not configured');
         }

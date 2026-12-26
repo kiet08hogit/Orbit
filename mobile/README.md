@@ -110,7 +110,7 @@ Endpoints used:
 | `GET /conversations/:id/messages` | Thread |
 | `GET /payments/connect/status` | Stripe Connect status (profile) |
 | `POST /payments/connect` | Stripe Connect onboarding. The iOS app sends `{ "client": "ios" }` so Stripe returns through `/stripe/connect/return` and `orbit://stripe-connect`. |
-| `POST /payments/intent` | Create or reuse a PaymentIntent for Payment Sheet checkout |
+| `POST /payments/intent` | Create or reuse a PaymentIntent for Payment Sheet checkout. Returns `stripeAccountId` for the account that owns the intent, or null when the intent lives on the platform |
 | `GET /notifications` · `/unread-count` | Inbox and badge |
 | `POST` · `DELETE /notifications/push-token` | Register or remove the Expo push token |
 
