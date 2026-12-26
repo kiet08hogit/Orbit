@@ -20,6 +20,7 @@ export default function PublicProfile() {
   const cardWidth = (width - spacing.base * 2 - spacing.sm) / 2;
   const [profile, setProfile] = useState<User | null>(null);
   const [reviews, setReviews] = useState<ReviewsResponse | null>(null);
+  const [reviewsFailed, setReviewsFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [missing, setMissing] = useState(false);
   const [following, setFollowing] = useState(false);
@@ -27,12 +28,21 @@ export default function PublicProfile() {
 
   const load = useCallback(() => {
     if (!id) return;
+    setReviewsFailed(false);
     usersApi
       .get(id)
       .then((u) => {
         setProfile(u);
         setFollowing(!!u.isFollowing);
-        if (u.id) reviewsApi.forUser(u.id).then(setReviews).catch(() => {});
+        if (u.id) {
+          reviewsApi
+            .forUser(u.id)
+            .then((next) => {
+              setReviews(next);
+              setReviewsFailed(false);
+            })
+            .catch(() => setReviewsFailed(true));
+        }
       })
       .catch((e) => {
         setProfile(null);
@@ -130,15 +140,20 @@ export default function PublicProfile() {
                 items={[
                   { label: 'followers', value: profile._count?.followers ?? 0 },
                   { label: 'following', value: profile._count?.following ?? 0 },
-                  hasReviews
-                    ? {
-                        label: `from ${reviews.totalCount} ${reviews.totalCount === 1 ? 'review' : 'reviews'}`,
-                        value: reviews.averageRating.toFixed(1),
-                      }
-                    : { label: 'reviews', value: 0 },
+                  ...(reviews
+                    ? [
+                        hasReviews
+                          ? {
+                              label: `from ${reviews.totalCount} ${reviews.totalCount === 1 ? 'review' : 'reviews'}`,
+                              value: reviews.averageRating.toFixed(1),
+                            }
+                          : { label: 'reviews', value: 0 },
+                      ]
+                    : []),
                 ]}
               />
             </View>
+            {reviewsFailed ? <LoadError what="Reviews" onRetry={load} /> : null}
             {!isMe ? (
               <View style={styles.actions}>
                 <Button

@@ -37,6 +37,8 @@ export default function ListingDetail() {
   const [savedFailed, setSavedFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [existingOffer, setExistingOffer] = useState<Offer | null>(null);
+  const [offersFailed, setOffersFailed] = useState(false);
+  const [offersSettled, setOffersSettled] = useState(false);
   const [page, setPage] = useState(0);
   const [enlargedImage, setEnlargedImage] = useState<string | null>(null);
 
@@ -61,14 +63,27 @@ export default function ListingDetail() {
         setSavedFailed(false);
       }
 
-      if (user) {
+      const isOwner = listing.seller?.clerkUserId === user?.id;
+      if (user && !isOwner) {
+        setOffersSettled(false);
+        setOffersFailed(false);
         offersApi
           .mySentOffers()
           .then((offers) => {
              const offer = offers.find(o => o.listingId === id && o.status !== 'CANCELLED');
              setExistingOffer(offer || null);
+             setOffersFailed(false);
           })
-          .catch(() => {});
+          .catch(() => {
+            setOffersFailed(true);
+          })
+          .finally(() => {
+            setOffersSettled(true);
+          });
+      } else {
+        setExistingOffer(null);
+        setOffersFailed(false);
+        setOffersSettled(true);
       }
     } catch (e: any) {
       setData(null);
@@ -324,6 +339,7 @@ export default function ListingDetail() {
         ) : null}
 
         {savedFailed && !isMine ? <LoadError what="Saved listings" onRetry={load} /> : null}
+        {offersFailed && !isMine ? <LoadError what="Your offer" onRetry={load} /> : null}
 
         <View style={styles.head}>
           <Text accessibilityRole="header" style={[type.displayMd, styles.ink]}>
@@ -461,7 +477,7 @@ export default function ListingDetail() {
                 strokeWidth={1.7}
               />
             </Press>
-            {!existingOffer ? (
+            {(!user || (offersSettled && !offersFailed)) && !existingOffer ? (
               <Button label="Make offer" variant="outline" onPress={handleMakeOffer} style={{ flex: 1 }} />
             ) : null}
             <Button label="Reserve" onPress={buy} disabled={data.status !== 'ACTIVE'} style={{ flex: 1 }} />

@@ -37,6 +37,7 @@ export default function ProfileTab() {
   const [listingsFailed, setListingsFailed] = useState(false);
   const [myListings, setMyListings] = useState<Listing[] | null>(null);
   const [reviews, setReviews] = useState<ReviewsResponse | null>(null);
+  const [reviewsFailed, setReviewsFailed] = useState(false);
   const [stripeLinked, setStripeLinked] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [eduCode, setEduCode] = useState('');
@@ -50,7 +51,13 @@ export default function ProfileTab() {
         setMe(user);
         setFailed(false);
         if (user.id) {
-          reviewsApi.forUser(user.id).then(setReviews).catch(() => {});
+          reviewsApi
+            .forUser(user.id)
+            .then((next) => {
+              setReviews(next);
+              setReviewsFailed(false);
+            })
+            .catch(() => setReviewsFailed(true));
         }
       })
       .catch((e: any) => {
@@ -146,19 +153,24 @@ export default function ProfileTab() {
           <Text style={[type.body, { color: palette.body }]}>
             {[me?.username ? `@${me.username}` : me?.email, me?.university].filter(Boolean).join(' · ')}
           </Text>
-          {myListings && reviews ? (
+          {myListings ? (
             <View style={styles.stats}>
               <ProfileStats
                 items={[
                   { label: 'listed', value: listings.length },
                   { label: 'sold', value: soldCount },
-                  hasReviews
-                    ? { label: 'rating', value: reviews.averageRating.toFixed(1) }
-                    : { label: 'reviews', value: 0 },
+                  ...(reviews
+                    ? [
+                        hasReviews
+                          ? { label: 'rating', value: reviews.averageRating.toFixed(1) }
+                          : { label: 'reviews', value: 0 },
+                      ]
+                    : []),
                 ]}
               />
             </View>
           ) : null}
+          {reviewsFailed ? <LoadError what="Reviews" onRetry={load} /> : null}
         </View>
       ) : failed ? (
         <LoadError what="Your profile" onRetry={load} />
