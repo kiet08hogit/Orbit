@@ -62,6 +62,8 @@ export default function BrowseListings() {
   const [priceFilter, setPriceFilter] = useState<PriceFilter>('all');
   const [campusFilter, setCampusFilter] = useState<CampusFilter>('all');
   const [campusName, setCampusName] = useState<string | undefined>();
+  const [campusLoaded, setCampusLoaded] = useState(false);
+  const [campusFailed, setCampusFailed] = useState(false);
 
   const [refreshing, setRefreshing] = useState(false);
 
@@ -73,15 +75,22 @@ export default function BrowseListings() {
     setQuery(params.q ?? '');
   }, [params.q]);
 
-  useEffect(() => {
+  const loadCampus = useCallback(() => {
     if (!isSignedIn) {
       setCampusName(undefined);
       setCampusFilter('all');
+      setCampusLoaded(false);
+      setCampusFailed(false);
       return;
     }
+    setCampusLoaded(false);
+    setCampusFailed(false);
     usersApi
       .me()
-      .then((user) => setCampusName(user.university ?? undefined))
+      .then((user) => {
+        setCampusName(user.university ?? undefined);
+        setCampusLoaded(true);
+      })
       .catch((e: any) => {
         if (e?.response?.status === 409) {
           const message = e.response?.data?.message;
@@ -91,8 +100,13 @@ export default function BrowseListings() {
           );
         }
         setCampusName(undefined);
+        setCampusFailed(true);
       });
   }, [isSignedIn]);
+
+  useEffect(() => {
+    loadCampus();
+  }, [loadCampus]);
 
   const load = useCallback(async () => {
     try {
@@ -283,6 +297,10 @@ export default function BrowseListings() {
                   checked={campusFilter === 'campus'}
                   onPress={() => setCampusFilter('campus')}
                 />
+              ) : isSignedIn && campusFailed ? (
+                <ListRow label="Your campus" detail="Try again" onPress={loadCampus} />
+              ) : isSignedIn && !campusLoaded ? (
+                <ListRow label="Your campus" />
               ) : (
                 <ListRow
                   label="Your campus"
