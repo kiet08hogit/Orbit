@@ -265,10 +265,25 @@ export default function ListingDetail() {
               <IconButton label="Report listing" onPress={report}>
                 <Flag color={palette.body} size={20} strokeWidth={1.6} />
               </IconButton>
-              <IconButton label={saved ? 'Remove from wishlist' : 'Save to wishlist'} onPress={toggleSave}>
+              <IconButton
+                label={
+                  savedFailed && !saved
+                    ? 'Saved state unavailable'
+                    : saved
+                      ? 'Remove from wishlist'
+                      : 'Save to wishlist'
+                }
+                onPress={toggleSave}
+              >
                 <Heart
                   color={savedFailed && !saved ? palette.mutedForeground : palette.foreground}
-                  fill={saved ? palette.foreground : 'transparent'}
+                  fill={
+                    saved
+                      ? palette.foreground
+                      : savedFailed
+                        ? palette.mutedForeground
+                        : 'transparent'
+                  }
                   size={21}
                   strokeWidth={1.7}
                 />

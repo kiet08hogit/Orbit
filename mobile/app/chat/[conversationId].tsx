@@ -49,6 +49,7 @@ export default function Thread() {
   const [showBuyerModal, setShowBuyerModal] = useState(false);
   const [enlargedImage, setEnlargedImage] = useState<string | null>(null);
   const [contextListing, setContextListing] = useState<Listing | null>(null);
+  const [listingFailed, setListingFailed] = useState(false);
   
   useEffect(() => {
     const show = Keyboard.addListener('keyboardWillShow', () => setKeyboardUp(true));
@@ -155,16 +156,27 @@ export default function Thread() {
   const isSeller = !!sellerClerkId && sellerClerkId === user?.id;
   const isBuyer = !!sellerClerkId && !!user?.id && sellerClerkId !== user?.id;
 
-  useEffect(() => {
+  const loadListing = useCallback(() => {
     if (!activeListingId) {
       setContextListing(null);
+      setListingFailed(false);
       return;
     }
     listingsApi
       .get(activeListingId)
-      .then(setContextListing)
-      .catch(() => setContextListing(null));
+      .then((next) => {
+        setContextListing(next);
+        setListingFailed(false);
+      })
+      .catch(() => {
+        setContextListing(null);
+        setListingFailed(true);
+      });
   }, [activeListingId]);
+
+  useEffect(() => {
+    loadListing();
+  }, [loadListing]);
 
   const listing = contextListing ?? activeListingMessage?.listing;
   const listingSeller = listing?.seller;
@@ -176,8 +188,12 @@ export default function Thread() {
   const counterpartyId =
     counterparty?.id ?? (isBuyer ? listingSeller?.id ?? listing?.sellerId : undefined);
   const name = counterparty?.name ?? counterparty?.username ?? 'Conversation';
+  const dealFromCounterparty = listingFailed && !!counterpartyId && !isSeller && !isBuyer;
+  const showMeetups = isSeller || dealFromCounterparty;
+  const showPurchases = isBuyer || dealFromCounterparty;
   const reloadDeals = () => {
     void load();
+    loadListing();
   };
 
   return (
@@ -209,7 +225,7 @@ export default function Thread() {
           </IconButton>
         </View>
 
-        {listing || isSeller || isBuyer ? (
+        {listing || isSeller || isBuyer || listingFailed ? (
           <View style={styles.context}>
             {listing ? (
               <Pressable
@@ -226,18 +242,48 @@ export default function Thread() {
                   <Text style={[type.bodySm, { color: palette.body }]}>{formatPrice(listing.price)}</Text>
                 </View>
               </Pressable>
+            ) : listingFailed ? (
+              <Press
+                onPress={loadListing}
+                accessibilityLabel="Listing did not load. Try again"
+                style={styles.contextListing}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={[type.label, { color: palette.foreground }]}>
+                    Listing did not load
+                  </Text>
+                  <Text style={[type.bodySm, { color: palette.body }]}>Try again</Text>
+                </View>
+              </Press>
             ) : (
               <View style={{ flex: 1 }} />
             )}
-            {isSeller || isBuyer ? (
+            {listingFailed && listing ? (
               <Press
-                onPress={() => (isSeller ? setShowSellerModal(true) : setShowBuyerModal(true))}
+                onPress={loadListing}
+                hitSlop={{ top: 4, bottom: 4 }}
+                accessibilityLabel="Listing did not load. Try again"
+                style={styles.contextAction}
+              >
+                <Text style={[type.label, { color: palette.foreground }]}>Try again</Text>
+              </Press>
+            ) : null}
+            {showMeetups ? (
+              <Press
+                onPress={() => setShowSellerModal(true)}
                 hitSlop={{ top: 4, bottom: 4 }}
                 style={styles.contextAction}
               >
-                <Text style={[type.label, { color: palette.foreground }]}>
-                  {isSeller ? 'Meetups' : 'Purchases'}
-                </Text>
+                <Text style={[type.label, { color: palette.foreground }]}>Meetups</Text>
+              </Press>
+            ) : null}
+            {showPurchases ? (
+              <Press
+                onPress={() => setShowBuyerModal(true)}
+                hitSlop={{ top: 4, bottom: 4 }}
+                style={styles.contextAction}
+              >
+                <Text style={[type.label, { color: palette.foreground }]}>Purchases</Text>
               </Press>
             ) : null}
           </View>
