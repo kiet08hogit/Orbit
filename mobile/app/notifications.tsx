@@ -46,6 +46,7 @@ export default function NotificationsScreen() {
         setFailed(false);
       })
       .catch(() => {
+        if (requested !== filterRef.current) return;
         setItems([]);
         setFailed(true);
       })

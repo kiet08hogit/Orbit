@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -55,13 +55,18 @@ export default function CommunityTab() {
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<PostType | 'ALL'>('ALL');
+  const filterRef = useRef(filter);
+  filterRef.current = filter;
 
   const load = useCallback(async () => {
+    const requested = filter;
     try {
-      const data = await postsApi.list(filter === 'ALL' ? undefined : filter);
+      const data = await postsApi.list(requested === 'ALL' ? undefined : requested);
+      if (requested !== filterRef.current) return;
       setPosts(data);
       setFailed(false);
     } catch {
+      if (requested !== filterRef.current) return;
       setPosts([]);
       setFailed(true);
     }

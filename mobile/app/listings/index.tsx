@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth-context';
@@ -66,6 +66,10 @@ export default function BrowseListings() {
   const [campusFailed, setCampusFailed] = useState(false);
 
   const [refreshing, setRefreshing] = useState(false);
+  const categoryRef = useRef(category);
+  const queryRef = useRef(submittedQuery);
+  categoryRef.current = category;
+  queryRef.current = submittedQuery;
 
   const router = useRouter();
   const { width } = useWindowDimensions();
@@ -109,16 +113,22 @@ export default function BrowseListings() {
   }, [loadCampus]);
 
   const load = useCallback(async () => {
+    const requestedCategory = category;
+    const requestedQuery = submittedQuery;
+    const stale = () =>
+      requestedCategory !== categoryRef.current || requestedQuery !== queryRef.current;
     try {
-      const result = submittedQuery.trim()
-        ? await listingsApi.recommendations(submittedQuery.trim(), category)
-        : await listingsApi.all({ category });
+      const result = requestedQuery.trim()
+        ? await listingsApi.recommendations(requestedQuery.trim(), requestedCategory)
+        : await listingsApi.all({ category: requestedCategory });
+      if (stale()) return;
       setData(result);
       setError(null);
     } catch (e) {
+      if (stale()) return;
       setError(e instanceof Error ? e.message : 'Could not reach Orbit');
     } finally {
-      setLoading(false);
+      if (!stale()) setLoading(false);
     }
   }, [category, submittedQuery]);
 
