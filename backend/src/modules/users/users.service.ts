@@ -1,9 +1,9 @@
 import { Injectable, Logger, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { Resend } from 'resend';
 import * as crypto from 'crypto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { sendOrbitEmail } from '../../common/mail/send-orbit-email';
 
 @Injectable()
 export class UsersService {
@@ -305,31 +305,22 @@ export class UsersService {
             }
         });
 
-        const from = process.env.RESEND_FROM?.trim();
-        if (!from || from.includes('resend.dev')) {
-            throw new BadRequestException('Verification email must be sent from a verified domain.');
-        }
-
-        const resend = new Resend(process.env.RESEND_API_KEY);
         try {
-            const { error } = await resend.emails.send({
-                from,
+            await sendOrbitEmail({
                 to: email,
                 subject: 'Verify your .edu email for Orbit',
                 html: `
                     <h2>Welcome to Orbit!</h2>
                     <p>Your verification code is: <strong>${code}</strong></p>
                     <p>This code will expire in 15 minutes.</p>
-                `
+                `,
+                text: `Your Orbit verification code is ${code}. This code will expire in 15 minutes.`,
             });
-            if (error) {
-                console.error('[EDU VERIFICATION] Failed to send email via Resend:', error);
-                throw new BadRequestException('Failed to send verification email. Please ensure your email is correct and try again.');
-            }
-            console.log(`[EDU VERIFICATION] Sent email to ${email} successfully.`);
         } catch (error) {
-            if (error instanceof BadRequestException) throw error;
-            console.error('[EDU VERIFICATION] Failed to send email via Resend:', error);
+            const message = error instanceof Error ? error.message : '';
+            if (message.includes('verified domain')) {
+                throw new BadRequestException('Verification email must be sent from a verified domain.');
+            }
             throw new BadRequestException('Failed to send verification email. Please ensure your email is correct and try again.');
         }
         

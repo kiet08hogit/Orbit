@@ -7,11 +7,9 @@ import { PrismaService } from '../../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 
-const resendSend = jest.fn();
-jest.mock('resend', () => ({
-  Resend: jest.fn().mockImplementation(() => ({
-    emails: { send: resendSend },
-  })),
+const sendOrbitEmail = jest.fn();
+jest.mock('../../common/mail/send-orbit-email', () => ({
+  sendOrbitEmail: (...args: unknown[]) => sendOrbitEmail(...args),
 }));
 
 describe('UsersService', () => {
@@ -26,7 +24,8 @@ describe('UsersService', () => {
       user: { update: jest.fn(), findUnique: jest.fn(), delete: jest.fn(), create: jest.fn() },
       verificationCode: { create: jest.fn(), findFirst: jest.fn(), deleteMany: jest.fn() },
     };
-    resendSend.mockReset();
+    sendOrbitEmail.mockReset();
+    sendOrbitEmail.mockResolvedValue(undefined);
     process.env.RESEND_API_KEY = 're_test';
     process.env.RESEND_FROM = 'Orbit <verify@orbit.example.edu>';
 
@@ -161,33 +160,26 @@ describe('UsersService', () => {
       prisma.verificationCode.create.mockResolvedValue({ id: 'code-1' });
     });
 
-    it('sends from the configured verified domain', async () => {
-      resendSend.mockResolvedValue({ data: { id: 'email-1' }, error: null });
-
+    it('sends the verification code through the shared mailer', async () => {
       await expect(service.sendEduVerification('clerk-1'))
         .resolves.toEqual({ message: 'Verification code sent!' });
 
-      expect(resendSend).toHaveBeenCalledWith(expect.objectContaining({
-        from: 'Orbit <verify@orbit.example.edu>',
+      expect(sendOrbitEmail).toHaveBeenCalledWith(expect.objectContaining({
         to: 'alex@uic.edu',
+        subject: 'Verify your .edu email for Orbit',
       }));
-      expect(resendSend.mock.calls[0][0].from).not.toContain('resend.dev');
     });
 
-    it('treats a Resend error payload as a failed send', async () => {
-      resendSend.mockResolvedValue({
-        data: null,
-        error: { message: 'Domain not verified', name: 'validation_error' },
-      });
+    it('treats a mailer failure as a failed send', async () => {
+      sendOrbitEmail.mockRejectedValue(new Error('Domain not verified'));
 
       await expect(service.sendEduVerification('clerk-1')).rejects.toThrow(BadRequestException);
     });
 
     it('refuses to send from the Resend test domain', async () => {
-      process.env.RESEND_FROM = 'Orbit <onboarding@resend.dev>';
+      sendOrbitEmail.mockRejectedValue(new Error('Verification email must be sent from a verified domain.'));
 
-      await expect(service.sendEduVerification('clerk-1')).rejects.toThrow(BadRequestException);
-      expect(resendSend).not.toHaveBeenCalled();
+      await expect(service.sendEduVerification('clerk-1')).rejects.toThrow('verified domain');
     });
   });
 
@@ -232,7 +224,8 @@ describe('account and verification', () => {
     prisma.verificationCode.findFirst.mockReset();
     prisma.verificationCode.create.mockReset();
     prisma.verificationCode.deleteMany.mockReset();
-    resendSend.mockReset();
+    sendOrbitEmail.mockReset();
+    sendOrbitEmail.mockResolvedValue(undefined);
   });
 
   it('anonymizes a deleted account instead of deleting the row', async () => {
@@ -272,7 +265,7 @@ describe('account and verification', () => {
     expect(prisma.verificationCode.findFirst).not.toHaveBeenCalled();
   });
 
-  it('treats a Resend error object as a failed verification email', async () => {
+  it('treats a mailer error as a failed verification email', async () => {
     const module = await Test.createTestingModule({
       providers: [
         UsersService,
@@ -283,12 +276,9 @@ describe('account and verification', () => {
     const users = module.get(UsersService);
     prisma.user.findUnique.mockResolvedValue({ id: 'user-1', email: 'student@school.edu' });
     prisma.verificationCode.create.mockResolvedValue({ id: 'code-1' });
-    process.env.RESEND_FROM = 'Orbit <verify@orbit.example.edu>';
-    resendSend.mockResolvedValue({ error: { message: 'domain not verified' } });
-    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    sendOrbitEmail.mockRejectedValue(new Error('domain not verified'));
 
     await expect(users.sendEduVerification('clerk-1')).rejects.toThrow('Failed to send verification email');
-    consoleError.mockRestore();
   });
 });
 

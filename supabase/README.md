@@ -33,4 +33,6 @@ SUPABASE_WEBHOOK_SECRET=
 
 Never put the secret or service role key in web or Expo env.
 
-Account deletion and admin bans use `SUPABASE_SECRET_KEY`.
+Account deletion, admin bans, and confirmed signup after the 6-digit code use `SUPABASE_SECRET_KEY`.
+First-time sign-up does not use the Supabase confirmation link.
+The API emails a 6-digit code, then creates the Auth user with `email_confirm` set.

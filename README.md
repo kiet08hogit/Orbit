@@ -402,7 +402,12 @@ sequenceDiagram
 
     U->>FE: Sign up with university email
     FE->>FE: Reject if email does not end in .edu
-    FE->>A: Create session
+    FE->>API: POST /auth/signup/send
+    API->>U: 6-digit code by email
+    U->>FE: Enter the code
+    FE->>API: POST /auth/signup/verify
+    API->>A: Create a confirmed Auth user
+    FE->>A: Sign in with password
     A-->>FE: Access token
     FE->>API: GET /users/me (Bearer JWT)
     API->>A: Verify JWT via JWKS
@@ -419,6 +424,9 @@ Account deletion removes the Supabase Auth user with the backend secret key firs
 
 Supabase Auth is the sign-in provider on web, Expo, and NestJS.
 The NestJS API verifies the Supabase access token and still rejects non-`.edu` emails.
+First-time sign-up sends a 6-digit code and creates the Auth user only after that code matches.
+Signup codes live in Redis for 15 minutes.
+The mailer uses Brevo when `BREVO_API_KEY` and a verified from address are set, and Resend if Brevo is unset or the Brevo send fails.
 Marketplace rows stay on the shared RDS database.
 `User.clerkUserId` stores the Supabase user UUID.
 Setup lives in `supabase/README.md`.
@@ -690,6 +698,7 @@ All routes are served from the backend root (`http://localhost:3000` in developm
 | `GET` | `/users/:id` 🔒 | Public profile |
 | `GET` | `/users/:id/followers` · `/following` 🔒 | Follow graph |
 | `POST` | `/users/:id/follow` 🔒 | Toggle follow |
+| `POST` | `/auth/signup/send` · `/verify` | Send a 6-digit signup code, then create the confirmed Auth user |
 | `POST` | `/users/verify-edu/send` · `/verify` 🔒 | Send and check a 6-digit `.edu` verification code |
 | `DELETE` | `/users/me` | Delete the signed-in Auth account first, then anonymize the local row |
 | `POST` | `/webhooks/supabase` | Supabase Auth user sync |
@@ -790,7 +799,8 @@ cp mobile/.env.example mobile/.env
 - `CORS_ORIGINS`: comma-separated web origins allowed to call the REST API and Socket.io server. Defaults to `http://localhost:3001`. Set it to your deployed frontend URL in production. The native mobile app sends no `Origin` header, so CORS doesn't affect it.
 - `THROTTLE_LIMIT`: requests per minute per IP (default 100). Raise it only for local load tests. Code-verification, email, and AI endpoints have their own stricter limits.
 - `REDIS_HOST` / `REDIS_AUTH_TOKEN`: ElastiCache primary endpoint and AUTH token. TLS is on for `*.cache.amazonaws.com`. Put the token in when you have it.
-- `RESEND_FROM`: verified sender for `.edu` verification email. The Resend test domain is refused.
+- `BREVO_API_KEY` / `BREVO_FROM`: Brevo key and verified sender for signup and `.edu` codes. If Brevo is unset or the send fails, Orbit uses Resend.
+- `RESEND_FROM`: verified sender for the Resend backup. The Resend test domain is refused.
 
 ### 3. Backend
 

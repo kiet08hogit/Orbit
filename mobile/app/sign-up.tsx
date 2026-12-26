@@ -3,20 +3,35 @@ import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { palette, spacing, type } from '@/theme';
 import { Screen, Button, Input } from '@/components/ui';
+import { api } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
 import { isEduEmail } from '@/lib/edu';
+
+function apiMessage(error: unknown) {
+  if (typeof error === 'object' && error && 'response' in error) {
+    const message = (error as { response?: { data?: { message?: string | string[] } } }).response?.data?.message;
+    if (Array.isArray(message) && message[0]) return message[0];
+    if (typeof message === 'string' && message) return message;
+  }
+  return error instanceof Error ? error.message : 'Try again.';
+}
 
 export default function SignUpScreen() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [step, setStep] = useState<'details' | 'code'>('details');
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
 
   const eduError =
     email.length > 3 && !isEduEmail(email)
       ? 'Orbit is for students — use your .edu email.'
       : undefined;
+
+  const sendCode = async () => {
+    await api.post('/auth/signup/send', { email: email.trim() });
+  };
 
   const submit = async () => {
     if (eduError || !isEduEmail(email)) {
@@ -25,20 +40,41 @@ export default function SignUpScreen() {
     }
     setBusy(true);
     try {
-      const { data, error } = await supabase.auth.signUp({
+      if (step === 'details') {
+        await sendCode();
+        setStep('code');
+        return;
+      }
+      if (!/^\d{6}$/.test(code)) {
+        Alert.alert('Enter the 6-digit code', 'Check your university inbox for the Orbit code.');
+        return;
+      }
+      await api.post('/auth/signup/verify', {
+        email: email.trim(),
+        password,
+        code,
+      });
+      const { error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
       });
       if (error) {
         throw error;
       }
-      if (data.session) {
-        router.replace('/onboarding');
-        return;
-      }
-      setNotice('Check your university inbox to confirm the account, then sign in.');
+      router.replace('/onboarding');
     } catch (e) {
-      Alert.alert('Could not sign up', e instanceof Error ? e.message : 'Try again.');
+      Alert.alert(step === 'details' ? 'Could not send code' : 'Could not sign up', apiMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resendCode = async () => {
+    setBusy(true);
+    try {
+      await sendCode();
+    } catch (e) {
+      Alert.alert('Could not send code', apiMessage(e));
     } finally {
       setBusy(false);
     }
@@ -57,42 +93,83 @@ export default function SignUpScreen() {
         </Text>
       </View>
 
-      <Text style={[type.displayLg, styles.title]}>Create your Orbit account</Text>
-      <Text style={[type.bodyLg, styles.subtitle]}>
-        Join your campus marketplace — .edu email required.
+      <Text style={[type.displayLg, styles.title]}>
+        {step === 'details' ? 'Create your Orbit account' : 'Enter your code'}
       </Text>
-      <Input
-        label="UNIVERSITY EMAIL"
-        placeholder="you@uni.edu"
-        value={email}
-        onChangeText={setEmail}
-        autoCapitalize="none"
-        autoComplete="email"
-        keyboardType="email-address"
-        textContentType="emailAddress"
-        error={eduError}
-      />
-      <Input
-        label="PASSWORD"
-        placeholder="At least 8 characters"
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry
-        autoComplete="password-new"
-        textContentType="newPassword"
-        containerStyle={{ marginTop: spacing.base }}
-      />
-      {notice ? (
-        <Text style={[type.body, { color: palette.body, marginTop: spacing.base }]}>{notice}</Text>
-      ) : null}
+      <Text style={[type.bodyLg, styles.subtitle]}>
+        {step === 'details'
+          ? 'Join your campus marketplace — .edu email required.'
+          : `We sent a 6-digit code to ${email.trim()}.`}
+      </Text>
+      {step === 'details' ? (
+        <>
+          <Input
+            label="UNIVERSITY EMAIL"
+            placeholder="you@uni.edu"
+            value={email}
+            onChangeText={setEmail}
+            autoCapitalize="none"
+            autoComplete="email"
+            keyboardType="email-address"
+            textContentType="emailAddress"
+            error={eduError}
+          />
+          <Input
+            label="PASSWORD"
+            placeholder="At least 8 characters"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoComplete="password-new"
+            textContentType="newPassword"
+            containerStyle={{ marginTop: spacing.base }}
+          />
+        </>
+      ) : (
+        <Input
+          label="VERIFICATION CODE"
+          placeholder="6-digit code"
+          value={code}
+          onChangeText={(value) => setCode(value.replace(/\D/g, '').slice(0, 6))}
+          keyboardType="number-pad"
+          textContentType="oneTimeCode"
+          autoComplete="one-time-code"
+          maxLength={6}
+        />
+      )}
       <Button
-        label={busy ? 'Creating account…' : 'Create account'}
+        label={
+          busy
+            ? step === 'details'
+              ? 'Sending code…'
+              : 'Creating account…'
+            : step === 'details'
+              ? 'Send code'
+              : 'Verify and create account'
+        }
         loading={busy}
         onPress={submit}
         fullWidth
         size="lg"
         style={{ marginTop: spacing.lg }}
       />
+      {step === 'code' ? (
+        <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
+          <Pressable onPress={resendCode} disabled={busy} hitSlop={8} style={{ alignItems: 'center' }}>
+            <Text style={[type.body, { color: palette.accent }]}>Resend code</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              setStep('details');
+              setCode('');
+            }}
+            hitSlop={8}
+            style={{ alignItems: 'center' }}
+          >
+            <Text style={[type.body, { color: palette.body }]}>Edit email</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       <Pressable
         onPress={() => router.replace('/sign-in')}

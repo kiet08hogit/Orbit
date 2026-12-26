@@ -40,6 +40,19 @@ export async function deleteSupabaseUser(userId: string) {
     }
 }
 
+export async function createConfirmedSupabaseUser(email: string, password: string) {
+    const admin = requireSupabaseAdmin();
+    const { data, error } = await admin.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+    });
+    if (error) {
+        throw error;
+    }
+    return data.user;
+}
+
 export async function setSupabaseUserBan(userId: string, isBanned: boolean) {
     const admin = requireSupabaseAdmin();
     const { error } = await admin.auth.admin.updateUserById(userId, {
