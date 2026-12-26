@@ -115,13 +115,14 @@ export default function ListingDetail() {
 
   const toggleSave = async () => {
     if (isMine) return;
-    setSaved((v) => !v);
+    const next = savedFailed && !saved ? true : !saved;
+    setSaved(next);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     try {
       // LIKE both saves to wishlist and re-LIKE toggles off server-side interaction
-      await listingsApi.swipe(data.id, saved ? 'SKIP' : 'LIKE');
+      await listingsApi.swipe(data.id, next ? 'LIKE' : 'SKIP');
     } catch {
-      setSaved((v) => !v);
+      setSaved(!next);
     }
   };
 
@@ -264,16 +265,14 @@ export default function ListingDetail() {
               <IconButton label="Report listing" onPress={report}>
                 <Flag color={palette.body} size={20} strokeWidth={1.6} />
               </IconButton>
-              savedFailed ? null : (
-                <IconButton label={saved ? 'Remove from wishlist' : 'Save to wishlist'} onPress={toggleSave}>
-                  <Heart
-                    color={palette.foreground}
-                    fill={saved ? palette.foreground : 'transparent'}
-                    size={21}
-                    strokeWidth={1.7}
-                  />
-                </IconButton>
-              )
+              <IconButton label={saved ? 'Remove from wishlist' : 'Save to wishlist'} onPress={toggleSave}>
+                <Heart
+                  color={savedFailed && !saved ? palette.mutedForeground : palette.foreground}
+                  fill={saved ? palette.foreground : 'transparent'}
+                  size={21}
+                  strokeWidth={1.7}
+                />
+              </IconButton>
             </>
           )
         }
