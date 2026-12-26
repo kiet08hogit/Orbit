@@ -1015,6 +1015,35 @@ describe('PaymentsService', () => {
       expect(prisma.listing.updateMany).not.toHaveBeenCalled();
     });
 
+    it('returns a null stripeAccountId when an in-flight PaymentIntent lives on the platform', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce(buyer);
+      prisma.listing.findUnique.mockResolvedValue({ ...listing, status: 'PENDING_PAYMENT' });
+      prisma.transaction.findFirst.mockResolvedValueOnce({
+        id: 'tx_open',
+        buyerId: buyer.id,
+        listingId: listing.id,
+        createdAt: new Date(),
+        stripePaymentIntentId: 'pi_open',
+      });
+      mockStripe.paymentIntents.retrieve.mockImplementation(async (_id: string, _params: unknown, request?: { stripeAccount?: string }) => {
+        if (request?.stripeAccount) {
+          throw Object.assign(new Error('No such payment_intent: pi_open'), { code: 'resource_missing' });
+        }
+        return {
+          id: 'pi_open',
+          status: 'requires_payment_method',
+          client_secret: 'secret_open',
+        };
+      });
+
+      const result = await service.createPaymentIntent(buyer.clerkUserId, listing.id);
+
+      expect(result).toEqual({ clientSecret: 'secret_open', paymentIntentId: 'pi_open', stripeAccountId: null });
+      expect(mockStripe.paymentIntents.retrieve).toHaveBeenCalledWith('pi_open', {}, { stripeAccount: 'acct_seller' });
+      expect(mockStripe.paymentIntents.retrieve).toHaveBeenCalledWith('pi_open');
+      expect(mockStripe.paymentIntents.create).not.toHaveBeenCalled();
+    });
+
     it('rejects checkout when the seller account cannot take direct charges', async () => {
       prisma.user.findUnique.mockResolvedValueOnce(buyer);
       prisma.listing.findUnique.mockResolvedValue(listing);

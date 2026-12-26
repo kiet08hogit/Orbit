@@ -84,12 +84,9 @@ export default function Checkout() {
     setBusy(true);
     try {
       const { clientSecret, stripeAccountId } = await paymentsApi.createIntent(data.id);
-      if (!stripeAccountId) {
-        throw new Error('Seller payment account is missing.');
-      }
       await initStripe({
         publishableKey: stripePublishableKey,
-        stripeAccountId,
+        ...(stripeAccountId ? { stripeAccountId } : {}),
         merchantIdentifier: 'merchant.com.orbit.mobile',
         urlScheme: Linking.createURL(''),
       });
