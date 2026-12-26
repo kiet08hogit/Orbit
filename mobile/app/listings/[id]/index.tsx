@@ -34,6 +34,7 @@ export default function ListingDetail() {
   const [loading, setLoading] = useState(true);
   const [missing, setMissing] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [savedFailed, setSavedFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [existingOffer, setExistingOffer] = useState<Offer | null>(null);
   const [page, setPage] = useState(0);
@@ -45,11 +46,22 @@ export default function ListingDetail() {
       const listing = await listingsApi.get(id);
       setData(listing);
       listingsApi.view(id).catch(() => {});
-      listingsApi
-        .wishlist()
-        .then((items) => setSaved(items.some((l) => l.id === id)))
-        .catch(() => {});
-        
+      if (user) {
+        listingsApi
+          .wishlist()
+          .then((items) => {
+            setSaved(items.some((l) => l.id === id));
+            setSavedFailed(false);
+          })
+          .catch(() => {
+            setSaved(false);
+            setSavedFailed(true);
+          });
+      } else {
+        setSaved(false);
+        setSavedFailed(false);
+      }
+
       if (user) {
         offersApi
           .mySentOffers()
@@ -65,7 +77,7 @@ export default function ListingDetail() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, user]);
 
   useFocusEffect(
     useCallback(() => {
@@ -95,6 +107,15 @@ export default function ListingDetail() {
             onAction={() => router.replace('/listings' as any)}
           />
         )}
+      </Screen>
+    );
+  }
+
+  if (savedFailed) {
+    return (
+      <Screen padded={false}>
+        <AppHeader back borderless />
+        <LoadError what="Saved listings" onRetry={load} />
       </Screen>
     );
   }
