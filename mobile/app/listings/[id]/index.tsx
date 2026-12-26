@@ -54,7 +54,6 @@ export default function ListingDetail() {
             setSavedFailed(false);
           })
           .catch(() => {
-            setSaved(false);
             setSavedFailed(true);
           });
       } else {
@@ -107,15 +106,6 @@ export default function ListingDetail() {
             onAction={() => router.replace('/listings' as any)}
           />
         )}
-      </Screen>
-    );
-  }
-
-  if (savedFailed) {
-    return (
-      <Screen padded={false}>
-        <AppHeader back borderless />
-        <LoadError what="Saved listings" onRetry={load} />
       </Screen>
     );
   }
@@ -274,14 +264,16 @@ export default function ListingDetail() {
               <IconButton label="Report listing" onPress={report}>
                 <Flag color={palette.body} size={20} strokeWidth={1.6} />
               </IconButton>
-              <IconButton label={saved ? 'Remove from wishlist' : 'Save to wishlist'} onPress={toggleSave}>
-                <Heart
-                  color={palette.foreground}
-                  fill={saved ? palette.foreground : 'transparent'}
-                  size={21}
-                  strokeWidth={1.7}
-                />
-              </IconButton>
+              savedFailed ? null : (
+                <IconButton label={saved ? 'Remove from wishlist' : 'Save to wishlist'} onPress={toggleSave}>
+                  <Heart
+                    color={palette.foreground}
+                    fill={saved ? palette.foreground : 'transparent'}
+                    size={21}
+                    strokeWidth={1.7}
+                  />
+                </IconButton>
+              )
             </>
           )
         }
@@ -316,6 +308,8 @@ export default function ListingDetail() {
             ))}
           </View>
         ) : null}
+
+        {savedFailed && !isMine ? <LoadError what="Saved listings" onRetry={load} /> : null}
 
         <View style={styles.head}>
           <Text accessibilityRole="header" style={[type.displayMd, styles.ink]}>

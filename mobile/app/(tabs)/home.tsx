@@ -116,22 +116,24 @@ export default function HomeTab() {
             actionLabel="Try again"
             onAction={load}
           />
-        ) : saved.failed ? (
-          <LoadError what="Saved listings" onRetry={saved.reload} />
         ) : isEmpty ? (
-          <EmptyState
-            title="No listings on campus yet"
-            body="Be the first to pass something on."
-            actionLabel="Sell an item"
-            onAction={() => router.push('/add-product')}
-          />
+          <>
+            {saved.failed ? <LoadError what="Saved listings" onRetry={saved.reload} /> : null}
+            <EmptyState
+              title="No listings on campus yet"
+              body="Be the first to pass something on."
+              actionLabel="Sell an item"
+              onAction={() => router.push('/add-product')}
+            />
+          </>
         ) : (
           <>
+            {saved.failed ? <LoadError what="Saved listings" onRetry={saved.reload} /> : null}
             {forYou.length > 0 ? (
               <Section title="For you" onSeeAll={() => browse()}>
                 <Rail snap={featureWidth + spacing.base}>
                   {forYou.map((l) => (
-                    <ListingCard key={l.id} listing={l} initialSaved={saved.ids.has(l.id)} variant="feature" style={{ width: featureWidth }} />
+                    <ListingCard key={l.id} listing={l} initialSaved={saved.ids.has(l.id)} savedUnknown={saved.failed} variant="feature" style={{ width: featureWidth }} />
                   ))}
                 </Rail>
               </Section>
@@ -141,7 +143,7 @@ export default function HomeTab() {
               <Section title="Hot at UIC" onSeeAll={() => browse()}>
                 <Rail>
                   {sections.hot.map((l) => (
-                    <ListingCard key={l.id} listing={l} initialSaved={saved.ids.has(l.id)} style={{ width: 156 }} />
+                    <ListingCard key={l.id} listing={l} initialSaved={saved.ids.has(l.id)} savedUnknown={saved.failed} style={{ width: 156 }} />
                   ))}
                 </Rail>
               </Section>
@@ -153,7 +155,7 @@ export default function HomeTab() {
               <Section title="You viewed">
                 <Rail>
                   {sections.viewed.map((l) => (
-                    <ListingCard key={l.id} listing={l} initialSaved={saved.ids.has(l.id)} style={{ width: 156 }} />
+                    <ListingCard key={l.id} listing={l} initialSaved={saved.ids.has(l.id)} savedUnknown={saved.failed} style={{ width: 156 }} />
                   ))}
                 </Rail>
               </Section>
@@ -163,7 +165,7 @@ export default function HomeTab() {
               <Section title="New listings">
                 <View style={styles.grid}>
                   {latest.slice(0, 6).map((l) => (
-                    <ListingCard key={l.id} listing={l} initialSaved={saved.ids.has(l.id)} style={{ width: gridWidth }} />
+                    <ListingCard key={l.id} listing={l} initialSaved={saved.ids.has(l.id)} savedUnknown={saved.failed} style={{ width: gridWidth }} />
                   ))}
                 </View>
                 <Button

@@ -26,12 +26,13 @@ interface Props {
    */
   variant?: 'grid' | 'feature' | 'row';
   initialSaved?: boolean;
+  savedUnknown?: boolean;
   /** Your own listing: shows its status and has nothing to save. */
   own?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
-export function ListingCard({ listing, variant = 'grid', initialSaved = false, own, style }: Props) {
+export function ListingCard({ listing, variant = 'grid', initialSaved = false, savedUnknown, own, style }: Props) {
   const router = useRouter();
   const [saved, setSaved] = useState(initialSaved);
   useEffect(() => setSaved(initialSaved), [initialSaved]);
@@ -99,7 +100,7 @@ export function ListingCard({ listing, variant = 'grid', initialSaved = false, o
           ) : null}
         </View>
       </Press>
-      {own ? null : heart}
+      {own || savedUnknown ? null : heart}
     </View>
   );
 }
