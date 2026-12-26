@@ -1,0 +1,10 @@
+.git
+frontend
+mobile
+**/node_modules
+**/dist
+**/coverage
+**/uploads
+**/.env
+**/.env.*
+**/*.log

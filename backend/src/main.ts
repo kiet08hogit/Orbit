@@ -28,7 +28,7 @@ async function bootstrap() {
     // 4. Close Prisma, Redis and BullMQ connections cleanly on SIGTERM
     app.enableShutdownHooks();
 
-    await app.listen(Number(process.env.PORT ?? 3000));
+    await app.listen(Number(process.env.PORT ?? 3000), '0.0.0.0');
 }
 
 bootstrap();

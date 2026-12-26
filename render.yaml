@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: orbit-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
