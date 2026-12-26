@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { categoryLabels, palette, spacing, type } from '@/theme';
-import { AppHeader, Input, Button, Pill, Skeleton } from '@/components/ui';
+import { AppHeader, Input, Button, LoadError, Pill, Skeleton } from '@/components/ui';
 import { BottomBar } from '@/components/BottomBar';
 import { listingsApi } from '@/lib/api';
 import type { Listing, ListingCategory, ListingStatus } from '@/lib/types';
@@ -30,6 +30,8 @@ export default function EditListing() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -37,8 +39,10 @@ export default function EditListing() {
   const [category, setCategory] = useState<ListingCategory>('OTHER');
   const [status, setStatus] = useState<ListingStatus>('ACTIVE');
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!id) return;
+    setLoading(true);
+    setFailed(false);
     listingsApi
       .get(id)
       .then((l: Listing) => {
@@ -47,13 +51,21 @@ export default function EditListing() {
         setPrice(String(l.price));
         setCategory(l.category);
         setStatus(l.status);
+        setLoaded(true);
       })
-      .catch(() => Alert.alert('Could not load listing'))
+      .catch(() => {
+        setLoaded(false);
+        setFailed(true);
+      })
       .finally(() => setLoading(false));
   }, [id]);
 
+  useEffect(() => {
+    load();
+  }, [load]);
+
   const save = async () => {
-    if (!id) return;
+    if (!id || !loaded) return;
     if (!title.trim() || !price.trim()) {
       Alert.alert('Almost there', 'Title and price are required.');
       return;
@@ -102,6 +114,15 @@ export default function EditListing() {
             <Skeleton key={i} style={{ height }} />
           ))}
         </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (failed || !loaded) {
+    return (
+      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: palette.background }}>
+        <AppHeader back title="Edit listing" />
+        <LoadError what="This listing" onRetry={load} />
       </SafeAreaView>
     );
   }

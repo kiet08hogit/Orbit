@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -7,7 +7,7 @@ import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
 import { ShieldCheck } from 'lucide-react-native';
 import { palette, spacing, type } from '@/theme';
-import { AppHeader, Button, EmptyState, SkeletonRows } from '@/components/ui';
+import { AppHeader, Button, LoadError, SkeletonRows } from '@/components/ui';
 import { BottomBar } from '@/components/BottomBar';
 import { ListingPhoto } from '@/components/ListingCard';
 import { listingsApi, offersApi, paymentsApi } from '@/lib/api';
@@ -24,8 +24,9 @@ export default function Checkout() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!id) return;
+    setLoading(true);
     Promise.all([listingsApi.get(id), offersApi.mySentOffers()])
       .then(([listing, offers]) => {
         setData(listing);
@@ -39,6 +40,10 @@ export default function Checkout() {
       .finally(() => setLoading(false));
   }, [id]);
 
+  useEffect(() => {
+    load();
+  }, [load]);
+
   if (loading) {
     return (
       <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: palette.background }}>
@@ -51,12 +56,7 @@ export default function Checkout() {
     return (
       <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: palette.background }}>
         <AppHeader back title="Checkout" />
-        <EmptyState
-          title="Checkout did not load"
-          body="Nothing was charged. Go back and try again."
-          actionLabel="Go back"
-          onAction={() => router.back()}
-        />
+        <LoadError what="Checkout" onRetry={load} />
       </SafeAreaView>
     );
   }

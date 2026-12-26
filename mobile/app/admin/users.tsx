@@ -2,19 +2,26 @@ import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Platform, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { palette, radius, spacing, type } from '@/theme';
-import { Screen, AppHeader, Avatar, Button, EmptyState } from '@/components/ui';
+import { Screen, AppHeader, Avatar, Button, EmptyState, LoadError } from '@/components/ui';
 import { adminApi, getImageUrl } from '@/lib/api';
 import type { User } from '@/lib/types';
 
 export default function AdminUsers() {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(() => {
     adminApi
       .users()
-      .then(setUsers)
-      .catch(() => {})
+      .then((next) => {
+        setUsers(next);
+        setFailed(false);
+      })
+      .catch(() => {
+        setUsers([]);
+        setFailed(true);
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -75,6 +82,8 @@ export default function AdminUsers() {
         <View style={styles.loading}>
           <ActivityIndicator color={palette.foreground} />
         </View>
+      ) : failed ? (
+        <LoadError what="Users" onRetry={load} />
       ) : users.length === 0 ? (
         <EmptyState title="No users found" />
       ) : (
