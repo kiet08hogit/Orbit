@@ -1,0 +1,208 @@
+{
+  "main": {
+    "id": "541abc1af5e115df",
+    "type": "split",
+    "children": [
+      {
+        "id": "dc0bf5496cafe35b",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "ef2e2ad9d90ce0ae",
+            "type": "leaf",
+            "state": {
+              "type": "canvas",
+              "state": {
+                "file": "High Level Architecture.canvas",
+                "viewState": {
+                  "x": -57.5,
+                  "y": -116.5,
+                  "zoom": 0
+                }
+              },
+              "icon": "lucide-layout-dashboard",
+              "title": "High Level Architecture"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "vertical"
+  },
+  "left": {
+    "id": "893b93c4639a19e7",
+    "type": "split",
+    "children": [
+      {
+        "id": "1ff5e3363eccac33",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "920907f67f879cef",
+            "type": "leaf",
+            "state": {
+              "type": "file-explorer",
+              "state": {
+                "sortOrder": "alphabetical",
+                "autoReveal": false
+              },
+              "icon": "lucide-folder-closed",
+              "title": "Files"
+            }
+          },
+          {
+            "id": "c0d507e248a55ff5",
+            "type": "leaf",
+            "state": {
+              "type": "search",
+              "state": {
+                "query": "",
+                "matchingCase": false,
+                "explainSearch": false,
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical"
+              },
+              "icon": "lucide-search",
+              "title": "Search"
+            }
+          },
+          {
+            "id": "6805291255765525",
+            "type": "leaf",
+            "state": {
+              "type": "bookmarks",
+              "state": {},
+              "icon": "lucide-bookmark",
+              "title": "Bookmarks"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300
+  },
+  "right": {
+    "id": "fc670e9f5236ee8c",
+    "type": "split",
+    "children": [
+      {
+        "id": "caae18429105b8d0",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "41c65ddfda5af4a8",
+            "type": "leaf",
+            "state": {
+              "type": "backlink",
+              "state": {
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical",
+                "showSearch": false,
+                "searchQuery": "",
+                "backlinkCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-coming-in",
+              "title": "Backlinks"
+            }
+          },
+          {
+            "id": "2e6339c74538c508",
+            "type": "leaf",
+            "state": {
+              "type": "outgoing-link",
+              "state": {
+                "linksCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-going-out",
+              "title": "Outgoing links"
+            }
+          },
+          {
+            "id": "0c335e5fb1fcc9ac",
+            "type": "leaf",
+            "state": {
+              "type": "tag",
+              "state": {
+                "sortOrder": "frequency",
+                "useHierarchy": true,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-tags",
+              "title": "Tags"
+            }
+          },
+          {
+            "id": "0b4a8ef5563057e4",
+            "type": "leaf",
+            "state": {
+              "type": "all-properties",
+              "state": {
+                "sortOrder": "frequency",
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-archive",
+              "title": "All properties"
+            }
+          },
+          {
+            "id": "e3c3d71dcb158d99",
+            "type": "leaf",
+            "state": {
+              "type": "outline",
+              "state": {
+                "followCursor": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-list",
+              "title": "Outline"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300,
+    "collapsed": true
+  },
+  "left-ribbon": {
+    "hiddenItems": {
+      "switcher:Open quick switcher": false,
+      "graph:Open graph view": false,
+      "canvas:Create new canvas": false,
+      "daily-notes:Open today's daily note": false,
+      "templates:Insert template": false,
+      "command-palette:Open command palette": false,
+      "bases:Create new base": false
+    }
+  },
+  "active": "920907f67f879cef",
+  "lastOpenFiles": [
+    "Untitled.md",
+    "High Level Architecture.canvas",
+    "DB Relation.canvas",
+    "Core Req.canvas",
+    "Backend.canvas",
+    "00 - Architecture Overview.md",
+    "02 - Database.md",
+    "01 - Features.md",
+    "04 - Auth.md",
+    "03 - API Design.md",
+    "05 - Real-time Chat.md",
+    "Untitled 1.base",
+    "Untitled.base",
+    "CampusPal structure.md",
+    "CampusPal/Untitled.md",
+    "Welcome.md",
+    "Untitled 1.md",
+    "CampusPal",
+    "CampusPal Note.md"
+  ]
+}
